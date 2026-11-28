@@ -20,13 +20,14 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 4,
+          "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "ice_lance",
+            "speed_up",
+            "fire_ball",
+            "double_spell",
             "lightning_bolt",
-            "arcane_ray",
-            "poison_cloud"
+            "earth_spike"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
@@ -40,7 +41,12 @@
           "recargaMana": 15,
           "capacidad": 4,
           "dispersion": 2,
-          "ranuras": [],
+          "ranuras": [
+            "bounce",
+            "dagger_barrage",
+            "damage_plus",
+            "fire_ball"
+          ],
           "indiceActual": 0,
           "tiempoEspera": 0
         }
@@ -63,13 +69,34 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 4,
+          "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "lightning_bolt",
-            "fire_ball",
+            "double_spell",
+            "ice_lance",
+            "ice_lance",
+            "bounce",
+            "water_jet"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        },
+        {
+          "nombre": "Varita 2",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 6,
+          "dispersion": 2,
+          "ranuras": [
+            "speed_up",
+            "wind_blade",
+            "triple_spell",
+            "ice_lance",
             "water_jet",
-            "meteor"
+            "lightning_bolt"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0

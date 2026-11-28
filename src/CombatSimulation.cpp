@@ -154,7 +154,7 @@ void CombatSimulation::setup(
     // antes que la IA:
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
-
+    readCards(m_spells);    
     createPlayers(combatConfigFile);
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
@@ -278,14 +278,14 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
                     wand.value("dispersion", 2.0f));
 
                 std::vector<int> ranuras;
-                for (const auto& spellName : wand.at("ranuras"))
+                for (const auto& cardName : wand.at("ranuras"))
                 {
-                    const std::string name = spellName.get<std::string>();
-                    const auto spell = nameToId.find(name);
-                    if (spell == nameToId.end())
-                        throw std::runtime_error(combatConfigFile.string() + ": hechizo desconocido \"" + name +
+                    const std::string name = cardName.get<std::string>();
+                    const int cardId = m_spells.idPorNombre(name);   // hechizos (spells.json) y modificadores (cards.json)
+                    if (cardId < 0)
+                        throw std::runtime_error(combatConfigFile.string() + ": carta desconocida \"" + name +
                             "\" en la varita \"" + wand.value("nombre", "Varita") + "\"");
-                    ranuras.push_back(spell->second);
+                    ranuras.push_back(cardId);
                 }
 
                 v.setRanuras(ranuras);  

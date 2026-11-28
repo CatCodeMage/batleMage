@@ -235,6 +235,17 @@ static ModelId entityModel(const json& definition, const ModelLibrary& models) {
 	return models.find(asset);
 }
 
+// Los hechizos con efecto propio los dibuja IceLanceVFX; drawObjects deja de pintar su modelo simple
+static void markSpellEffect(Entidad& entity, const std::string& spellName) {
+	entity.isIceLance = spellName == "ice_lance";
+	entity.isFireBall = spellName == "fire_ball";
+	entity.isLightningBolt = spellName == "lightning_bolt";
+	entity.isEarthSpike = spellName == "earth_spike";
+	entity.isWindBlade = spellName == "wind_blade";
+	entity.isWaterBolt = spellName == "water_jet";
+	entity.isDaggerBarrage = spellName == "dagger_barrage";
+}
+
 FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile) {
 	std::ifstream replayStream(replayFile), entitiesStream(ENTITIES_PATH);
 	if (!replayStream) throw std::runtime_error("no se puede abrir " + replayFile.string());
@@ -259,7 +270,9 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 	}
 
 	result.combat.reserve(frames.size());
+	std::unordered_map<EntityId, size_t> firstFrameOfSpell;   
 	for (const auto& frame : frames) {
+		const size_t frameIndex = result.combat.size();
 		std::vector<Entidad> entities;
 		entities.reserve(frame.size());
 		std::unordered_set<EntityId> entityIds;
@@ -301,6 +314,13 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 				entity.model = entityModel(*definition, modelLib);
 			}
 			entity.transform.scale = replayVector(definition->at("scale"));
+			const bool isSpellWithId = extra && !extra->contains("animation") && entity.id != INVALID_ENTITY;
+			if (isSpellWithId) {
+				markSpellEffect(entity, record.at(2).get_ref<const std::string&>());
+				const size_t firstFrame = firstFrameOfSpell.try_emplace(entity.id, frameIndex).first->second;
+				entity.animationAge = double(frameIndex - firstFrame) / result.ticksPerSecond;   // 0 al lanzarse: IceLanceVFX pinta el destello inicial
+				entity.poolIndex = static_cast<int>(entity.id);   // IceLanceVFX solo lo usa de semilla para que cada hechizo varie
+			}
 			entities.push_back(std::move(entity));
 		}
 		result.combat.push_back(std::move(entities));
