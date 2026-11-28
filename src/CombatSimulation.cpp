@@ -241,6 +241,7 @@ std::vector<Varita> CombatSimulation::createWands() {
 
         Varita v("Varita " + std::to_string(i + 1), totalCastDelay, totalRecharge, totalMana, 15.0f, capacity, totalDispersion);
 
+        v.setRanuras(ranuras);
         aiWands.push_back(v);
     }
 
@@ -279,10 +280,15 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
                 std::vector<int> ranuras;
                 for (const auto& spellName : wand.at("ranuras"))
                 {
-                    std::string name = spellName.get<std::string>();
-                    ranuras.push_back(nameToId[name]);
+                    const std::string name = spellName.get<std::string>();
+                    const auto spell = nameToId.find(name);
+                    if (spell == nameToId.end())
+                        throw std::runtime_error(combatConfigFile.string() + ": hechizo desconocido \"" + name +
+                            "\" en la varita \"" + wand.value("nombre", "Varita") + "\"");
+                    ranuras.push_back(spell->second);
                 }
 
+                v.setRanuras(ranuras);  
                 playerWands.push_back(v);
             }
         }
