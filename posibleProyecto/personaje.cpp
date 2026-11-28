@@ -177,12 +177,6 @@ void Personaje::aplicarEfecto(EffectType efecto, float valor, float duracion)
     }
 }
 
-void Personaje::aumentarVida(float cantidad)
-{
-    m_vida += cantidad;
-    if(m_vida > m_vidaMax) m_vida = m_vidaMax;
-}
-
 void Personaje::aumentarMana(float cantidad)
 {
     m_mana += cantidad;
