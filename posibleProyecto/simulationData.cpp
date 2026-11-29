@@ -2,9 +2,35 @@
 #include <imgui.h>
 #include "CombatPanel.h"
 #include "CameraPathPanel.h"
+#include "MontageFile.h"
+#include <algorithm>
+#include "FileDialog.h"
 #include "CombatSimulation.h"
-
 #include <utility>
+
+namespace {
+	constexpr float VIEW_NEAR_PLANE = 0.1f;
+	constexpr float VIEW_FAR_PLANE = 300.0f;   // con 100 se cortaria el mapa visto desde lejos, deberia leerse del mapa, luego lo ajustamos
+	constexpr const char* DEFAULT_MONTAGE_FILE = "db/montaje.json";   // solo lo que propone la ventana: se puede elegir otro
+	constexpr FileTypeFilter MONTAGE_FILE_TYPE{ ".json", "Montaje (JSON)" };
+}
+
+void simulationData::createDefaultSceneCameras() {
+	characterIds = characterIdsIn(framesInfo.combat.front());
+	const int firstCharacter = characterIds.size() > 0 ? characterIds[0] : NO_CHARACTER;
+	const int secondCharacter = characterIds.size() > 1 ? characterIds[1] : firstCharacter;
+
+	sceneCameras = {
+		makeSceneCamera(SceneCameraType::Free,         firstCharacter),
+		makeSceneCamera(SceneCameraType::Duel,         firstCharacter),
+		makeSceneCamera(SceneCameraType::FollowBehind, firstCharacter),
+		makeSceneCamera(SceneCameraType::FollowBehind, secondCharacter),
+		makeSceneCamera(SceneCameraType::FollowFront,  firstCharacter),
+		makeSceneCamera(SceneCameraType::FirstPerson,  secondCharacter),
+		makeSceneCamera(SceneCameraType::WholeMap,     firstCharacter),
+		makeSceneCamera(SceneCameraType::Overhead,     firstCharacter),
+	};
+}
 
 void simulationData::changeLights(std::vector<SceneLight>& newLights) {
 	lights = newLights;
@@ -20,9 +46,6 @@ std::vector<SceneLight> simulationData::setLights() {
 }
 
 void simulationData::init(GLFWwindow* window) {
-	constexpr int FIRST_FRAME = 0;
-	cameraPath.saveShot(FIRST_FRAME, viewCamera.getPose());   // toma por defecto: la camara inicial
-
 	textures.init();
 	skinnedRenderer.initialize();
 	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures, skinnedRenderer.maxBones());
@@ -40,6 +63,7 @@ void simulationData::init(GLFWwindow* window) {
 	keysInput.init(window);
 
 	framesInfo = generateCombat(libModel, dataPath("db/combate_generado.json"));
+	createDefaultSceneCameras();
 
 	if (!framesInfo.particleFrames.empty()) {
 		particleModule.initialize(std::move(framesInfo.particleStyles));
@@ -47,6 +71,9 @@ void simulationData::init(GLFWwindow* window) {
 	particleModule.setFrames(std::move(framesInfo.particleFrames), framesInfo.ticksPerSecond);
 
 	visualInterface.init(window);
+
+	constexpr int FIRST_FRAME = 0;
+	cameraPath.saveShot(FIRST_FRAME, makeSceneCamera(SceneCameraType::WholeMap, NO_CHARACTER));   // plano por defecto: el mapa entero
 }
 
 simulationData::~simulationData() {
@@ -117,13 +144,9 @@ void simulationData::submitEntities(const std::vector<Entidad>& entities) {
 void simulationData::updateCamera(const SystemInfo& sysInfo) {
 	const bool isRecording = cameraPathMode == CameraPathMode::Recording;
 	const bool isControllingCamera = interactionMode == InteractionMode::ControllingCamera;
-	const bool isFreeToMove = isRecording && isControllingCamera;
-
-	if (!isRecording) viewCamera.setPose(cameraPath.poseAtFrame(framesInfo.frame));
-	viewCamera.update(keysInput, sysInfo, isFreeToMove);
+	viewCamera.update(keysInput, sysInfo, isRecording && isControllingCamera);
+	sceneCameras[freeCameraView].freePose = viewCamera.getPose();
 	if (isRecording) saveShotIfRequested();
-
-	viewProjection = viewCamera.get_proj() * viewCamera.get_view();
 }
 
 void simulationData::saveShotIfRequested() {
@@ -131,9 +154,10 @@ void simulationData::saveShotIfRequested() {
 	const bool isTypingInPanel = visualInterface.isUsingKeyboard();   // p. ej. escribiendo el frame exacto
 	if (!hasPressedSave || isTypingInPanel) return;
 
-	cameraPath.saveShot(framesInfo.frame, viewCamera.getPose());
-	std::cout << "Toma guardada en el frame " << framesInfo.frame
-		<< " (" << cameraPath.getShots().size() << " tomas)\n";
+	const SceneCamera& selectedCamera = sceneCameras[selectedViewIndex];
+	cameraPath.saveShot(framesInfo.frame, selectedCamera);
+	std::cout << "Plano guardado en el frame " << framesInfo.frame << ": " << sceneCameraTypeName(selectedCamera.type)
+		<< " (" << cameraPath.getShots().size() << " planos)\n";
 }
 
 void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& sysInfo) {
@@ -145,6 +169,7 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	// System
 	visualInterface.setMouseEnabled(arePanelsVisible);
+	updateViewSelection(window, currentViews(sysInfo), sysInfo.getHeight());   // clic selecciona; doble clic en una libre la controla
 	updateInteractionMode(window);
 
 	// Camara
@@ -154,22 +179,24 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	submitEntities(framesInfo.combat[framesInfo.frame]);
 
-	renderer.submitLights(lights, sysInfo.getTimeStored());
-	const double replaySeconds = static_cast<double>(framesInfo.frame) / CombatSimulation::TICKS_PER_SECOND;
-	iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, framesInfo.frame, viewCamera, replaySeconds);
+	// Light
+	const double replaySeconds = static_cast<double>(framesInfo.frame) / framesInfo.ticksPerSecond;
+	renderer.submitLights(lights, static_cast<float>(replaySeconds));
 
-	//renderizar sombras
+	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
+	iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, framesInfo.frame,
+		mainCameraView(frameEntities).view, replaySeconds);   // se envian una vez por frame: miran a una sola camara
+
+	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
 	shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
-	if (!skinnedRenderer.empty()) {
-		const GLuint skinnedProgram = skinnedRenderer.lightingProgram();
-		shadows.bindForLighting(skinnedProgram);
-		renderer.applyLights(skinnedProgram);
-	}
+	prepareLightingPrograms();
+	particleModule.seek(framesInfo.frame);   // el tick fija el estado de las particulas, incluso en pausa; se pintan en cada vista
 
 	// Pintar simulacion
-	shadows.bindForLighting(program);
-	renderer.flush(libMesh, viewProjection, libMaterial);
-	skinnedRenderer.drawLighting(viewProjection, libMaterial);
+	const std::vector<SceneViewport> views = currentViews(sysInfo);   // otra vez: el doble clic puede haber cambiado el modo
+	drawSceneViews(views);
+
+	renderer.clearFrame();
 	skinnedRenderer.clear();
 
 	// El tick del combate fija el estado de las particulas, incluso en pausa.
@@ -179,7 +206,12 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 	// Pintar la UI
 	if (arePanelsVisible) {
 		drawCombatPanel(framesInfo);
-		drawCameraPathPanel(cameraPathMode, cameraPath, viewCamera, framesInfo);
+		const CameraPathPanelAction requestedAction = drawCameraPathPanel(cameraPathMode, cameraPath, sceneCameras[selectedViewIndex], framesInfo, sceneMosaic, characterIds);
+		handleCameraPathPanelAction(requestedAction);
+		if (cameraPathMode == CameraPathMode::Recording) {
+			drawViewHeaders(sceneCameras, views, selectedViewIndex, sysInfo.getHeight());
+			drawSelectedCameraPanel(sceneCameras[selectedViewIndex], selectedViewIndex, characterIds);
+		}
 	}
 	else visualInterface.drawCameraModeHint();
 
@@ -187,17 +219,124 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 	updateFrame(window);
 }
 void simulationData::updateInteractionMode(GLFWwindow* window) {
-	const bool isEditing = interactionMode == InteractionMode::Editing;
-	const bool hasClickedScene = isEditing && visualInterface.wasSceneClicked();
-	const bool hasPressedEscape = !isEditing && keysInput.wasKeyPressed(GLFW_KEY_ESCAPE);
-	const bool hasLostFocus = !isEditing && !glfwGetWindowAttrib(window, GLFW_FOCUSED);   // Alt+Tab: no volver con el cursor bloqueado
-
-	if (hasClickedScene) {
-		interactionMode = InteractionMode::ControllingCamera;
-		keysInput.captureCursor(window);
-	}
-	else if (hasPressedEscape || hasLostFocus) {
+	const bool isControllingCamera = interactionMode == InteractionMode::ControllingCamera;
+	const bool hasPressedEscape = keysInput.wasKeyPressed(GLFW_KEY_ESCAPE);
+	const bool hasLostFocus = !glfwGetWindowAttrib(window, GLFW_FOCUSED);   // Alt+Tab: no volver con el cursor bloqueado
+	if (isControllingCamera && (hasPressedEscape || hasLostFocus)) {
 		interactionMode = InteractionMode::Editing;
 		keysInput.releaseCursor(window);
+	}
+}
+
+void simulationData::prepareLightingPrograms() {
+	if (!skinnedRenderer.empty()) {
+		const GLuint skinnedProgram = skinnedRenderer.lightingProgram();
+		shadows.bindForLighting(skinnedProgram);
+		renderer.applyLights(skinnedProgram);
+	}
+	shadows.bindForLighting(program);
+}
+
+void simulationData::drawSceneInViewport(const SceneViewport& viewport, const CameraView& cameraView) {
+	if (!viewport.isVisible()) return;   // ventana minimizada, o los paneles ocupan todo
+
+	glViewport(viewport.x, viewport.y, viewport.width, viewport.height);
+	const glm::mat4 projection = glm::perspective(glm::radians(cameraView.fieldOfViewDegrees),
+		viewport.aspectRatio(), VIEW_NEAR_PLANE, VIEW_FAR_PLANE);
+	const glm::mat4 viewProjection = projection * cameraView.view;
+
+	const glm::vec3 cameraPosition = glm::vec3(glm::inverse(cameraView.view)[3]);   // la columna 3 de la inversa es donde esta la camara
+	renderer.drawLighting(libMesh, libMaterial, viewProjection, cameraPosition);
+	skinnedRenderer.drawLighting(viewProjection, libMaterial, cameraPosition);
+	particleModule.render(cameraView.view, projection);
+}
+ 
+std::vector<SceneViewport> simulationData::currentViews(const SystemInfo& sysInfo) const {
+	const bool isFullScreen = interactionMode == InteractionMode::ControllingCamera;
+	if (isFullScreen) return { SceneViewport{ 0, 0, sysInfo.getWidht(), sysInfo.getHeight() } };
+
+	const SceneViewport sceneArea = visualInterface.getCentralArea(sysInfo.getWidht(), sysInfo.getHeight());
+	const bool isPlayingBack = cameraPathMode == CameraPathMode::Playback;
+	if (isPlayingBack) return { sceneArea };   // Resultado: una sola camara, la del plano de este frame
+	return sceneMosaic.splitArea(sceneArea);
+}
+
+void simulationData::updateViewSelection(GLFWwindow* window, const std::vector<SceneViewport>& views, int framebufferHeight) {
+	selectedViewIndex = (std::min)(selectedViewIndex, sceneMosaic.getViewCount() - 1);   // si se quitan vistas, la seleccionada puede desaparecer
+	const bool isEditing = interactionMode == InteractionMode::Editing;
+	if (!isEditing || !visualInterface.wasSceneClicked()) return;
+	const bool isPlayingBack = cameraPathMode == CameraPathMode::Playback;
+	if (isPlayingBack) {   // en Resultado no hay vistas que elegir: el doble clic solo pone la imagen a pantalla entera
+		if (visualInterface.wasSceneDoubleClicked()) enterFullScreen(window);
+		return;
+	}
+	const int clickedView = visualInterface.findViewUnderMouse(views, framebufferHeight);
+	if (clickedView == NO_VIEW) return;
+
+	selectedViewIndex = clickedView;
+	const bool isFreeCamera = sceneCameras[clickedView].type == SceneCameraType::Free;
+	if (isFreeCamera && visualInterface.wasSceneDoubleClicked()) startControllingCamera(window, clickedView);
+}
+
+void simulationData::enterFullScreen(GLFWwindow* window) {
+	interactionMode = InteractionMode::ControllingCamera;
+	keysInput.captureCursor(window);
+}
+
+void simulationData::startControllingCamera(GLFWwindow* window, int viewIndex) {
+	freeCameraView = viewIndex;
+	viewCamera.setPose(sceneCameras[viewIndex].freePose);   // empieza donde estaba esa vista
+	enterFullScreen(window);
+} 
+
+CameraView simulationData::cameraViewForView(int viewIndex, const std::vector<Entidad>& frameEntities) const {
+	const bool isPlayingBack = cameraPathMode == CameraPathMode::Playback;
+	if (isPlayingBack) return cameraPath.viewAtFrame(framesInfo.frame, frameEntities);   // Resultado: planos y transiciones
+
+	const bool isControllingCamera = interactionMode == InteractionMode::ControllingCamera;
+	return cameraViewFor(sceneCameras[isControllingCamera ? freeCameraView : viewIndex], frameEntities);   // a pantalla entera, solo la que se mueve
+}
+
+CameraView simulationData::mainCameraView(const std::vector<Entidad>& frameEntities) const {
+	return cameraViewForView(selectedViewIndex, frameEntities);   // en Resultado y a pantalla entera ya devuelve la que se ve en grande
+}
+
+void simulationData::drawSceneViews(const std::vector<SceneViewport>& views) {
+	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
+	for (int viewIndex = 0; viewIndex < (int)views.size(); ++viewIndex)
+		drawSceneInViewport(views[viewIndex], cameraViewForView(viewIndex, frameEntities));
+}
+
+void simulationData::handleCameraPathPanelAction(CameraPathPanelAction action) {
+	switch (action) {
+	case CameraPathPanelAction::SaveMontage: saveMontageFile(); break;
+	case CameraPathPanelAction::LoadMontage: loadMontageFile(); break;
+	case CameraPathPanelAction::None:        break;
+	}
+}
+
+void simulationData::saveMontageFile() const {
+	const std::optional<std::filesystem::path> chosenFile = askFileToSave("Guardar montaje", dataPath(DEFAULT_MONTAGE_FILE), MONTAGE_FILE_TYPE);
+	if (chosenFile) {
+		try {
+			saveMontage(*chosenFile, cameraPath.getShots());
+			std::cout << "Montaje guardado en " << chosenFile->string() << " (" << cameraPath.getShots().size() << " planos)\n";
+		}
+		catch (const std::exception& error) {
+			std::cout << "No se ha guardado el montaje: " << error.what() << "\n";
+		}
+	}
+}
+
+void simulationData::loadMontageFile() {
+	const std::optional<std::filesystem::path> chosenFile = askFileToOpen("Cargar montaje", dataPath(DEFAULT_MONTAGE_FILE), MONTAGE_FILE_TYPE);
+	if (chosenFile){ 
+		try {
+			cameraPath.replaceShots(loadMontage(*chosenFile));   // si falla, salta antes de tocar la lista
+			std::cout << "Montaje cargado de " << chosenFile->string() << ": " << cameraPath.getShots().size() << " planos\n";
+		}
+		catch (const std::exception& error) {
+			std::cout << "No se ha cargado el montaje: " << error.what() << "\n";
+		}
 	}
 }

@@ -64,77 +64,47 @@ void Renderer::applyLights(GLuint program) const {
             (GLsizei)(w_lights.size() * 2), (const GLfloat*)w_lights.data());
 } 
 
-void Renderer::getActualViewProj(const glm::mat4& viewProj) {
+void Renderer::drawLighting(const MeshLibrary& lib, const MaterialLibrary& matLib, const glm::mat4& viewProj,
+    const glm::vec3& cameraPosition) const {
+    glUseProgram(w_program);   // tras cada vista queda activo el programa de los personajes
     glUniformMatrix4fv(w_locViewProj, 1, GL_FALSE, glm::value_ptr(viewProj));
-}
-
-void Renderer::flush(
-    const MeshLibrary& lib,
-    const glm::mat4& viewProj,
-    const MaterialLibrary& matLib)
-{
-    glUseProgram(w_program);
-
-    getActualViewProj(viewProj);
-
-    if (w_locCamPos >= 0) {
-        glUniform3fv(w_locCamPos, 1, glm::value_ptr(w_camPos));
-    }
-
+    if (w_locCamPos >= 0) glUniform3fv(w_locCamPos, 1, glm::value_ptr(cameraPosition));   // los brillos dependen de desde donde mira cada vista
     applyLights(w_program);
-
     glActiveTexture(GL_TEXTURE0 + ALBEDO_TEXTURE_UNIT);
 
     auto drawBatch = [&](MeshId meshId, const RenderBatch& batch) {
-        if (batch.instances.empty()) {
-            return;
-        }
-
+        if (batch.instances.empty()) return;
         const Material& mat = matLib.get(batch.material);
-
         glUniform4fv(m_locAlbedoColor, 1, &mat.albedoColor[0]);
         glUniform3fv(m_locEmissive, 1, &mat.emissive[0]);
         glUniform1f(m_locRoughness, mat.roughness);
         glUniform1f(m_locMetallic, mat.metallic);
         glUniform1f(m_locOpacity, mat.opacity);
-
         glBindTexture(GL_TEXTURE_2D, mat.albedoTexture);
         lib.get(meshId).drawInstances(batch.instances);
         };
 
-    // 1. Geometría opaca.
+    // 1. Geometria opaca
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
+    for (MeshId i = 0; i < w_batches.size(); ++i)
+        for (const RenderBatch& batch : w_batches[i])
+            if (matLib.get(batch.material).opacity >= 1.0f) drawBatch(i, batch);
 
-    for (MeshId i = 0; i < w_batches.size(); ++i) {
-        for (const RenderBatch& batch : w_batches[i]) {
-            if (matLib.get(batch.material).opacity >= 1.0f) {
-                drawBatch(i, batch);
-            }
-        }
-    }
-
-    // 2. Geometría transparente.
+    // 2. Geometria transparente, despues: tiene que mezclarse con lo que ya esta pintado
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
+    for (MeshId i = 0; i < w_batches.size(); ++i)
+        for (const RenderBatch& batch : w_batches[i])
+            if (matLib.get(batch.material).opacity < 1.0f) drawBatch(i, batch);
 
-    for (MeshId i = 0; i < w_batches.size(); ++i) {
-        for (const RenderBatch& batch : w_batches[i]) {
-            if (matLib.get(batch.material).opacity < 1.0f) {
-                drawBatch(i, batch);
-            }
-        }
-    }
-
-    // Restaurar el estado de OpenGL.
+    // Restaurar el estado de OpenGL
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
+}
 
-    // Vaciar todos los lotes una vez terminados los dos pases.
-    for (auto& batches : w_batches) {
-        batches.clear();
-    }
-
+void Renderer::clearFrame() {
+    for (std::vector<RenderBatch>& meshBatches : w_batches) meshBatches.clear();
     w_lights.clear();
 }

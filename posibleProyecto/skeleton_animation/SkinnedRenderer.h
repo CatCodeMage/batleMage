@@ -25,7 +25,7 @@ public:
                 MaterialId matId, const glm::vec4& color, int kind);
     bool empty() const { return m_draws.empty(); }
     GLuint lightingProgram() const { return m_lighting.id; }
-    void drawLighting(const glm::mat4& viewProj, const MaterialLibrary& matLib) const;
+    void drawLighting(const glm::mat4& viewProj, const MaterialLibrary& matLib, const glm::vec3& cameraPosition) const;
     void drawDepth(const glm::mat4& viewProj, const glm::vec3& lightPosition, float farPlane) const;
     void clear() { m_draws.clear(); }
 
@@ -56,6 +56,7 @@ private:
     GLint m_locRoughness = -1;
     GLint m_locMetallic = -1;
     GLint m_locOpacity = -1;
+    GLint m_locCamPos = -1;
 };
 
 } // namespace bm::anim

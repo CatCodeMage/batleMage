@@ -13,5 +13,6 @@ void drawCombatPanel(FramesData& framesInfo) {
 	const bool isTypingFrame = ImGui::IsItemActive();   // tambien cuenta mantener pulsado + o -
 	if (isTypingFrame) framesInfo.isPaused = true;       // si no, el combate avanza mientras se escribe
 	framesInfo.frame = std::clamp(framesInfo.frame, 0, lastFrame);   // InputInt no tiene limites
+	ImGui::Text("%.0f FPS", ImGui::GetIO().Framerate);
 	ImGui::End();
 }

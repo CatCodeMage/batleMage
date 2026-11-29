@@ -21,7 +21,7 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 4,
+          "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
             "ice_lance",
@@ -52,7 +52,7 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 4,
+          "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
             "lightning_bolt",

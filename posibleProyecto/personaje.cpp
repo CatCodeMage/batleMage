@@ -16,6 +16,7 @@ Personaje::Personaje(int id, glm::vec3 posicionInicial, float radio, HechizosGes
     this->m_vida = this->m_vidaMax;
     this->m_manaMax = 50.0f;
     this->m_mana = this->m_manaMax; 
+    this->m_tiempoCasteando = 0.0f;
     this->m_tiempoQuemado = 0.0f;
     this->m_tiempoCongelado = 0.0f;
     this->m_danoQuemadura = 5.0f;
@@ -28,15 +29,21 @@ Personaje::Personaje(int id, glm::vec3 posicionInicial, float radio, HechizosGes
 
 void Personaje::anadirEstado(EstadoPersonaje nuevoEstado, float duracion)
 {
-    if(nuevoEstado == EstadoPersonaje::QUEMADO)
+    if (nuevoEstado == EstadoPersonaje::QUEMADO)
     {
         m_tiempoQuemado = duracion;
     }
-    else if(nuevoEstado == EstadoPersonaje::CONGELADO)
+    else if (nuevoEstado == EstadoPersonaje::CONGELADO)
     {
         m_tiempoCongelado = duracion;
     }
-    if(!yaTieneEstado(nuevoEstado))
+    else if (nuevoEstado == EstadoPersonaje::CASTEANDO)
+    {
+        m_tiempoCasteando = duracion;
+        borrarEstado(EstadoPersonaje::VOLANDO);
+    }
+
+    if (!yaTieneEstado(nuevoEstado))
     {
         m_estadosActuales.push_back(nuevoEstado);
     }
@@ -44,11 +51,12 @@ void Personaje::anadirEstado(EstadoPersonaje nuevoEstado, float duracion)
 
 void Personaje::borrarEstado(EstadoPersonaje estado)
 {
-    if(estado == EstadoPersonaje::QUEMADO) m_tiempoQuemado = 0.0f;
-    if(estado == EstadoPersonaje::CONGELADO) m_tiempoCongelado = 0.0f;
+    if (estado == EstadoPersonaje::QUEMADO)   m_tiempoQuemado = 0.0f;
+    if (estado == EstadoPersonaje::CONGELADO) m_tiempoCongelado = 0.0f;
+    if (estado == EstadoPersonaje::CASTEANDO) m_tiempoCasteando = 0.0f;
 
     auto it = std::find(m_estadosActuales.begin(), m_estadosActuales.end(), estado);
-    if(it != m_estadosActuales.end())
+    if (it != m_estadosActuales.end())
     {
         m_estadosActuales.erase(it);
     }
@@ -61,25 +69,40 @@ bool Personaje::yaTieneEstado(EstadoPersonaje estado) const
 
 void Personaje::update(float deltaTime)
 {
-    if(yaTieneEstado(EstadoPersonaje::MUERTO)) return;
+    if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
 
-    if(yaTieneEstado(EstadoPersonaje::QUEMADO))
+    if (yaTieneEstado(EstadoPersonaje::QUEMADO))
     {
         recibirDano(m_danoQuemadura * deltaTime);
         m_tiempoQuemado -= deltaTime;
-        
-        if(yaTieneEstado(EstadoPersonaje::MUERTO)) return;
 
-        if(m_tiempoQuemado <= 0.0f)
+        if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
+
+        if (m_tiempoQuemado <= 0.0f)
         {
             borrarEstado(EstadoPersonaje::QUEMADO);
         }
     }
 
-    if(yaTieneEstado(EstadoPersonaje::CONGELADO))
+    if (yaTieneEstado(EstadoPersonaje::CASTEANDO))
+    {
+        m_tiempoCasteando -= deltaTime;
+        if (m_tiempoCasteando <= 0.0f)
+        {
+            borrarEstado(EstadoPersonaje::CASTEANDO);
+        }
+    }
+
+    // Las varitas siguen recargando maná y cooldown aunque esté congelado
+    for (Varita& varita : m_varitas)
+    {
+        varita.update(deltaTime);
+    }
+
+    if (yaTieneEstado(EstadoPersonaje::CONGELADO))
     {
         m_tiempoCongelado -= deltaTime;
-        if(m_tiempoCongelado <= 0.0f)
+        if (m_tiempoCongelado <= 0.0f)
         {
             borrarEstado(EstadoPersonaje::CONGELADO);
         }
@@ -88,14 +111,10 @@ void Personaje::update(float deltaTime)
             return;
         }
     }
-    
-    if(m_controlador != nullptr)
+
+    if (m_controlador != nullptr)
     {
         m_controlador->actualizar(*this, deltaTime);
-    }
-    for(Varita& varita : m_varitas)
-    {
-        varita.update(deltaTime);
     }
 }
 
@@ -111,24 +130,37 @@ void Personaje::moverse(const glm::vec3& desplazamiento)
 
 void Personaje::rotar(const glm::vec3& rotacion)
 {
-    if (yaTieneEstado(EstadoPersonaje::MUERTO) || yaTieneEstado(EstadoPersonaje::CONGELADO)) return;
-
+    if (yaTieneEstado(EstadoPersonaje::MUERTO) || yaTieneEstado(EstadoPersonaje::CONGELADO) || yaTieneEstado(EstadoPersonaje::CASTEANDO)) return;
     m_rotacion  = m_rotacion + rotacion;
 }
 
 void Personaje::recibirDano(float cantidadDano)
 {
-    if(yaTieneEstado(EstadoPersonaje::MUERTO)) return;
+    if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
+    if (cantidadDano < 0.0f)
+    {
+        aumentarVida(-cantidadDano);
+        return;
+    }
+    if (cantidadDano == 0.0f) return;
+
     m_vida -= cantidadDano;
     cout << "Personaje " << m_id << " recibe " << cantidadDano << " de dano. Vida restante: " << m_vida << endl;
 
-    if (m_vida <= 0)
+    if (m_vida <= 0.0f)
     {
-        m_vida = 0;
+        m_vida = 0.0f;
         m_estadosActuales.clear();
         anadirEstado(EstadoPersonaje::MUERTO);
         cout << "Personaje " << m_id << " ha muerto." << endl;
     }
+}
+
+void Personaje::aumentarVida(float cantidad)
+{
+    if (yaTieneEstado(EstadoPersonaje::MUERTO) || cantidad <= 0.0f) return;
+    m_vida += cantidad;
+    if (m_vida > m_vidaMax) m_vida = m_vidaMax;
 }
 
 void Personaje::aplicarEfecto(EffectType efecto, float valor, float duracion)
@@ -143,12 +175,6 @@ void Personaje::aplicarEfecto(EffectType efecto, float valor, float duracion)
     {
         anadirEstado(EstadoPersonaje::CONGELADO, duracion);
     }
-}
-
-void Personaje::aumentarVida(float cantidad)
-{
-    m_vida += cantidad;
-    if(m_vida > m_vidaMax) m_vida = m_vidaMax;
 }
 
 void Personaje::aumentarMana(float cantidad)
@@ -223,17 +249,15 @@ bool Personaje::dispararVaritaActual()
 {
     if (yaTieneEstado(EstadoPersonaje::MUERTO) || yaTieneEstado(EstadoPersonaje::CONGELADO)) return false;
     if (m_gestorHechizos == nullptr || m_varitaActual < 0 || m_varitaActual >= static_cast<int>(m_varitas.size())) return false;
-
     float longitud = std::sqrt(m_direccion.x * m_direccion.x + m_direccion.y * m_direccion.y + m_direccion.z * m_direccion.z);
     glm::vec3 direccionDisparo(0.0f, 0.0f, 1.0f);
     if (longitud > 0.0001f)
     {
         direccionDisparo = glm::vec3(m_direccion.x / longitud, m_direccion.y / longitud, m_direccion.z / longitud);
     }
-
     bool disparado = m_varitas[m_varitaActual].intentarDisparar(m_posicion, m_radio, m_margenCasteo, direccionDisparo, m_gestorHechizos, m_id);
     if (disparado) {
-        anadirEstado(EstadoPersonaje::CASTEANDO);
+        anadirEstado(EstadoPersonaje::CASTEANDO, 0.3f);
     }
     return disparado;
 }
@@ -247,21 +271,31 @@ int Personaje::getId() const { return m_id; }
 
 float Personaje::getVida() const { return m_vida; }
 
-float Personaje::getMana() const 
-{ 
-    if (m_varitas.empty()) return 0.0f;
-    return m_varitas[m_varitaActual].getManaActual(); 
+float Personaje::getMana() const
+{
+    if (m_varitaActual < 0 || m_varitaActual >= static_cast<int>(m_varitas.size())) return 0.0f;
+    return m_varitas[m_varitaActual].getManaActual();
 }
-
 float Personaje::getRadio() const { return m_radio; }
 
 glm::vec3 Personaje::getPosicion() const { return m_posicion; }
 glm::vec3 Personaje::getRotacion() const { return m_rotacion; }
 glm::vec3 Personaje::getDireccion() const { return m_direccion; }
 
+void Personaje::setRotacion(const glm::vec3& nuevaRotacion)
+{
+    if (yaTieneEstado(EstadoPersonaje::MUERTO) || yaTieneEstado(EstadoPersonaje::CONGELADO) || yaTieneEstado(EstadoPersonaje::CASTEANDO)) return;
+    m_rotacion = nuevaRotacion;
+}
+
+void Personaje::setDireccion(const glm::vec3& nuevaDireccion)
+{
+    if (yaTieneEstado(EstadoPersonaje::MUERTO) || yaTieneEstado(EstadoPersonaje::CONGELADO)) return;
+    m_direccion = nuevaDireccion;
+}
+
 void Personaje::setPosicion(const glm::vec3& nuevaPosicion) { m_posicion = nuevaPosicion; }
-void Personaje::setRotacion(const glm::vec3& nuevaRotacion) { m_rotacion = nuevaRotacion; }
-void Personaje::setDireccion(const glm::vec3& nuevaDireccion) { m_direccion = nuevaDireccion; }
+
 void Personaje::setRadio(float radio) { m_radio = radio; }
 
 std::vector<EstadoPersonaje> Personaje::getEstados() const

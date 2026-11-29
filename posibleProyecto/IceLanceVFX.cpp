@@ -580,22 +580,19 @@ void IceLanceVFX::submitFrame(
     const std::vector<std::vector<Entidad>>& combatFrames,
     const std::vector<ImpactVFX>& impacts,
     int currentFrame,
-    const Camera& camera,
+    const glm::mat4& view,
     double timeSeconds) const
 {
     if (m_lanceBodyMesh == INVALID_MESH || combatFrames.empty())
         return;
 
     const int clampedFrame = std::clamp(currentFrame, 0, static_cast<int>(combatFrames.size() - 1));
-    const glm::mat4 view = camera.get_view();
     const glm::mat3 viewRot(view);
     const glm::mat3 invViewRot = glm::transpose(viewRot);
     const glm::vec3 camRight   = glm::normalize(invViewRot[0]);
     const glm::vec3 camUp      = glm::normalize(invViewRot[1]);
     const glm::vec3 camForward = glm::normalize(invViewRot[2]);
     const glm::vec3 camPos     = -(invViewRot * glm::vec3(view[3]));
-
-    renderer.setCameraPos(camPos);
 
     submitFlightAndTrails(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitFireCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);

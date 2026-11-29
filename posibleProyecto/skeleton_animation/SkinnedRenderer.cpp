@@ -111,6 +111,7 @@ void SkinnedRenderer::initialize() {
     m_locRoughness = glGetUniformLocation(m_lighting.id, "uRoughness");
     m_locMetallic = glGetUniformLocation(m_lighting.id, "uMetallic");
     m_locOpacity = glGetUniformLocation(m_lighting.id, "uOpacity");
+    m_locCamPos = glGetUniformLocation(m_lighting.id, "uCamPos");
 
     glUseProgram(m_lighting.id);
     glUniform1i(glGetUniformLocation(m_lighting.id, "uAlbedo"), 0);
@@ -124,11 +125,12 @@ void SkinnedRenderer::submit(const SkinnedMesh& mesh, const glm::mat4& model,
     m_draws.push_back({ &mesh, model, boneMatrices, matId, mesh.baseColor() * color, static_cast<float>(kind) });
 }
 
-void SkinnedRenderer::drawLighting(const glm::mat4& viewProj, const MaterialLibrary& matLib) const {
+void SkinnedRenderer::drawLighting(const glm::mat4& viewProj, const MaterialLibrary& matLib, const glm::vec3& cameraPosition) const {
     if (empty()) return;
 
     glUseProgram(m_lighting.id);
     glUniformMatrix4fv(m_lighting.viewProj, 1, GL_FALSE, glm::value_ptr(viewProj));
+    glUniform3fv(m_locCamPos, 1, glm::value_ptr(cameraPosition));   // comparte shader con el Renderer: sin esto los brillos salian desde (0,0,0)
     glActiveTexture(GL_TEXTURE0);
     draw(m_lighting, true, &matLib);
 }
@@ -165,9 +167,16 @@ void SkinnedRenderer::draw(const Program& program, bool lighting, const Material
             glActiveTexture(GL_TEXTURE0);
 
             glBindTexture(GL_TEXTURE_2D, mat.albedoTexture);
+
+            if (mat.isDoubleSided) glDisable(GL_CULL_FACE);
+            else {
+                glEnable(GL_CULL_FACE);   // el contorno de Blender solo se ve si se descartan sus caras traseras
+                glCullFace(GL_BACK);
+            }
         }
         part.mesh->draw();
     }
+    glDisable(GL_CULL_FACE);   // el resto del pintado cuenta con que esta desactivado
 }
 
 void SkinnedRenderer::destroy() {
