@@ -1,6 +1,6 @@
 function renderStep2() {
   const root = document.getElementById('step-2');
-  const players = Object.entries(Data.players);
+  const characters = Object.entries(Data.characters || {});
 
   root.innerHTML = `
     <h2>Asigna personajes a los equipos</h2>
@@ -10,9 +10,9 @@ function renderStep2() {
     </div>
     <h3>Personajes disponibles</h3>
     <div class="player-pool">
-      ${players.map(([id, p]) => `
-        <div class="player-card" data-player="${id}">
-          <strong>${id}</strong>
+      ${characters.map(([name, c]) => `
+        <div class="player-card" data-player="${name}" title="tipo: ${c.simType}">
+          <strong>${name}</strong>
         </div>
       `).join('')}
     </div>
@@ -23,8 +23,7 @@ function renderStep2() {
 
   root.querySelectorAll('.player-card').forEach(card => {
     card.addEventListener('click', () => {
-      const id = card.dataset.player;
-      assignToFirstEmptySlot(id);
+      assignToFirstEmptySlot(card.dataset.player);
       renderStep2();
     });
   });
@@ -40,10 +39,10 @@ function renderTeamSlots(team, size) {
     const p = assigned[i];
 
     if (p) {
-      const img = Data.players[p.playerType];
+      const img = Data.characters?.[p.playerType]?.img || '';
       container.innerHTML += `
         <div class="team-card" data-team="${team}" data-idx="${i}">
-          <img class="team-card-img" src="${img}" alt="${p.playerType}">
+          ${img ? `<img class="team-card-img" src="${img}" alt="${p.playerType}">` : ''}
           <span class="team-card-name">${p.playerType}</span>
           <button class="btn-remove" data-team="${team}" data-idx="${i}">✕</button>
         </div>`;
@@ -63,13 +62,19 @@ function renderTeamSlots(team, size) {
   });
 }
 
-function assignToFirstEmptySlot(playerType) {
+function assignToFirstEmptySlot(playerName) {
   for (const team of ['A', 'B']) {
     const size = team === 'A' ? State.combat.teamSizeA : State.combat.teamSizeB;
     if (State.teams[team].length < size) {
+      const charData = Data.characters?.[playerName] || {};
+      const simType = charData.simType || "fire_mage";
+      const modelName = charData.model || (team === 'A' ? 'player_red' : 'player_blue');
+
       State.teams[team].push({
-        id: `player_${team === 'A' ? 'A' : 'B'}_${State.teams[team].length + 1}`,
-        playerType,
+        id: `player_${team}_${State.teams[team].length + 1}`,
+        playerType: playerName,
+        simType: simType,
+        model: modelName,
         entity: team === 'A' ? 'player_red' : 'player_blue',
         wands: [],
         basicSpell: null,

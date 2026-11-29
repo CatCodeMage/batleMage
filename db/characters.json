@@ -1,0 +1,17 @@
+{
+  "Demonio":       { "simType": "fire_mage", "model": "demonio",       "img": "./img/monster_2.jpeg" },
+  "Elaina":        { "simType": "ice_mage",  "model": "elaina",        "img": "./img/femenine_mage.jpeg" },
+  "Kaykit":        { "simType": "dwarf",     "model": "kaykit",        "img": "./img/small_mage.jpeg" },
+  "Mago arcano":   { "simType": "fire_mage", "model": "mago_arcano",   "img": "./img/masculine_mage.jpeg" },
+  "Monstruo":      { "simType": "tank_mage", "model": "monstruo",      "img": "./img/monster.jpeg" },
+  "Scarlet mage":  { "simType": "fire_mage", "model": "scarlet_mage",  "img": "./img/red_mage.jpeg" },
+
+  "TODO_7":  { "simType": "ice_mage",  "model": "TODO_7",  "img": "" },
+  "TODO_8":  { "simType": "ice_mage",  "model": "TODO_8",  "img": "" },
+  "TODO_9":  { "simType": "tank_mage", "model": "TODO_9",  "img": "" },
+  "TODO_10": { "simType": "tank_mage", "model": "TODO_10", "img": "" },
+  "TODO_11": { "simType": "dwarf",     "model": "TODO_11", "img": "" },
+  "TODO_12": { "simType": "dwarf",     "model": "TODO_12", "img": "" },
+  "TODO_13": { "simType": "sphere",    "model": "TODO_13", "img": "" },
+  "TODO_14": { "simType": "sphere",    "model": "TODO_14", "img": "" }
+}

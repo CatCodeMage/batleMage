@@ -23,31 +23,28 @@ function buildCombatConfig(mode) {
     }
 
     const wandsCalculation = char.aiWands ? [] : char.wands.map((w, wIdx) => {
+      const MANA_MAX_POR_VARITA = 100; 
+      const CAST_DELAY_FIJO = 0.15;
+      const RECHARGE_FIJO = 0.80;
+      const DISPERSION_FIJA = 2.0;
+      
+      /*
       let totalMana = 0;
-      let totalCastDelay = 0.15;
-      let totalRecharge = 0.80;
-      let totalDispersion = 2.0;
-
       w.spells.forEach(spellId => {
         const sp = Data.spells[spellId];
-
-        if (sp) {
-          totalMana += (sp.manaCost || 0);
-          totalCastDelay += (sp.castDelay || 0);
-          totalRecharge += (sp.rechargeTime || 0);
-          totalDispersion += (sp.dispersion || 0);
-        }
+        if (sp) totalMana += (sp.manaCost || 0);
       });
+      */
 
       return {
         nombre: `Varita ${wIdx + 1}`,
-        castDelay: totalCastDelay,
-        rechargeTime: totalRecharge,
-        manaMax: totalMana,
-        manaActual: totalMana,
+        castDelay: CAST_DELAY_FIJO,
+        rechargeTime: RECHARGE_FIJO,
+        manaMax: MANA_MAX_POR_VARITA,
+        manaActual: MANA_MAX_POR_VARITA,
         recargaMana: 15.0,
         capacidad: w.slots,
-        dispersion: totalDispersion,
+        dispersion: DISPERSION_FIJA,
         ranuras: [...w.spells],
         indiceActual: 0,
         tiempoEspera: 0
@@ -56,7 +53,8 @@ function buildCombatConfig(mode) {
   
     playersObj[playerKey] = {
       position: pos,
-      type: char.playerType,
+      type: char.simType || "fire_mage",
+      model: char.model,
       wands: wandsCalculation,
       basicSpell: char.basicSpell || null,
       aiWands: char.aiWands || false
@@ -81,6 +79,8 @@ function buildCombatConfig(mode) {
 function cleanChar(c) {
   return {
     playerType: c.playerType,
+    simType: c.simType,
+    model: c.model, 
     entity: c.entity,
     aiWands: c.aiWands || false,
     wands: c.aiWands ? [] : c.wands.map(w => ({

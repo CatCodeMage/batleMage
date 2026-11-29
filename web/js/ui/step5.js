@@ -91,7 +91,7 @@ function bindActions() {
     const cfg = buildCombatConfig('simulate');
     showJson(cfg);
     console.log('[SIMULATE]', cfg);
-    alert('Simulación preparada.\nMira la consola para el JSON.');
+    alert('Simulación preparada en consola.\n\n1. Haz clic en "Guardar en Servidor".\n2. Abre la aplicación C++ para ver el combate.');
   });
 
   document.getElementById('btn-play').addEventListener('click', () => {
@@ -99,7 +99,7 @@ function bindActions() {
     const cfg = buildCombatConfig('play');
     showJson(cfg);
     console.log('[PLAY]', cfg);
-    alert('Configuración de juego lista.\nMira la consola para el JSON.');
+    alert('Configuración de juego lista en consola.\n\n1. Haz clic en "Guardar en Servidor".\n2. Abre la aplicación C++ para ver el combate.');
   });
 
   document.getElementById('btn-save').addEventListener('click', async () => {
@@ -115,7 +115,9 @@ function bindActions() {
       const data = await res.json();
 
       if (!res.ok || !data.ok) throw new Error(data.error || 'Error desconocido');
-      alert('Guardado correctamente en db/combat.json');
+      
+      alert(`Guardado correctamente en ${data.path}`);
+      
     } catch (err) {
       alert('Error al guardar: ' + err.message);
       console.error(err);
@@ -131,7 +133,7 @@ function bindActions() {
       const text = await file.text();
       const cfg = JSON.parse(text);
       loadPresetIntoState(cfg);
-      renderStep(1); // Vuelve al paso 1 para revisar todo
+      renderStep(1);
       alert('Preset cargado correctamente');
     } catch (err) {
       alert('Error al cargar el preset: ' + err.message);
@@ -153,15 +155,14 @@ function loadPresetIntoState(cfg) {
   State.mapId = cfg.map || './db/map.json';
 
   const rebuildTeam = (teamKey) => cfg.teams[teamKey].map(c => ({
-    playerType: c.playerType,
-    entity: c.entity || (teamKey === 'A' ? 'player_red' : 'player_blue'),
-    wands: (c.wands || []).map(w => ({ 
-      slots: w.slots || 4, 
-      spells: [...w.spells] 
-    })),
-    basicSpell: c.basicSpell || null,
-    aiWands: c.aiWands || false
-  }));
+  playerType: c.playerType,
+  simType: c.simType || 'fire_mage',
+  model: c.model || (teamKey === 'A' ? 'player_red' : 'player_blue'),
+  entity: c.entity || (teamKey === 'A' ? 'player_red' : 'player_blue'),
+  wands: (c.wands || []).map(w => ({ slots: w.slots || 4, spells: [...w.spells] })),
+  basicSpell: c.basicSpell || null,
+  aiWands: c.aiWands || false
+}));
 
   State.teams.A = rebuildTeam('A');
   State.teams.B = rebuildTeam('B');

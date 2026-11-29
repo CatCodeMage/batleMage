@@ -34,9 +34,16 @@ function renderAllWands() {
   }
 }
 
-/**
- * Construye el bloque completo de un personaje: 4 slots de varita + hechizo básico.
- */
+const VFX_SPELLS = new Set([
+  'ice_lance', 'fire_ball', 'lightning_bolt', 'earth_spike',
+  'wind_blade', 'water_jet', 'dagger_barrage'
+]);
+
+function hasVisualEffect(spellId) {
+  if (Data.cards && Data.cards[spellId]) return false;
+  return VFX_SPELLS.has(spellId);
+}
+
 function buildCharacterBlock(team, charIdx, char) {
   
   if (!Array.isArray(char.wands)) char.wands = [];
@@ -120,7 +127,7 @@ function buildWand(wand, wandIdx, char) {
     if (wand.slots > MIN_WAND_SLOTS) {
       wand.slots--;
       if (wand.spells.length > wand.slots) {
-        wand.spells = wand.spells.slice(0, wand.slots);        
+        wand.spells = wand.spells.slice(0, wand.slots);
       }
     }
     renderAllWands();
@@ -149,50 +156,80 @@ function buildWand(wand, wandIdx, char) {
     slot.dataset.slotIdx = i;
 
     const spellId = wand.spells[i];
+
     if (spellId) {
-      const sp = Data.spells[spellId];
-      slot.classList.add('filled', `element-${sp.element}`);
-      slot.draggable = true;
-      slot.innerHTML = `
-        <span class="spell-name">${spellId}</span>
-        <button class="btn-remove-spell" title="Quitar">✕</button>
-      `;
-      slot.querySelector('.btn-remove-spell').addEventListener('click', (e) => {
+      const spellDef = Data.spells[spellId];
+      const cardDef  = Data.cards ? Data.cards[spellId] : null;
+      const def      = spellDef || cardDef;
+      const isCard   = !spellDef && !!cardDef;
+
+      if (!def) {
+        // id desconocido: no reventar
+        slot.classList.add('filled', 'unknown');
+        slot.innerHTML = `
+          <span class="spell-name">${spellId} (?)</span>
+          <button class="btn-remove-spell" title="Quitar">✕</button>`;
+      } else {
+        const hasVfx       = !isCard && hasVisualEffect(spellId);
+        const elementClass = def.element ? `element-${def.element}` : 'element-neutral';
+        const kindClass    = isCard ? 'card-slot' : 'spell-slot';
+
+        slot.classList.add('filled', elementClass, kindClass);
+        slot.draggable = true;
+        slot.innerHTML = `
+          <span class="spell-name">${spellId}</span>
+          ${hasVfx ? '<span class="vfx-badge">VFX</span>' : ''}
+          ${isCard ? '<span class="card-badge">Carta</span>' : ''}
+          <button class="btn-remove-spell" title="Quitar">✕</button>`;
+      }
+
+      slot.querySelector('.btn-remove-spell')?.addEventListener('click', (e) => {
         e.stopPropagation();
         wand.spells.splice(i, 1);
         renderAllWands();
-      })
+      });
     } else {
       slot.classList.add('empty');
       slot.innerHTML = `<span class="slot-number">${i}</span>`;
     }
 
     wandSlots.appendChild(slot);
-    
   }
 
   wrapper.appendChild(wandSlots);
-
   return wrapper;
 }
 
 function buildSpellPool(char) {
   const pool = document.createElement('div');
   pool.className = 'spell-pool';
-  pool.innerHTML = `<h4>Pool de hechizos (arrastra a una varita)</h4>
+  pool.innerHTML = `<h4>Pool de hechizos y cartas (arrastra a una varita)</h4>
     <div class="spell-pool-list"></div>`;
   const list = pool.querySelector('.spell-pool-list');
 
+  // Hechizos
   Object.entries(Data.spells).forEach(([sid, sp]) => {
     const chip = document.createElement('div');
-    chip.className = `spell-chip element-${sp.element}`;
+    const hasVfx = hasVisualEffect(sid);
+    chip.className = `spell-chip element-${sp.element}${hasVfx ? ' has-vfx' : ''}`;
     chip.draggable = true;
     chip.dataset.spell = sid;
     chip.dataset.origin = 'pool';
-    chip.innerHTML = `
-      ${sid}
-      <small>(${sp.damage} · ${sp.element})</small>
-    `;
+    chip.dataset.kind = 'spell';
+    chip.innerHTML = `${sid} <small>(${sp.damage} · ${sp.element})</small>`;
+    list.appendChild(chip);
+  });
+
+  // Cartas (modificadores y multicast)
+  Object.entries(Data.cards || {}).forEach(([cid, c]) => {
+    const chip = document.createElement('div');
+    chip.className = 'spell-chip card-chip';
+    chip.draggable = true;
+    chip.dataset.spell = cid;
+    chip.dataset.origin = 'pool';
+    chip.dataset.kind = 'card';
+    chip.title = 'Carta: afecta a la siguiente ranura (el orden importa)';
+    chip.innerHTML = `${cid} <small>(carta)</small>`;
     list.appendChild(chip);
   });
 
@@ -247,8 +284,8 @@ function setUpDragAndDrop(blockEl, char) {
         slotIdx: sIdx,
       };
 
-      e.dataTrasnfer.effectAllowed = 'move';
-      e.dataTrasnfer.setData('text/plain', dragData.spell);
+      e.dataTransfer.effectAllowed = 'move'; 
+      e.dataTransfer.setData('text/plain', dragData.spell);
     }
   });
   

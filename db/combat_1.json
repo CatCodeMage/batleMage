@@ -11,36 +11,24 @@
         1,
         0
       ],
-      "type": "sphere",
+      "type": "fire_mage",
+      "model": "demonio",
       "wands": [
         {
           "nombre": "Varita 1",
           "castDelay": 0.15,
           "rechargeTime": 0.8,
-          "manaMax": 0,
-          "manaActual": 0,
+          "manaMax": 100,
+          "manaActual": 100,
           "recargaMana": 15,
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
             "ice_lance",
-            "lightning_bolt",
-            "arcane_ray",
-            "poison_cloud"
+            "bounce",
+            "double_spell",
+            "fire_ball"
           ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        },
-        {
-          "nombre": "Varita 2",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 0,
-          "manaActual": 0,
-          "recargaMana": 15,
-          "capacidad": 4,
-          "dispersion": 2,
-          "ranuras": [],
           "indiceActual": 0,
           "tiempoEspera": 0
         }
@@ -54,22 +42,23 @@
         1,
         0
       ],
-      "type": "sphere",
+      "type": "ice_mage",
+      "model": "elaina",
       "wands": [
         {
           "nombre": "Varita 1",
           "castDelay": 0.15,
           "rechargeTime": 0.8,
-          "manaMax": 0,
-          "manaActual": 0,
+          "manaMax": 100,
+          "manaActual": 100,
           "recargaMana": 15,
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
             "lightning_bolt",
-            "fire_ball",
-            "water_jet",
-            "meteor"
+            "ice_lance",
+            "earth_spike",
+            "wind_blade"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
