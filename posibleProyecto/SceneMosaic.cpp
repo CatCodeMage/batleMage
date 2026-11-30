@@ -12,7 +12,6 @@ std::vector<SceneViewport> SceneMosaic::splitArea(const SceneViewport& area) con
 	const Layout& layout = LAYOUTS[w_layoutIndex];
 	std::vector<SceneViewport> views;
 	views.reserve(layout.viewCount);
-
 	for (int row = 0; row < layout.rows; ++row) {
 		// bordes calculados con division entera: las celdas encajan sin huecos aunque no divida exacto
 		const int top = area.height * row / layout.rows;
