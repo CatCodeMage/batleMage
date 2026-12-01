@@ -11,8 +11,8 @@
         1,
         0
       ],
-      "type": "fire_mage",
-      "model": "demonio",
+      "type": "dwarf",
+      "model": "kaykit",
       "wands": [
         {
           "nombre": "Varita 1",
@@ -21,12 +21,12 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 5,
+          "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
-            "ice_lance",
-            "bounce",
-            "double_spell",
+            "dagger_barrage",
+            "wind_blade",
+            "damage_plus",
             "fire_ball"
           ],
           "indiceActual": 0,
@@ -42,30 +42,11 @@
         1,
         0
       ],
-      "type": "ice_mage",
-      "model": "elaina",
-      "wands": [
-        {
-          "nombre": "Varita 1",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
-          "capacidad": 5,
-          "dispersion": 2,
-          "ranuras": [
-            "lightning_bolt",
-            "ice_lance",
-            "earth_spike",
-            "wind_blade"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        }
-      ],
+      "type": "fire_mage",
+      "model": "demonio",
+      "wands": [],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true
     }
   },
   "spells": "../db/spells.json"

@@ -412,3 +412,7 @@ json Personaje::exportarFrameJson() const
         {"state", getEstadoPrincipalString()}
     };
 }
+
+const char* Personaje::getPlayerType() const {
+    return m_tipoPersonaje.c_str();
+}

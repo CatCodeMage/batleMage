@@ -94,6 +94,8 @@ public:
     Varita* getVaritaActual();
     const std::vector<Varita>& getVaritas() const {return m_varitas;}
     bool dispararVaritaActual();
+    const char* getPlayerType() const;
+
 
     void setGestorHechizos(HechizosGestor* gestor);
     HechizosGestor* getGestorHechizos() const;

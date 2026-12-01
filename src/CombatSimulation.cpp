@@ -189,20 +189,13 @@ void CombatSimulation::recordEnding()
 
 void CombatSimulation::step()
 {
-    for (
-        const std::unique_ptr<Personaje>& player :
-        m_players)
-    {
+    for ( const std::unique_ptr<Personaje>& player : m_players) {
         // la IA decide y mueve al jugador
-        player->update(
-            SECONDS_PER_TICK
-        );
+        player->update(SECONDS_PER_TICK);
     }
 
     // mueve los hechizos en vuelo
-    m_spells.update(
-        SECONDS_PER_TICK
-    );
+    m_spells.update(SECONDS_PER_TICK);
 
     applySpellHits();
 
@@ -595,7 +588,7 @@ void CombatSimulation::recordFrame(bool ending) {
 
         // Se conserva la entidad visual antigua para los personajes OBJ.
         json entry = replayEntity(position, player.getRotacion().y, replayEntityOfPlayer(playerIndex));
-        entry.push_back(state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
+        entry.push_back(state.animation.record(player.getId(), player.getPlayerType(),
             action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES));
         frame.push_back(std::move(entry));
     }
