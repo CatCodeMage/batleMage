@@ -1,0 +1,57 @@
+{
+  "engine": {
+    "sampleRate": 48000,
+    "channels": 2,
+    "muteOnFocusLoss": true
+  },
+  "buses": {
+    "master": {
+      "volume": 0.85,
+      "muted": false
+    },
+    "music": {
+      "volume": 0.60,
+      "muted": false
+    },
+    "sfx": {
+      "volume": 1.00,
+      "muted": false
+    }
+  },
+  "assets": {
+    "music": [
+      {
+        "id": "",
+        "path": "",
+        "loop": true,
+        "volume": 1.0
+      },
+      {
+        "id": "",
+        "path": "",
+        "loop": true,
+        "volume": 0.9
+      }
+    ],
+    "sfx": [
+      {
+        "id": "",
+        "path": "",
+        "preload": true,
+        "volume": 0.8
+      },
+      {
+        "id": "",
+        "path": "",
+        "preload": true,
+        "volume": 1.0
+      },
+      {
+        "id": "",
+        "path": "",
+        "preload": true,
+        "volume": 0.5
+      }
+    ]
+  }
+}
