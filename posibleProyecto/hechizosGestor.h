@@ -1,9 +1,21 @@
 #pragma once
 #include <vector>
 #include <memory>
+#include <functional>
+#include <optional>
+#include <utility>
 #include <unordered_map>   // NUEVO: faltaba
 #include "hechizos.h"
 #include "efectosHechizo.h"
+
+enum class EventoProyectil { Lanzamiento, Expiracion, Destruccion, ImpactoSuperficie, Rebote, FinCombate };
+enum class EventoZona { Creacion, Actualizacion, Fin };
+
+struct ContactoProyectil {
+    glm::vec3 posicion;
+    glm::vec3 normal;
+    glm::vec3 direccionEntrante;
+};
 
 struct hechizosTemplate {
     SpellDefinitionComponent definition;
@@ -23,6 +35,13 @@ public:
     // Constructor: Pre-crea un número de hechizos en memoria (Pool)
     // 'ids' es del simulador: el gestor solo lo usa para dar id a lo que crea
     HechizosGestor(size_t poolSize, GeneradorIds& ids);
+
+    // Notificaciones sincronas y de solo lectura. Las referencias valen durante la llamada.
+    // El contacto solo acompana a ImpactoSuperficie y Rebote.
+    using ObservadorProyectil = std::function<void(EventoProyectil, const Hechizo&, const ContactoProyectil*)>;
+    using ObservadorZona = std::function<void(EventoZona, const EfectoZona&)>;
+    void setObservadorProyectiles(ObservadorProyectil observador) { observarProyectil = std::move(observador); }
+    void setObservadorZonas(ObservadorZona observador) { observarZona = std::move(observador); }
 
     // para registrar los datos del un hechizo 
     void registrarHechizo(
@@ -61,7 +80,8 @@ public:
 
     // NUEVO: colisiones avisa de que un hechizo ha chocado con el mundo (suelo, pared, roca...).
     // El hechizo decide si rebota o desaparece; si desaparece, vuelve al pool.
-    void procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& normal, float penetracion);
+    void procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& normal, float penetracion,
+        std::optional<glm::vec3> puntoImpacto = std::nullopt);
 
     // Obtener la lista de hechizos activos
     const std::vector<std::unique_ptr<Hechizo>>& getActiveHechizos() const;
@@ -83,7 +103,7 @@ public:
 private:
     // NUEVO
     Hechizo* sacarDelPool();
-    void devolverAlPool(Hechizo* spell);
+    void devolverAlPool(Hechizo* spell, EventoProyectil evento, const ContactoProyectil* contacto = nullptr);
     bool perteneceAlPool(const Hechizo* spell) const;
     void crearZona(const DatosZona& datos, const glm::vec3& posicion, const glm::vec3& direccion,
         const CargaEfecto& carga, int idLanzador);
@@ -104,4 +124,7 @@ private:
     std::vector<EfectoZona> efectosZona;
     std::vector<EfectoSobreLanzador> efectosSobreLanzador;
     GeneradorIds& m_ids;   // NO es suyo: pertenece al simulador
+    ZonaId siguienteZona = 1;
+    ObservadorProyectil observarProyectil;
+    ObservadorZona observarZona;
 };

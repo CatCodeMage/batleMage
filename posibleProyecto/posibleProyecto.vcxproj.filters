@@ -189,6 +189,7 @@
     </ClCompile>
     <ClCompile Include="FileDialog.cpp">
       <Filter>Archivos de recursos\Archivos de origen</Filter>
+    </ClCompile>
     <ClCompile Include="varita.cpp">
       <Filter>Archivos de recursos\Archivos de origen</Filter>
     </ClCompile>
@@ -214,6 +215,9 @@
       <Filter>sistema_particulas</Filter>
     </ClCompile>
     <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp">
+      <Filter>sistema_particulas\logica</Filter>
+    </ClCompile>
+    <ClCompile Include="sistema_particulas\logica\EfectosParticulasCombate.cpp">
       <Filter>sistema_particulas\logica</Filter>
     </ClCompile>
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp">
@@ -386,6 +390,7 @@
     </ClInclude>
     <ClInclude Include="FileDialog.h">
       <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
     <ClInclude Include="varita.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
@@ -423,6 +428,9 @@
       <Filter>sistema_particulas</Filter>
     </ClInclude>
     <ClInclude Include="sistema_particulas\logica\GestorParticulasLogica.h">
+      <Filter>sistema_particulas\logica</Filter>
+    </ClInclude>
+    <ClInclude Include="sistema_particulas\logica\EfectosParticulasCombate.h">
       <Filter>sistema_particulas\logica</Filter>
     </ClInclude>
     <ClInclude Include="sistema_particulas\logica\ParticleJson.h">

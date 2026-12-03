@@ -37,7 +37,8 @@ Hechizo* HechizosGestor::sacarDelPool() {
 }
 
 // NUEVO
-void HechizosGestor::devolverAlPool(Hechizo* spell) {
+void HechizosGestor::devolverAlPool(Hechizo* spell, EventoProyectil evento, const ContactoProyectil* contacto) {
+    if (observarProyectil) observarProyectil(evento, *spell, contacto);
     spell->reset();                              // isActive = false
     libres.push_back(spell->getIndicePool());
 }
@@ -166,6 +167,7 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         // Abanico centrado: 3 proyectiles -> -8º, 0º, +8º
         const float angulo = posAbanico * separacion;
         spell->cast(origen, rotarEnXZ(direccion, angulo));      // isActive = true
+        if (observarProyectil) observarProyectil(EventoProyectil::Lanzamiento, *spell, nullptr);
         ++lanzados;
     }
     return lanzados;
@@ -180,7 +182,7 @@ void HechizosGestor::update(float deltaTime) {
         // Si se ha desactivado este tick (expiró), deja su zona (si tiene) y vuelve a la pool
         if (!spell->IsActive()) {
             crearZonaAlTerminar(spell.get(), spell->getPosition());
-            devolverAlPool(spell.get());
+            devolverAlPool(spell.get(), EventoProyectil::Expiracion);
         }
     }
 }
@@ -189,18 +191,26 @@ void HechizosGestor::update(float deltaTime) {
 void HechizosGestor::destroySpell(Hechizo* spell) {
     if (perteneceAlPool(spell) && spell->IsActive()) {
         crearZonaAlTerminar(spell, spell->getPosition());   // ha golpeado a un mago
-        devolverAlPool(spell);
+        devolverAlPool(spell, EventoProyectil::Destruccion);
     }
 }
 
 // NUEVO: entrada para colisiones (choque con el mundo)
-void HechizosGestor::procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& normal, float penetracion) {
+void HechizosGestor::procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& normal, float penetracion,
+    std::optional<glm::vec3> puntoImpacto) {
     if (!perteneceAlPool(spell) || !spell->IsActive()) return;
+    const ContactoProyectil contacto{
+        puntoImpacto ? *puntoImpacto : spell->getPosition() + normal * (penetracion - spell->getRadius()),
+        normal, spell->getDirection()
+    };
+    const int rebotesAntes = spell->getRebotesRestantes();
     spell->alChocarSuperficie(normal, penetracion);
     // Si el hechizo ha decidido desaparecer, deja su zona a ras de la superficie y vuelve al pool
     if (!spell->IsActive()) {
         crearZonaAlTerminar(spell, spell->getPosition() + normal * penetracion);
-        devolverAlPool(spell);
+        devolverAlPool(spell, EventoProyectil::ImpactoSuperficie, &contacto);
+    } else if (observarProyectil && spell->getRebotesRestantes() < rebotesAntes) {
+        observarProyectil(EventoProyectil::Rebote, *spell, &contacto);
     }
 }
 
@@ -215,7 +225,10 @@ int HechizosGestor::idPorNombre(const std::string& nombre) const
 // CAMBIO: antes hacía clear() y el pool quedaba inservible; ahora desactiva todos
 void HechizosGestor::emptySpells() {
     for (auto& spell : spellPool) {
-        if (spell->IsActive()) devolverAlPool(spell.get());
+        if (spell->IsActive()) devolverAlPool(spell.get(), EventoProyectil::FinCombate);
+    }
+    if (observarZona) {
+        for (const auto& zona : efectosZona) observarZona(EventoZona::Fin, zona);
     }
     efectosZona.clear();
     efectosSobreLanzador.clear();
@@ -234,7 +247,9 @@ void HechizosGestor::crearZona(const DatosZona& datos, const glm::vec3& posicion
     }
     z.carga = carga;
     z.idLanzador = idLanzador;
+    z.id = siguienteZona++;
     efectosZona.push_back(std::move(z));
+    if (observarZona) observarZona(EventoZona::Creacion, efectosZona.back());
 }
 
 // Único sitio de "qué pasa cuando un proyectil termina". Aquí irán otras reacciones
@@ -249,10 +264,15 @@ void HechizosGestor::crearZonaAlTerminar(const Hechizo* spell, const glm::vec3& 
 
 void HechizosGestor::envejecerZonas(float deltaTime) {
     efectosZona.erase(std::remove_if(efectosZona.begin(), efectosZona.end(),
-        [](const EfectoZona& z) { return z.terminado(); }), efectosZona.end());
+        [this](const EfectoZona& z) {
+            if (!z.terminado()) return false;
+            if (observarZona) observarZona(EventoZona::Fin, z);
+            return true;
+        }), efectosZona.end());
     for (EfectoZona& z : efectosZona) {
         z.tiempo += deltaTime;
         z.posicion += z.direccion * (z.datos.velocidadAvance * deltaTime);   // 0 = quieta
+        if (observarZona) observarZona(EventoZona::Actualizacion, z);
     }
 }
 

@@ -35,7 +35,67 @@ constexpr const char* REPLAY_DEAD_ENTITIES[] = {
 };
 
 
-CombatSimulation::CombatSimulation() : m_spells(SPELL_POOL_SIZE, m_ids) {}
+CombatSimulation::CombatSimulation() : m_spells(SPELL_POOL_SIZE, m_ids) {
+    m_spells.setObservadorProyectiles([this](EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto) {
+        notificarProyectil(evento, hechizo, contacto);
+    });
+    m_spells.setObservadorZonas([this](EventoZona evento, const EfectoZona& zona) {
+        notificarZona(evento, zona);
+    });
+}
+
+static bm::particles::DatosHechizoParticulas datosParticulas(const Hechizo& hechizo) {
+    return {hechizo.getId(), hechizo.getName(), hechizo.getElement(), hechizo.getIdEntidad(),
+        hechizo.getLanzador(), hechizo.getPosition(), hechizo.getDirection()};
+}
+
+void CombatSimulation::notificarProyectil(EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto) {
+    using bm::particles::MotivoFinHechizo;
+    const auto datos = datosParticulas(hechizo);
+    switch (evento) {
+    case EventoProyectil::Lanzamiento:
+        m_efectosParticulas.alLanzarHechizo(datos);
+        break;
+    case EventoProyectil::Expiracion:
+        m_efectosParticulas.alFinalizarHechizo(datos, MotivoFinHechizo::Expiracion);
+        break;
+    case EventoProyectil::Destruccion:
+        m_efectosParticulas.alFinalizarHechizo(datos, MotivoFinHechizo::Destruccion);
+        break;
+    case EventoProyectil::ImpactoSuperficie:
+        m_efectosParticulas.alImpactarSuelo({datos, contacto->posicion, contacto->normal, contacto->direccionEntrante});
+        m_efectosParticulas.alFinalizarHechizo(datos, MotivoFinHechizo::Superficie);
+        break;
+    case EventoProyectil::Rebote:
+        m_efectosParticulas.alRebotarHechizo({datos, contacto->posicion, contacto->normal, contacto->direccionEntrante});
+        break;
+    case EventoProyectil::FinCombate:
+        m_efectosParticulas.alFinalizarHechizo(datos, MotivoFinHechizo::FinCombate);
+        break;
+    }
+}
+
+void CombatSimulation::notificarZona(EventoZona evento, const EfectoZona& zona) {
+    const auto& nombre = m_spells.getCatalogoHechizos().at(zona.carga.idHechizo).definition.name;
+    switch (evento) {
+    case EventoZona::Creacion:       m_efectosParticulas.alCrearZonaHechizo(zona, nombre); break;
+    case EventoZona::Actualizacion:  m_efectosParticulas.actualizarZonaHechizo(zona, nombre); break;
+    case EventoZona::Fin:            m_efectosParticulas.alTerminarZonaHechizo(zona, nombre); break;
+    }
+}
+
+void CombatSimulation::notificarVida(const Personaje& personaje, float vidaAnterior, EntityId fuente) {
+    const float vidaRestante = personaje.getVida();
+    const bm::particles::DatosVidaParticulas cambio{
+        personaje.getId(), fuente, personaje.getPosicion(), std::abs(vidaRestante - vidaAnterior), vidaRestante
+    };
+    if (vidaRestante < vidaAnterior) {
+        m_efectosParticulas.alRecibirDanio(cambio);
+        if (vidaAnterior > 0.0f && vidaRestante <= 0.0f) m_efectosParticulas.alMorirPersonaje(cambio);
+    } else if (vidaRestante > vidaAnterior) {
+        m_efectosParticulas.alCurarPersonaje(cambio);
+    }
+}
 
 static bool isAlive(const Personaje& player) {
     return player.getVida() > 0.0f;
@@ -298,6 +358,9 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
         const std::string playerType = player.value("type", "sphere"); 
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), playerType))
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
+        m_players.back()->setObservadorVida([this](const Personaje& personaje, float vidaAnterior, EntityId fuente) {
+            notificarVida(personaje, vidaAnterior, fuente);
+        });
     }
 
     if (m_players.size() != PLAYERS_IN_1V1)
@@ -390,7 +453,7 @@ void CombatSimulation::applySpellHits()
             const glm::vec3 hitPos = spell->getPosition() + info.normal * (info.penetration - SPELL_HIT_RADIUS);
             const std::string spellName = spell->getName();
 
-            m_spells.procesarChoqueSuperficie(spell.get(), info.normal, info.penetration);
+            m_spells.procesarChoqueSuperficie(spell.get(), info.normal, info.penetration, hitPos);
 
             if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage")
             {
@@ -410,6 +473,7 @@ void CombatSimulation::applySpellHits()
                 }
             }
         }
+        if (spell->IsActive()) m_efectosParticulas.actualizarHechizo(datosParticulas(*spell));
     }
 }
 
@@ -459,22 +523,26 @@ bool CombatSimulation::tryHitAnyPlayer(
                 spellCollider,
                 colliderOf(player),
                 definition,
-                player))
+                player,
+                spell.getIdEntidad()))
         {
             // el golpeado se dibuja un momento
             // con el modelo "hit"
             m_hitFrames[playerIndex] =
                 HIT_EFFECT_FRAMES;
 
+            const auto datos = datosParticulas(spell);
+            const glm::vec3 delta = datos.posicion - player.getPosicion();
+            const glm::vec3 horiz(delta.x, 0.0f, delta.z);
+            const glm::vec3 dir = datos.direccion;
+            const glm::vec3 hitNormal = glm::length(horiz) > 0.0001f
+                ? glm::normalize(horiz)
+                : (glm::length(dir) > 0.0001f ? -dir : glm::vec3(0.0f, 1.0f, 0.0f));
+            const glm::vec3 hitPos = player.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * player.getRadio();
+            m_efectosParticulas.alImpactarPersonaje({datos, hitPos, hitNormal, dir, player.getId()});
+
             if (spell.getName() == "ice_lance" || spell.getName() == "fire_ball" || spell.getName() == "lightning_bolt" || spell.getName() == "earth_spike" || spell.getName() == "wind_blade" || spell.getName() == "water_jet" || spell.getName() == "dagger_barrage")
             {
-                const glm::vec3 delta = spell.getPosition() - player.getPosicion();
-                const glm::vec3 horiz(delta.x, 0.0f, delta.z);
-                const glm::vec3 dir = spell.getDirection();
-                const glm::vec3 hitNormal = glm::length(horiz) > 0.0001f
-                    ? glm::normalize(horiz)
-                    : (glm::length(dir) > 0.0001f ? -dir : glm::vec3(0.0f, 1.0f, 0.0f));
-                const glm::vec3 hitPos = player.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * player.getRadio();
                 const float fullDuration = (spell.getName() == "fire_ball") ? 3.18f
                     : ((spell.getName() == "lightning_bolt") ? 2.50f
                     : ((spell.getName() == "earth_spike") ? 1.60f
@@ -608,6 +676,7 @@ void CombatSimulation::recordFrame(bool ending) {
     }
 
     // El indice del replay tambien avanza durante recordEnding(), aunque m_tick no cambie.
+    m_efectosParticulas.actualizarEfectosPersistentes(frameIndex);
     m_particleFrames.emplace_back();
     try {
         m_replayFrames.push_back(std::move(frame));

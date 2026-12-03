@@ -21,7 +21,8 @@ public:
         const SphereCollider& hechizoCollider,
         const CylinderCollider& personajeCollider,
         const SpellDefinitionComponent& hechizo,
-        Personaje& personaje
+        Personaje& personaje,
+        EntityId fuente = INVALID_ENTITY
     );
 
     // Crear collider de un asset

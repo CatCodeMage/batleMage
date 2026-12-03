@@ -134,16 +134,22 @@ void Personaje::rotar(const glm::vec3& rotacion)
     m_rotacion  = m_rotacion + rotacion;
 }
 
-void Personaje::recibirDano(float cantidadDano)
+void Personaje::notificarVida(float vidaAnterior, EntityId fuente) const
+{
+    if (m_observarVida && m_vida != vidaAnterior) m_observarVida(*this, vidaAnterior, fuente);
+}
+
+void Personaje::recibirDano(float cantidadDano, EntityId fuente)
 {
     if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
     if (cantidadDano < 0.0f)
     {
-        aumentarVida(-cantidadDano);
+        aumentarVida(-cantidadDano, fuente);
         return;
     }
     if (cantidadDano == 0.0f) return;
 
+    const float vidaAnterior = m_vida;
     m_vida -= cantidadDano;
     cout << "Personaje " << m_id << " recibe " << cantidadDano << " de dano. Vida restante: " << m_vida << endl;
 
@@ -154,13 +160,16 @@ void Personaje::recibirDano(float cantidadDano)
         anadirEstado(EstadoPersonaje::MUERTO);
         cout << "Personaje " << m_id << " ha muerto." << endl;
     }
+    notificarVida(vidaAnterior, fuente);
 }
 
-void Personaje::aumentarVida(float cantidad)
+void Personaje::aumentarVida(float cantidad, EntityId fuente)
 {
     if (yaTieneEstado(EstadoPersonaje::MUERTO) || cantidad <= 0.0f) return;
+    const float vidaAnterior = m_vida;
     m_vida += cantidad;
     if (m_vida > m_vidaMax) m_vida = m_vidaMax;
+    notificarVida(vidaAnterior, fuente);
 }
 
 void Personaje::aplicarEfecto(EffectType efecto, float valor, float duracion)

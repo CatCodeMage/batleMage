@@ -4,7 +4,11 @@
 #include <algorithm>
 #include <variant>
 #include <vector>
-#include "hechizoDatos.h"   // ElementType, glm
+#include <cstdint>
+#include <glm/vec3.hpp>
+#include "CombatTypes.h"
+
+using ZonaId = std::uint64_t;
 
 // ---------- Formas (cada una lleva solo sus medidas; tamaño final) ----------
 // Todas se colocan en 'posicion' y miran hacia 'direccion' (en el plano del suelo).
@@ -46,6 +50,8 @@ struct EfectoZona {
     float tiempo = 0.0f;               // segundos activo (lo avanza HechizosGestor)
     float proximoGolpe = 0.0f;         // solo si intervaloDano > 0 (lo avanza colisiones)
     std::vector<int> yaGolpeados;      // ids ya golpeados (solo si intervaloDano == 0)
+
+    ZonaId id = 0;                    // Identidad de zona, separada de los IDs de proyectiles.
 
     float escalaActual() const {
         const float t = datos.duracion > 0.0f ? std::min(tiempo / datos.duracion, 1.0f) : 1.0f;
