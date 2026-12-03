@@ -1,5 +1,5 @@
 {
-    "cmake.sourceDirectory": "D:/Documents/UAB 3r/VGI/Projecte/battleMage/posibleProyecto/libs/glm-master",
+    "cmake.sourceDirectory": "C:/Users/Administrador/Documents/vgi varita/batleMage/posibleProyecto/libs/glm-master",
     "C_Cpp.default.includePath": [
         "${workspaceFolder}/**",
         "${workspaceFolder}/posibleProyecto/libs/assimp/include"

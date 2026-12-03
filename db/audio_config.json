@@ -25,32 +25,50 @@
         "path": "",
         "loop": true,
         "volume": 1.0
-      },
-      {
-        "id": "",
-        "path": "",
-        "loop": true,
-        "volume": 0.9
       }
     ],
     "sfx": [
       {
-        "id": "",
-        "path": "",
+        "id": "dagger_throw",
+        "path": "assets/audio/sfx/dagger_throw.wav",
         "preload": true,
-        "volume": 0.8
+        "volume": 0.85
       },
       {
-        "id": "",
-        "path": "",
+        "id": "earth_spell",
+        "path": "assets/audio/sfx/earth_spell.wav",
         "preload": true,
         "volume": 1.0
       },
       {
-        "id": "",
-        "path": "",
+        "id": "fire_spell",
+        "path": "assets/audio/sfx/fire_spell.wav",
         "preload": true,
-        "volume": 0.5
+        "volume": 0.9
+      },
+      {
+        "id": "ice_spell",
+        "path": "assets/audio/sfx/ice_spell.wav",
+        "preload": true,
+        "volume": 0.9
+      },
+      {
+        "id": "lightning_bolt",
+        "path": "assets/audio/sfx/lightning_bolt.wav",
+        "preload": true,
+        "volume": 1.0
+      },
+      {
+        "id": "water_spell",
+        "path": "assets/audio/sfx/water_spell.wav",
+        "preload": true,
+        "volume": 0.9
+      },
+      {
+        "id": "wind_spell",
+        "path": "assets/audio/sfx/wind_spell.wav",
+        "preload": true,
+        "volume": 0.8
       }
     ]
   }
