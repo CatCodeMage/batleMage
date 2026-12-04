@@ -18,6 +18,8 @@
 #include "PruebaHechizos.h"
 #include <algorithm>
 #include <string_view>
+#include "AudioManager.hpp"
+#include <unordered_set>
 
 int shouldContinue(GLFWwindow* window) {
     return glfwWindowShouldClose(window) == 0;
@@ -59,7 +61,13 @@ constexpr float MAX_SECONDS_PER_SCREEN_FRAME = 0.25f;
 void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
     simulationData simData;
     simData.init(window);
-
+    std::unordered_set<int> sonidosDisparados;
+    AudioManager audio;
+    if (audio.Init())
+    {
+        audio.LoadConfig(dataPath("db/audio_config.json").string());
+        //audio.PlayMusic("main_theme"); cuando haya maintheme
+    }
     // Parte temporar, cuando leamos el JSON de luces deberia hacerse en el init de simData
 
     const float secondsPerCombatFrame = 1.0f / simData.framesInfo.ticksPerSecond;
@@ -78,10 +86,32 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
         if (simData.framesInfo.frame >= simData.framesInfo.combat.size()) {
             simData.framesInfo.frame = 0;
             combatEnded = true;
+            sonidosDisparados.clear();
         }
-
+        const auto& entidadesFrame = simData.framesInfo.combat[simData.framesInfo.frame];
+        for (const auto& e : entidadesFrame) {
+            if (sonidosDisparados.count(e.id)) continue;
+            const char* sfxId = nullptr;
+            if (e.isFireBall)           sfxId = "fire_spell";
+            else if (e.isIceLance)      sfxId = "ice_spell";
+            else if (e.isEarthSpike)    sfxId = "earth_spell";
+            else if (e.isLightningBolt) sfxId = "lightning_bolt";
+            else if (e.isWaterBolt)     sfxId = "water_spell";
+            else if (e.isWindBlade)     sfxId = "wind_spell";
+            else if (e.isDaggerBarrage) sfxId = "dagger_throw";
+            if (sfxId != nullptr) {
+                audio.PlaySFX3D(sfxId, e.transform.pos);
+                sonidosDisparados.insert(e.id);
+            }
+        }
         simData.procesMainBodyLoopRealTime(window, sysInfo);
+        const CameraPose camPose = simData.viewCamera.getPose();
+        audio.SetListenerTransform(
+            camPose.position,
+            frontFromYawPitch(camPose.yaw, camPose.pitch)
+        );
     }
+    audio.Shutdown();
 }
 
 int guranteWindowCreated(GLFWwindow* window) {

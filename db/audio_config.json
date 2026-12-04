@@ -21,8 +21,8 @@
   "assets": {
     "music": [
       {
-        "id": "",
-        "path": "",
+        "id": "main_theme",
+        "path": "assets/audio/music/musica_combate1.mp3",
         "loop": true,
         "volume": 1.0
       }
