@@ -179,10 +179,11 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	submitEntities(framesInfo.combat[framesInfo.frame]);
 
-	renderer.submitLights(lights, sysInfo.getTimeStored());
+	// Light
+	const double replaySeconds = static_cast<double>(framesInfo.frame) / framesInfo.ticksPerSecond;
+	renderer.submitLights(lights, static_cast<float>(replaySeconds));
 
 	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
-	const double replaySeconds = static_cast<double>(framesInfo.frame) / CombatSimulation::TICKS_PER_SECOND;
 	iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, framesInfo.frame,
 		mainCameraView(frameEntities).view, replaySeconds);   // se envian una vez por frame: miran a una sola camara
 

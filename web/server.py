@@ -1,4 +1,4 @@
-# server.py — servidor local con soporte para guardar combat.json
+# server.py — servidor local con soporte para guardar combat.json y servir db/
 import http.server
 import socketserver
 import json
@@ -6,13 +6,36 @@ import os
 
 PORT = 8000
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_DIR = os.path.join(BASE_DIR, '..', 'db')
+DB_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'db'))
 COMBAT_FILE = 'combat_1.json'
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
+
+    def do_GET(self):
+        if self.path.startswith('/data/'):
+            relative_path = self.path[len('/data/'):]
+            file_path = os.path.abspath(os.path.join(DB_DIR, relative_path))
+            
+            if os.path.commonpath([file_path, DB_DIR]) != DB_DIR:
+                self.send_error(403, "Forbidden")
+                return
+
+            if os.path.isfile(file_path):
+                self.send_response(200)
+                if file_path.endswith('.json'):
+                    self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                with open(file_path, 'rb') as f:
+                    self.wfile.write(f.read())
+                return
+            else:
+                self.send_error(404, "File not found")
+                return
+
+        super().do_GET()
 
     def do_POST(self):
         if self.path == '/save-combat':
@@ -29,7 +52,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
-                self.wfile.write(json.dumps({"ok": True, "path": out_path}).encode())
+                
+                relative_out_path = f"db/{COMBAT_FILE}"
+                self.wfile.write(json.dumps({"ok": True, "path": relative_out_path}).encode())
+                
                 print(f"[save-combat] Guardado en {out_path}")
             except Exception as e:
                 self.send_response(500)
@@ -53,5 +79,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     with socketserver.TCPServer(("127.0.0.1", PORT), Handler) as httpd:
         print(f"Sirviendo en http://127.0.0.1:{PORT}/")
+        print(f"Sirviendo datos de la simulación desde: {DB_DIR}")
         print(f"Los guardados irán a: {os.path.abspath(os.path.join(DB_DIR, COMBAT_FILE))}")
         httpd.serve_forever()
