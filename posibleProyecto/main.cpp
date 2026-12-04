@@ -66,7 +66,7 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
     if (audio.Init())
     {
         audio.LoadConfig(dataPath("db/audio_config.json").string());
-        //audio.PlayMusic("main_theme"); cuando haya maintheme
+        audio.PlayMusic("main_theme");
     }
     // Parte temporar, cuando leamos el JSON de luces deberia hacerse en el init de simData
 

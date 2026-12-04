@@ -70,6 +70,7 @@
     <ClCompile Include="UserInterface.cpp" />
     <ClCompile Include="webPage.cpp" />
     <ClCompile Include="varita.cpp" />
+    <ClCompile Include="AudioManager.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />
@@ -145,6 +146,7 @@
     <ClInclude Include="UserInterface.h" />
     <ClInclude Include="varita.h" />
     <ClInclude Include="webPage.h" />
+    <ClInclude Include="AudioManager.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

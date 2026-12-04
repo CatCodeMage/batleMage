@@ -159,6 +159,7 @@
     <ClCompile Include="..\src\logica\asset.cpp" />
     <ClCompile Include="..\src\logica\mapa.cpp" />
     <ClCompile Include="AssetLoadData.cpp" />
+    <ClCompile Include="AudioManager.cpp" />
     <ClCompile Include="camera.cpp" />
     <ClCompile Include="CameraPath.cpp" />
     <ClCompile Include="CameraPathPanel.cpp" />
@@ -196,6 +197,7 @@
     <ClInclude Include="..\src\logica\asset.h" />
     <ClInclude Include="..\src\logica\luz.h" />
     <ClInclude Include="..\src\logica\mapa.h" />
+    <ClInclude Include="AudioManager.hpp" />
     <ClInclude Include="CameraPath.h" />
     <ClInclude Include="CameraPathPanel.h" />
     <ClInclude Include="CameraTransition.h" />
