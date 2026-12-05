@@ -40,6 +40,7 @@ public:
     void registrarModificador(int id, const std::string& nombre, float mana, float castDelay,
         const ModificadoresDisparo& mods);
     void registrarMulticast(int id, const std::string& nombre, float mana, float castDelay, int robos);
+    void registrarReinicio(int id, const std::string& nombre, float mana, float castDelay);
 
     // NUEVO: devuelve la carta o nullptr si no existe
     const Carta* getCarta(int id) const;

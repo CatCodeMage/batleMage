@@ -177,7 +177,8 @@ void PruebaHechizos::crearVaritas() {
     // 2 = showcase de los 8 proyectiles con gravedad (el mago azul se queda quieto)
     // 3 = modificadores de gravedad: cada hechizo normal y luego con heavy / levitate
     // 4 = homing: disparos apuntando hacia arriba que se curvan hacia el mago azul
-    constexpr int ESCENARIO_PRUEBA = 4;
+    // 5 = reinicio de baraja: mismo disparo sin y con deck_reset (más velocidad / más proyectiles)
+    constexpr int ESCENARIO_PRUEBA = 5;
 
     if (ESCENARIO_PRUEBA == 1) {
         // Mago 1 (rojo): multicast x3 de zonas directas -> deben abrirse en abanico (-25º, 0º, +25º)
@@ -246,6 +247,26 @@ void PruebaHechizos::crearVaritas() {
         m_varitas[1].ranuras.clear();
         m_moverBlanco = true;
         m_posicionInicialBlanco = m_players[1]->getPosicion();
+    } else if (ESCENARIO_PRUEBA == 5) {
+        const int fireBall = idPorNombre("fire_ball");
+        const int iceLance = idPorNombre("ice_lance");
+        const int speedUp  = idPorNombre("speed_up");
+        const int doble    = idPorNombre("double_spell");
+        const int reinicio = idPorNombre("deck_reset");
+
+        // Mago 1 (rojo): cada disparo, primero sin reinicio y luego con reinicio
+        VaritaPrueba& v1 = m_varitas[0];
+        v1.ranuras = {
+            speedUp, fireBall,                              // referencia: velocidad x1.5
+            speedUp, reinicio, fireBall,                    // speed_up se lee 2 veces: x2.25, va claramente más rápida
+            doble, iceLance, iceLance,                      // referencia: 2 lanzas
+            doble, reinicio, iceLance, iceLance, iceLance   // double se lee 2 veces: 3 robos -> 3 lanzas
+        };
+        v1.castDelay = 2.5f;
+        v1.recarga = 2.5f;
+
+        // Mago 2 (azul): quieto como blanco
+        m_varitas[1].ranuras.clear();
     } else {
         const int iceLance = idPorNombre("ice_lance");
         const int fireBall = idPorNombre("fire_ball");

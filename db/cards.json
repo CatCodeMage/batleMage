@@ -16,5 +16,6 @@
   "homing":         { "id": 108, "type": "modifier", "mana": 6.0, "cast_delay": 0.05,
                     "mods": { "homing_turn": 120.0, "homing_delay": 0.15, "homing_cone": 90.0 } },
   "double_spell": { "id": 200, "type": "multicast", "mana": 0.0, "cast_delay": 0.0, "draws": 2 },
-  "triple_spell": { "id": 201, "type": "multicast", "mana": 2.0, "cast_delay": 0.03, "draws": 3 }
+  "triple_spell": { "id": 201, "type": "multicast", "mana": 2.0, "cast_delay": 0.03, "draws": 3 },
+  "deck_reset":   { "id": 300, "type": "reset",     "mana": 5.0, "cast_delay": 0.0 }
 }

@@ -85,6 +85,14 @@ void HechizosGestor::registrarMulticast(int id, const std::string& nombre, float
 }
 
 // NUEVO
+void HechizosGestor::registrarReinicio(int id, const std::string& nombre, float mana, float castDelay) {
+    if (cartas.count(id)) {
+        std::cerr << "[HechizosManager] Aviso: id de carta repetido " << id << ", se sobrescribe.\n";
+    }
+    cartas[id] = std::make_unique<CartaReinicio>(id, nombre, mana, castDelay);
+}
+
+// NUEVO
 const Carta* HechizosGestor::getCarta(int id) const {
     auto it = cartas.find(id);
     return (it == cartas.end()) ? nullptr : it->second.get();

@@ -190,6 +190,9 @@ void readCards(HechizosGestor& spellManager)
 			else if (type == "multicast") {
 				spellManager.registrarMulticast(id, name, mana, castDelay, card.at("draws").get<int>());
 			}
+			else if (type == "reset") {
+				spellManager.registrarReinicio(id, name, mana, castDelay);
+			}
 			else {
 				std::cerr << "[cartas.json] tipo desconocido en " << name << ": " << type << "\n";
 				

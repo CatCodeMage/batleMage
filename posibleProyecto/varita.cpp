@@ -5,29 +5,12 @@
 #include <algorithm>
 #include <variant>
 
-// Helper interno: simula qué cartas leería LanzadorHechizos::leerCartas sin gastar maná ni modificar m_indiceActual
-// (usamos getCarta directamente para poder recibir const HechizosGestor&)
+// Helper interno: qué leería el próximo disparo, sin gastar maná ni modificar m_indiceActual.
+// Usa la MISMA lectura que el disparo real (reinicio, corte por maná...) para que la IA no se equivoque.
 static EstadoDisparo simularProximoDisparo(const std::vector<int>& ranuras, int indice,
                                            float manaDisponible, const HechizosGestor& gestor)
 {
-    EstadoDisparo estado;
-    LectorCartas lector;
-    const int total = static_cast<int>(ranuras.size());
-
-    while (lector.robosPendientes > 0 && indice < total) {
-        const int idCarta = ranuras[indice++];
-        if (idCarta < 0) continue;
-
-        const Carta* carta = gestor.getCarta(idCarta);
-        if (!carta) continue;
-        if (estado.mana + carta->getMana() > manaDisponible) continue;
-
-        estado.mana += carta->getMana();
-        estado.castDelay += carta->getCastDelay();
-        estado.recarga += carta->getRecarga();
-        carta->aplicar(estado, lector);
-    }
-    return estado;
+    return LanzadorHechizos::leerCartas(gestor, ranuras, indice, manaDisponible);
 }
 
 static float calcularAlcanceHechizo(const hechizosTemplate& info, const ModificadoresDisparo& mods)
