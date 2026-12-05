@@ -58,7 +58,7 @@ struct ProjectileComponent {
 enum EtiquetaHechizo : uint32_t {
     ETQ_NINGUNA = 0,
     ETQ_REBOTE = 1u << 0,
-    ETQ_HOMING = 1u << 1,   // OPCIONAL: reservado, aún no se usa
+    ETQ_HOMING = 1u << 1,   // persigue al objetivo girando como mucho homingGiro grados/s
 };
 
 // "Hoja de ajustes" de un disparo. Valores por defecto = sin cambios.
@@ -70,6 +70,9 @@ struct ModificadoresDisparo {
     float    lifetimeExtra = 0.0f;
     float    dispersionExtra = 0.0f;   // grados extra de separación en multicast
     float    gravedadExtra = 0.0f;     // se suma al gravityMultiplier del hechizo (negativo = cae menos / sube)
+    float    homingGiro = 0.0f;        // grados/s que puede girar hacia el objetivo
+    float    homingRetardo = 0.0f;     // segundos de vuelo recto antes de empezar a perseguir
+    float    homingCono = 0.0f;        // grados del cono de visión; fuera de él no gira (0 = sin límite)
     int      rebotes = 0;
     uint32_t etiquetas = ETQ_NINGUNA;
 
@@ -79,6 +82,9 @@ struct ModificadoresDisparo {
         lifetimeExtra += o.lifetimeExtra;
         dispersionExtra += o.dispersionExtra;
         gravedadExtra += o.gravedadExtra;
+        homingGiro += o.homingGiro;
+        homingRetardo += o.homingRetardo;
+        homingCono = (o.homingCono > homingCono) ? o.homingCono : homingCono;   // el mayor
         rebotes += o.rebotes;
         etiquetas |= o.etiquetas;
         return *this;

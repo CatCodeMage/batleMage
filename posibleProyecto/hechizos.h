@@ -100,6 +100,12 @@ public:
     uint32_t getEtiquetas() const { return etiquetas; }
     int getRebotesRestantes() const { return rebotesRestantes; }
 
+    // Homing: el gestor lo configura al lanzar y le pasa cada tick dónde está su objetivo
+    void setHoming(int idObjetivo, float giroGrados, float retardo, float conoGrados);
+    void setPuntoObjetivo(const glm::vec3& punto) { homing.punto = punto; homing.tienePunto = true; }
+    void perderPuntoObjetivo() { homing.tienePunto = false; }
+    int  getIdObjetivo() const { return homing.idObjetivo; }
+
     // colisiones avisa de que el hechizo ha chocado con una superficie del mundo.
     // vector normal (perpendicular a la superficie): apunta desde la superficie HACIA el hechizo. penetracion: cuánto se ha metido (>= 0).
     // El hechizo decide qué hacer: rebotar o desactivarse.
@@ -128,9 +134,22 @@ private:
     int      rebotesRestantes = 0;
     int      indicePool = -1;   // NO se borra en reset()
     float rapidezInicial = 0.0f;
+
+    // Homing (sin memoria dinámica)
+    struct DatosHoming {
+        int       idObjetivo = -1;
+        glm::vec3 punto{ 0.0f };
+        bool      tienePunto = false;
+        float     giroRad = 0.0f;    // radianes por segundo
+        float     retardo = 0.0f;    // segundos antes de empezar a girar
+        float     conoCos = -1.0f;   // coseno de la mitad del cono; -1 = sin límite
+    };
+    DatosHoming homing;
+
     //funciones privadas
     void moverLineal(float dt);
     void moverParabolico(float dt);
+    void perseguir(float dt);   // homing: gira la velocidad hacia el objetivo
 };
 
 // Calcula la direccion de lanzamiento balistica (angulo menor) para alcanzar un objetivo estacionario.

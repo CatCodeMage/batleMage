@@ -1,6 +1,12 @@
 
 #include "hechizos.h"
 
+// GLM exige activar esta extensión para glm::rotate(vec3, ángulo, eje) (igual que en AnimationClip.cpp)
+#ifndef GLM_ENABLE_EXPERIMENTAL
+#define GLM_ENABLE_EXPERIMENTAL
+#endif
+#include <glm/gtx/rotate_vector.hpp>
+
 Hechizo::Hechizo(int id, const std::string& name, ElementType element,
     float cost, float damage, float cooldown,
     float speed, float radius)
@@ -61,11 +67,49 @@ glm::vec3 Hechizo::getDirection() const {
     return movement.velocity / v;
 }
 
+void Hechizo::setHoming(int idObjetivo, float giroGrados, float retardo, float conoGrados) {
+    homing.idObjetivo = idObjetivo;
+    homing.tienePunto = false;
+    homing.giroRad = glm::radians(giroGrados);
+    homing.retardo = retardo;
+    homing.conoCos = (conoGrados > 0.0f) ? std::cos(glm::radians(conoGrados * 0.5f)) : -1.0f;
+}
+
+// Giro limitado: mantiene la rapidez y gira como mucho giroRad * dt hacia el objetivo
+void Hechizo::perseguir(float dt) {
+    if (!(etiquetas & ETQ_HOMING) || !homing.tienePunto) return;
+    if (currentLifeTime < homing.retardo) return;               // aún vuela recto
+
+    const float rapidez = glm::length(movement.velocity);
+    if (rapidez < 0.0001f) return;
+    const glm::vec3 dir = movement.velocity / rapidez;
+
+    const glm::vec3 haciaObjetivo = homing.punto - movement.translacio;
+    const float distancia = glm::length(haciaObjetivo);
+    if (distancia < 0.0001f) return;
+    const glm::vec3 deseada = haciaObjetivo / distancia;
+
+    const float cosAngulo = glm::clamp(glm::dot(dir, deseada), -1.0f, 1.0f);
+    if (cosAngulo < homing.conoCos) return;                     // fuera del cono: no gira
+
+    const float angulo = std::acos(cosAngulo);
+    const float maxAngulo = homing.giroRad * dt;
+    if (angulo <= maxAngulo) {                                  // le da tiempo a encararlo del todo
+        movement.velocity = deseada * rapidez;
+        return;
+    }
+    glm::vec3 eje = glm::cross(dir, deseada);
+    if (glm::length(eje) < 1e-5f) eje = glm::vec3(0.0f, 1.0f, 0.0f);   // opuestos: gira en horizontal
+    movement.velocity = glm::rotate(dir, maxAngulo, glm::normalize(eje)) * rapidez;
+}
+
 
 // CAMBIAR: segun el tipo de movimiento y tipo de casteo, de momento como un proectil
 // (sin cambios: el rebote ya no se comprueba aquí, lo avisa colisiones)
 void Hechizo::update(float deltaTime) {
     if (!isActive) return;
+
+    perseguir(deltaTime);   // homing: primero gira la dirección, luego se mueve (y cae si tiene gravedad)
 
     switch (hechizo.formaMovimiento) {
         case MovementPattern::Parabolic: moverParabolico(deltaTime); break;
@@ -177,6 +221,7 @@ void Hechizo::reset() {
     idEntidad = INVALID_ENTITY;   // el id era de ese lanzamiento: al volver al pool deja de valer
     etiquetas = ETQ_NINGUNA;
     rebotesRestantes = 0;
+    homing = DatosHoming{};   // que el siguiente lanzamiento no herede el objetivo
 }
 
 void Hechizo::setDefinition(SpellDefinitionComponent hechizoDatos) {

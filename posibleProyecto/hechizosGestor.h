@@ -56,6 +56,11 @@ public:
     // Actualiza todos los hechizos activos (llama al update de cada uno)
     void update(float deltaTime);
 
+    // Homing: quien lleve la simulación indica al principio de cada tick dónde están los
+    // posibles objetivos (magos vivos). limpiarObjetivos() y luego setPosicionObjetivo() por cada uno.
+    void limpiarObjetivos() { numObjetivos = 0; }
+    void setPosicionObjetivo(int id, const glm::vec3& posicion);
+
     // Método destruya/desactive un hechizo específico
     void destroySpell(Hechizo* spell);
 
@@ -89,6 +94,14 @@ private:
         const CargaEfecto& carga, int idLanzador);
     void crearZonaAlTerminar(const Hechizo* spell, const glm::vec3& posicion);
     void envejecerZonas(float deltaTime);
+
+    // Homing: posibles objetivos de este tick (array fijo, sin heap)
+    struct ObjetivoHoming { int id; glm::vec3 posicion; };
+    static constexpr int MAX_OBJETIVOS = 8;
+    std::array<ObjetivoHoming, MAX_OBJETIVOS> objetivos{};
+    int numObjetivos = 0;
+    const ObjetivoHoming* buscarObjetivo(int id) const;
+    int elegirObjetivo(const glm::vec3& origen, const glm::vec3& direccion, int idLanzador) const;
 
     std::vector<std::unique_ptr<Hechizo>> spellPool;
 

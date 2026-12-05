@@ -147,7 +147,7 @@ void readSpells(HechizosGestor& spellManager) {
 
 static uint32_t parseEtiqueta(const std::string& tag) {
 	if (tag == "bounce") return ETQ_REBOTE;
-	if (tag == "homing") return ETQ_HOMING;   // reservada: aún no hace nada
+	if (tag == "homing") return ETQ_HOMING;
 	std::cerr << "[cartas.json] etiqueta desconocida: " << tag << "\n";
 	return ETQ_NINGUNA;
 }
@@ -176,10 +176,14 @@ void readCards(HechizosGestor& spellManager)
 				m.lifetimeExtra = mods.value("lifetime_extra", 0.0f);
 				m.dispersionExtra = mods.value("spread_extra", 0.0f);
 				m.gravedadExtra = mods.value("gravity_extra", 0.0f);
+				m.homingGiro = mods.value("homing_turn", 0.0f);
+				m.homingRetardo = mods.value("homing_delay", 0.0f);
+				m.homingCono = mods.value("homing_cone", 0.0f);
 				m.rebotes = mods.value("bounces", 0);
 				for (const std::string& tag : mods.value("tags", std::vector<std::string>{}))
 					m.etiquetas |= parseEtiqueta(tag);
 				if (m.rebotes > 0) m.etiquetas |= ETQ_REBOTE;   // "bounces" ya implica rebote
+				if (m.homingGiro > 0.0f) m.etiquetas |= ETQ_HOMING;   // "homing_turn" ya implica homing
 				spellManager.registrarModificador(id, name, mana, castDelay, m);
 				
 			}

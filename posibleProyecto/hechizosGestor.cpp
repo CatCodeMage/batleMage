@@ -110,6 +110,8 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
     const int n = disparo.numProyectiles;
     const float separacion = SEPARACION_GRADOS + m.dispersionExtra;
     int lanzados = 0;
+    // Homing: se fija el objetivo al lanzar (el mago más alineado con la dirección del disparo)
+    const int idObjetivo = (m.etiquetas & ETQ_HOMING) ? elegirObjetivo(origen, direccion, idLanzador) : -1;
 
     for (int i = 0; i < n; ++i) {
         auto it = hechizhosCatalog.find(disparo.proyectiles[i]);
@@ -172,6 +174,9 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         spell->setLanzador(idLanzador);
         spell->setIdEntidad(m_ids.nuevo());
         spell->setComportamientos(m.etiquetas, m.rebotes);
+        if (m.etiquetas & ETQ_HOMING) {
+            spell->setHoming(idObjetivo, m.homingGiro, m.homingRetardo, m.homingCono);
+        }
 
         // Abanico centrado: 3 proyectiles -> -8º, 0º, +8º
         const float angulo = posAbanico * separacion;
@@ -186,6 +191,11 @@ void HechizosGestor::update(float deltaTime) {
     envejecerZonas(deltaTime);   // antes de crear las de este tick
     for (auto& spell : spellPool) {
         if (!spell->IsActive()) continue;
+        // Homing: darle la posición actual de su objetivo (si ya no está registrado, deja de perseguir)
+        if (spell->getEtiquetas() & ETQ_HOMING) {
+            if (const ObjetivoHoming* o = buscarObjetivo(spell->getIdObjetivo())) spell->setPuntoObjetivo(o->posicion);
+            else spell->perderPuntoObjetivo();
+        }
         spell->update(deltaTime); // Mueve el hechizo y gestiona su propio tiempo de vida
         // Si se ha desactivado este tick (expiró), deja su zona (si tiene) y vuelve a la pool
         if (!spell->IsActive()) {
@@ -272,4 +282,35 @@ const std::unordered_map<int, hechizosTemplate>& HechizosGestor::getCatalogoHech
 
 const std::vector<std::unique_ptr<Hechizo>>& HechizosGestor::getActiveHechizos() const {
     return spellPool;
+}
+
+// Homing: alta o actualización de un posible objetivo
+void HechizosGestor::setPosicionObjetivo(int id, const glm::vec3& posicion) {
+    for (int i = 0; i < numObjetivos; ++i) {
+        if (objetivos[i].id == id) { objetivos[i].posicion = posicion; return; }
+    }
+    if (numObjetivos < MAX_OBJETIVOS) objetivos[numObjetivos++] = { id, posicion };
+}
+
+const HechizosGestor::ObjetivoHoming* HechizosGestor::buscarObjetivo(int id) const {
+    if (id < 0) return nullptr;
+    for (int i = 0; i < numObjetivos; ++i) {
+        if (objetivos[i].id == id) return &objetivos[i];
+    }
+    return nullptr;
+}
+
+// El objetivo más alineado con la dirección del disparo (nunca el propio lanzador). -1 si no hay.
+int HechizosGestor::elegirObjetivo(const glm::vec3& origen, const glm::vec3& direccion, int idLanzador) const {
+    int mejor = -1;
+    float mejorAlineacion = -2.0f;
+    for (int i = 0; i < numObjetivos; ++i) {
+        if (objetivos[i].id == idLanzador) continue;
+        const glm::vec3 hacia = objetivos[i].posicion - origen;
+        const float distancia = glm::length(hacia);
+        if (distancia < 0.0001f) continue;
+        const float alineacion = glm::dot(direccion, hacia / distancia);   // más alto = más delante
+        if (alineacion > mejorAlineacion) { mejorAlineacion = alineacion; mejor = objetivos[i].id; }
+    }
+    return mejor;
 }
