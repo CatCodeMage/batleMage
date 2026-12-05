@@ -175,6 +175,7 @@ void readCards(HechizosGestor& spellManager)
 				m.multVelocidad = mods.value("speed_mult", 1.0f);
 				m.lifetimeExtra = mods.value("lifetime_extra", 0.0f);
 				m.dispersionExtra = mods.value("spread_extra", 0.0f);
+				m.gravedadExtra = mods.value("gravity_extra", 0.0f);
 				m.rebotes = mods.value("bounces", 0);
 				for (const std::string& tag : mods.value("tags", std::vector<std::string>{}))
 					m.etiquetas |= parseEtiqueta(tag);

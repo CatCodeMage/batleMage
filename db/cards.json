@@ -9,6 +9,10 @@
                     "mods": { "lifetime_extra": 2.0 } },
   "duration_minus": { "id": 105, "type": "modifier", "mana": 0.0, "cast_delay": 0.0,
                     "mods": { "lifetime_extra": -1.0 } },
+  "heavy":          { "id": 106, "type": "modifier", "mana": 2.0, "cast_delay": 0.0,
+                    "mods": { "gravity_extra": 1.0 } },
+  "levitate":       { "id": 107, "type": "modifier", "mana": 2.0, "cast_delay": 0.0,
+                    "mods": { "gravity_extra": -0.5 } },
   "double_spell": { "id": 200, "type": "multicast", "mana": 0.0, "cast_delay": 0.0, "draws": 2 },
   "triple_spell": { "id": 201, "type": "multicast", "mana": 2.0, "cast_delay": 0.03, "draws": 3 }
 }

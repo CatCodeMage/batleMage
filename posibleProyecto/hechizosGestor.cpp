@@ -159,6 +159,11 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         // Aplicamos la "hoja de ajustes": (base + extra) * mult
         SpellDefinitionComponent def = t.definition;
         def.damage += m.danoExtra;
+        def.gravityMultiplier += m.gravedadExtra;
+        // Un hechizo lineal nunca aplica gravedad: si el modificador se la da, pasa a parabólico
+        if (def.gravityMultiplier != 0.0f && def.formaMovimiento == MovementPattern::Linear) {
+            def.formaMovimiento = MovementPattern::Parabolic;
+        }
         spell->setDefinition(def);
         spell->setSpeed(t.speed * m.multVelocidad);
         spell->setRadius(t.radius);

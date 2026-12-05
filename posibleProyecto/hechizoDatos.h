@@ -69,6 +69,7 @@ struct ModificadoresDisparo {
     float    multVelocidad = 1.0f;
     float    lifetimeExtra = 0.0f;
     float    dispersionExtra = 0.0f;   // grados extra de separación en multicast
+    float    gravedadExtra = 0.0f;     // se suma al gravityMultiplier del hechizo (negativo = cae menos / sube)
     int      rebotes = 0;
     uint32_t etiquetas = ETQ_NINGUNA;
 
@@ -77,6 +78,7 @@ struct ModificadoresDisparo {
         multVelocidad *= o.multVelocidad;
         lifetimeExtra += o.lifetimeExtra;
         dispersionExtra += o.dispersionExtra;
+        gravedadExtra += o.gravedadExtra;
         rebotes += o.rebotes;
         etiquetas |= o.etiquetas;
         return *this;

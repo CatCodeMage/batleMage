@@ -173,7 +173,8 @@ void PruebaHechizos::crearVaritas() {
 
     // 1 = prueba de zonas (tornados, alientos, chorros, muros de fuego, bombas)
     // 2 = showcase de los 8 proyectiles con gravedad (el mago azul se queda quieto)
-    constexpr int ESCENARIO_PRUEBA = 2;
+    // 3 = modificadores de gravedad: cada hechizo normal y luego con heavy / levitate
+    constexpr int ESCENARIO_PRUEBA = 3;
 
     if (ESCENARIO_PRUEBA == 1) {
         // Mago 1 (rojo): multicast x3 de zonas directas -> deben abrirse en abanico (-25º, 0º, +25º)
@@ -198,6 +199,30 @@ void PruebaHechizos::crearVaritas() {
         v2.castDelay = 3.5f;          // algo distinto del rojo para que no lancen siempre a la vez
         v2.recarga = 3.5f;
         v2.inclinacionY = 0.15f;      // la bomba de veneno cae cerca del rival
+    } else if (ESCENARIO_PRUEBA == 3) {
+        const int fireBall      = idPorNombre("fire_ball");
+        const int lightningBolt = idPorNombre("lightning_bolt");
+        const int earthSpike    = idPorNombre("earth_spike");
+        const int heavy         = idPorNombre("heavy");      // gravity_extra +1.0
+        const int levitate      = idPorNombre("levitate");   // gravity_extra -0.5
+
+        // Mago 1 (rojo): cada hechizo normal y justo después modificado, para comparar trayectorias.
+        // Los modificadores no gastan robo: {heavy, fireBall} es UN solo disparo.
+        VaritaPrueba& v1 = m_varitas[0];
+        v1.ranuras = {
+            fireBall,                   // referencia: cae muy poco (0.15)
+            heavy,    fireBall,         // cae antes (1.15)
+            levitate, fireBall,         // sube poco a poco (-0.35)
+            lightningBolt,              // referencia: recto (lineal)
+            heavy,    lightningBolt,    // ahora hace parábola (lineal -> parabólico)
+            earthSpike,                 // referencia: cae mucho (1.25)
+            levitate, earthSpike        // cae menos (0.75)
+        };
+        v1.castDelay = 2.5f;
+        v1.recarga = 2.5f;
+
+        // Mago 2 (azul): quieto como blanco
+        m_varitas[1].ranuras.clear();
     } else {
         const int iceLance = idPorNombre("ice_lance");
         const int fireBall = idPorNombre("fire_ball");
