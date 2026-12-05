@@ -416,3 +416,10 @@ json Personaje::exportarFrameJson() const
 const char* Personaje::getPlayerType() const {
     return m_tipoPersonaje.c_str();
 }
+
+void Personaje::setModel(const std::string& m) {
+    m_model = m;
+}
+const char* Personaje::getModel() const {
+    return m_model.c_str();
+}

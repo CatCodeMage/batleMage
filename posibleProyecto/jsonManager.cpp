@@ -229,10 +229,19 @@ static glm::vec3 replayVector(const json& values) {
 	return { values.at(0).get<float>(), values.at(1).get<float>(), values.at(2).get<float>() };
 }
 
-static ModelId entityModel(const json& definition, const ModelLibrary& models) {
-	const auto& asset = definition.at("asset").get_ref<const std::string&>();
-	if (!models.has(asset)) throw std::runtime_error("asset desconocido: '" + asset + "'");
-	return models.find(asset);
+static ModelId entityModel(const json& catalog, const std::string& key, const ModelLibrary& models) {
+	const json& definition = catalog.at(key);
+
+	if (definition.contains("asset")) {
+		const auto& asset = definition.at("asset").get_ref<const std::string&>();
+		if (!models.has(asset))
+			throw std::runtime_error("asset desconocido: '" + asset + "'");
+		return models.find(asset);
+	}
+
+	if (!models.has(key))
+		throw std::runtime_error("modelo no registrado en ModelLibrary: '" + key + "'");
+	return models.find(key);
 }
 
 // Los hechizos con efecto propio los dibuja IceLanceVFX; drawObjects deja de pintar su modelo simple
@@ -302,16 +311,17 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 					throw std::runtime_error("id o inicio de animacion invalido en el replay");
 				}
 
-				const auto& base = catalog.at(character.at("entity").get_ref<const std::string&>());
-				const ModelId baseModel = entityModel(base, modelLib);
+				const std::string key = character.at("entity").get_ref<const std::string&>();
+				const ModelId baseModel = entityModel(catalog, key, modelLib);
 				if (modelLib.get(baseModel).skinned) {
 					entity.model = baseModel;
-					definition = &base;
+					definition = &catalog.at(key);
 				}
 			}
 			if (!definition) {
-				definition = &catalog.at(record.at(2).get_ref<const std::string&>());
-				entity.model = entityModel(*definition, modelLib);
+				const std::string fallbackKey = record.at(2).get_ref<const std::string&>();
+				entity.model = entityModel(catalog, fallbackKey, modelLib);
+				definition = &catalog.at(fallbackKey);
 			}
 			entity.transform.scale = replayVector(definition->at("scale"));
 			const bool isSpellWithId = extra && !extra->contains("animation") && entity.id != INVALID_ENTITY;

@@ -34,6 +34,7 @@ class Personaje
 {
 private:
     std::string m_tipoPersonaje;
+    std::string m_model;
     glm::vec3 m_escala;
     int m_id;
     float m_vida;
@@ -84,6 +85,7 @@ public:
     glm::vec3 getPosicion() const;
     glm::vec3 getRotacion() const;
     glm::vec3 getDireccion() const;
+    const char* getModel() const;
     void setPosicion(const glm::vec3& nuevaPosicion);
     void setRotacion(const glm::vec3& nuevaRotacion);
     void setDireccion(const glm::vec3& nuevaDireccion);
@@ -95,6 +97,7 @@ public:
     const std::vector<Varita>& getVaritas() const {return m_varitas;}
     bool dispararVaritaActual();
     const char* getPlayerType() const;
+    void setModel(const std::string& m);
 
 
     void setGestorHechizos(HechizosGestor* gestor);

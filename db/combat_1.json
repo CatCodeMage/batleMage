@@ -11,30 +11,11 @@
         1,
         0
       ],
-      "type": "dwarf",
-      "model": "kaykit",
-      "wands": [
-        {
-          "nombre": "Varita 1",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
-          "capacidad": 4,
-          "dispersion": 2,
-          "ranuras": [
-            "dagger_barrage",
-            "wind_blade",
-            "damage_plus",
-            "fire_ball"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        }
-      ],
+      "type": "tank_mage",
+      "model": "demonio",
+      "wands": [],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true
     },
     "player_2": {
       "position": [
@@ -42,8 +23,8 @@
         1,
         0
       ],
-      "type": "fire_mage",
-      "model": "demonio",
+      "type": "dwarf",
+      "model": "maga_kaykit",
       "wands": [],
       "basicSpell": null,
       "aiWands": true
