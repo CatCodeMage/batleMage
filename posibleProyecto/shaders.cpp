@@ -176,10 +176,10 @@ float shadowVisibility(int lightIndex, vec3 lightPos, vec3 normal) {
 	return 1.0;
 }
 
-const vec3 ICE_BODY  = vec3(0.55, 0.78, 0.95);
-const vec3 ICE_FROST = vec3(0.82, 0.94, 1.00);
-const vec3 ICE_GLOW  = vec3(0.35, 0.75, 1.00);
-const vec3 ICE_MIST  = vec3(0.55, 0.72, 0.85);
+const vec3 ICE_BODY  = vec3(0.21, 0.47, 0.76);
+const vec3 ICE_FROST = vec3(0.85, 0.94, 1.00);
+const vec3 ICE_GLOW  = vec3(0.55, 0.85, 1.00);
+const vec3 ICE_MIST  = vec3(0.74, 0.83, 0.92);
 
 void main() {
     vec4 texColor = texture(uAlbedo, vUV);
@@ -189,6 +189,86 @@ void main() {
         base = vec3(mix(0.25, 0.6, c)) * uAlbedoColor.rgb * vColor.rgb;
      } else {
         base = texColor.rgb * uAlbedoColor.rgb * vColor.rgb;
+    }
+
+    // kinds 15..17: agua (water_jet / Undalux Water Bolt). Procedural, siguiendo el aspecto de
+    // undalux_bolt.gdshader y undalux_splash.gdshader de gennai (MIT): agua aireada con burbujas,
+    // fresnel rim, glint, gotas y bruma translucida.
+    if (vKind > 14.5) {
+        if (vColor.a < 0.004) discard;
+        const vec3 WATER_BODY = vec3(0.22, 0.52, 0.62);
+        const vec3 WATER_FOAM = vec3(0.85, 0.95, 0.97);
+        if (vKind < 15.5) {
+            vec3 nrm = normalize(vNormal);
+            vec3 viewDir = normalize(uCamPos - vWorldPos);
+            float ndv = clamp(abs(dot(nrm, viewDir)), 0.0, 1.0);
+            float fres = pow(1.0 - ndv, 2.0);
+            vec3 lp = normalize(vLocalPos);
+            float t = (vWorldPos.x + vWorldPos.z) * 0.35;
+            float b1 = gx_fbm2(vec2(atan(lp.z, lp.x) * 1.5 + t, lp.y * 5.0 - t * 1.4), 3);
+            float b2 = gx_fbm2(vec2(lp.x * 4.0 - t * 0.8, lp.z * 4.0 + lp.y * 4.0), 2);
+            float bubbles = smoothstep(0.48, 0.80, b1 * 0.65 + b2 * 0.45);
+            float glint = pow(max(dot(reflect(-viewDir, nrm), normalize(vec3(0.4, 0.8, 0.3))), 0.0), 18.0);
+            vec3 col = mix(WATER_BODY * vColor.rgb, WATER_FOAM, clamp(fres * 0.75 + bubbles * 0.55 + glint * 0.85, 0.0, 1.0));
+            float alpha = clamp((0.38 + fres * 0.52 + bubbles * 0.30 + glint * 0.25) * vColor.a, 0.0, 0.94);
+            FragColor = vec4(col, alpha);
+            return;
+        }
+        if (vKind < 16.5) {
+            vec2 c = (vUV - 0.5) * 2.0;
+            float r = length(c);
+            if (r > 1.0) discard;
+            float core = 1.0 - smoothstep(0.15, 0.95, r);
+            float rim = smoothstep(0.35, 0.75, r) * (1.0 - smoothstep(0.75, 1.0, r));
+            vec3 col = mix(WATER_BODY * vColor.rgb, WATER_FOAM, clamp(core * 0.45 + rim * 0.75, 0.0, 1.0));
+            FragColor = vec4(col, clamp((core * 0.85 + rim * 0.35) * vColor.a, 0.0, 0.95));
+            return;
+        }
+        vec2 c = (vUV - 0.5) * 2.0;
+        float r = length(c);
+        if (r > 1.0) discard;
+        float n = gx_fbm2(vUV * 3.5 + vec2(vWorldPos.x * 0.25, -vWorldPos.z * 0.25), 3);
+        float mask = (1.0 - smoothstep(0.15, 1.0, r)) * smoothstep(0.25, 0.75, n);
+        vec3 col = mix(WATER_BODY, WATER_FOAM, 0.65);
+        FragColor = vec4(col, clamp(mask * vColor.a, 0.0, 0.85));
+        return;
+    }
+
+    // kind == 2: Cristal de hielo / Corona / Shards (glacilux_spike.gdshader & glacilux_shards.gdshader)
+    if (vKind > 1.5 && vKind < 2.5) {
+        if (vColor.a < 0.004) discard;
+        if (vColor.a < 0.98) {
+            float d = gx_hash13(floor(vLocalPos * 26.0) + floor(vColor.g * 37.0));
+            if (d > vColor.a * 1.3 + 0.04) discard;
+        }
+        vec3 n = normalize(vNormal);
+        vec3 sky    = vec3(0.45, 0.55, 0.75);
+        vec3 ground = vec3(0.12, 0.10, 0.08);
+        vec3 lit    = mix(ground, sky, n.y * 0.5 + 0.5) * 0.6;
+        for (int i = 0; i < uNumLights; ++i) {
+            vec4  pr      = uLights[2 * i];
+            vec4  ci      = uLights[2 * i + 1];
+            vec3  toLight = pr.xyz - vWorldPos;
+            float dist    = length(toLight);
+            float diff    = max(dot(n, toLight / max(dist, 0.0001)), 0.0);
+            float atten   = pow(clamp(1.0 - dist / pr.w, 0.0, 1.0), 2.0);
+            lit += ci.rgb * ci.a * diff * atten;
+        }
+        vec3 viewDir = normalize(uCamPos - vWorldPos);
+        float fres = pow(1.0 - clamp(abs(dot(n, viewDir)), 0.0, 1.0), 2.3);
+        float v_tip = clamp(vUV.y, 0.0, 1.0);
+        float v_crack = clamp(vUV.x, 0.0, 1.0);
+        vec2 cr = gx_voronoi2(vLocalPos.xz * 4.2 + vec2(vLocalPos.y * 2.4) + vColor.g * 19.0);
+        float crack = (1.0 - smoothstep(0.0, 0.11, cr.y)) * v_crack;
+        vec3 bodyTint = mix(ICE_BODY, vColor.rgb, 0.35);
+        vec3 baseIce = mix(bodyTint, ICE_FROST, 0.38 + 0.36 * v_tip);
+        vec3 albedo = mix(baseIce, ICE_FROST, clamp(fres * 0.65, 0.0, 1.0)) * (1.0 - crack * 0.42);
+        float keyShape = 0.68 + 0.42 * clamp(dot(n, normalize(vec3(0.38, 0.84, 0.39))), -1.0, 1.0);
+        vec3 halfVec = normalize(viewDir + normalize(vec3(0.35, 0.85, 0.40)));
+        float spec = pow(max(dot(n, halfVec), 0.0), 28.0) * (1.0 - crack * 0.5) * 0.55;
+        vec3 glow = (ICE_GLOW + uEmissive) * (0.32 + fres * 0.65 + v_tip * 0.38);
+        FragColor = vec4(albedo * (lit * 0.65 + keyShape * 0.75) + glow + ICE_FROST * spec, 1.0);
+        return;
     }
 
     // kinds 12..14: viento (wind_blade). Procedural, escrito para BattleMage; la idea visual (esfera de aire con
