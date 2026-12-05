@@ -105,6 +105,7 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
     constexpr float SEPARACION_GRADOS = 8.0f;   // abanico del multicast
     constexpr float SEPARACION_ZONAS_GRADOS = 25.0f;   // las zonas son anchas: más separación
     constexpr float SEPARACION_ZONAS_METROS = 2.0f;    // desplazamiento lateral entre zonas
+    constexpr float DURACION_MINIMA = 0.1f;            // lifetime_extra negativo nunca deja menos de esto
     const ModificadoresDisparo& m = disparo.mods;
     const int n = disparo.numProyectiles;
     const float separacion = SEPARACION_GRADOS + m.dispersionExtra;
@@ -134,6 +135,10 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
             if (t.zona.tieneZona()) {
                 DatosZona datos = t.zona;
                 datos.velocidadAvance *= m.multVelocidad;   // speed_up también acelera las zonas que avanzan
+                // La duración extra solo afecta a zonas que duran (las instantáneas, duracion = 0, siguen igual)
+                if (datos.duracion > 0.0f) {
+                    datos.duracion = std::max(DURACION_MINIMA, datos.duracion + m.lifetimeExtra);
+                }
                 const float anguloZona = posAbanico * (SEPARACION_ZONAS_GRADOS + m.dispersionExtra);
                 // Lateral = perpendicular a la dirección en el suelo (derecha si posAbanico > 0)
                 glm::vec3 lateral(-direccion.z, 0.0f, direccion.x);
@@ -158,7 +163,7 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         spell->setSpeed(t.speed * m.multVelocidad);
         spell->setRadius(t.radius);
         spell->setScale(t.scale);                               // antes no se copiaba la escala
-        spell->setMaxLifeTime(t.defaultLifeTime + m.lifetimeExtra);
+        spell->setMaxLifeTime(std::max(DURACION_MINIMA, t.defaultLifeTime + m.lifetimeExtra));
         spell->setLanzador(idLanzador);
         spell->setIdEntidad(m_ids.nuevo());
         spell->setComportamientos(m.etiquetas, m.rebotes);
