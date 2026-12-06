@@ -1,7 +1,6 @@
 #include "CombatSimulation.h"
 #include "sistema_particulas/logica/ParticleJson.h"
 
-
 // Nombres de db/entities.json: generateCombat los usa para saber que modelo dibujar
 constexpr const char* REPLAY_HIT_ENTITY = "hit";
 
@@ -55,13 +54,22 @@ const char* CombatSimulation::replayEntityOfPlayer(
 }
 
 
-static CylinderCollider colliderOf(
-    const Personaje& player)
+// Cuerpo del mago para los impactos, medido en los .glb de los magos (1,51 de alto,
+// 0,48 de fondo).  
+constexpr float MAGE_BODY_RADIUS = 0.5f;
+constexpr float MAGE_BODY_HEIGHT = 1.5f;
+constexpr float GROUND_HEIGHT = 0.0f;
+
+// Cilindro de pie sobre el suelo: los magos todavia no vuelan,
+// asi que va del suelo a la cabeza sea cual sea la "y" de su posicion
+static CylinderCollider colliderOf( const Personaje& player)
 {
+    const glm::vec3 position = player.getPosicion();
+    const float halfHeight = MAGE_BODY_HEIGHT * 0.5f;
     return {
-        player.getPosicion(),
-        player.getRadio(),
-        player.getRadio()
+        glm::vec3(position.x, GROUND_HEIGHT + halfHeight, position.z),
+        MAGE_BODY_RADIUS,
+        halfHeight
     };
 }
 
@@ -147,6 +155,16 @@ static json replaySpellEntity(
         });
 }
 
+void CombatSimulation::readMapLimits(const std::filesystem::path& mapFile) {
+    std::ifstream in(mapFile);
+    if (!in) throw std::runtime_error("no se puede abrir " + mapFile.string());
+    const json mapConfig = json::parse(in);
+
+    // Radio
+    if (!mapConfig.contains("arenaRadius"))
+        throw std::runtime_error(mapFile.string() + ": falta \"arenaRadius\" (radio del circulo de combate)");
+    m_arenaRadius = mapConfig.at("arenaRadius").get<float>();
+}
 
 void CombatSimulation::setup(
     const std::filesystem::path& combatConfigFile)
@@ -155,13 +173,13 @@ void CombatSimulation::setup(
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
     readCards(m_spells);    
+    readMapLimits(dataPath("db/map.json"));
     createPlayers(combatConfigFile);
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
     m_playerReplayStates.resize(m_players.size());
     recordFrame();
 }
-
 
 void CombatSimulation::recordEnding()
 {
@@ -186,23 +204,38 @@ void CombatSimulation::recordEnding()
     }
 }
 
+// Si un mago sale del circulo de combate, vuelve al borde en la misma direccion.
+// El centro de la arena es el origen y la altura no cuenta, ya que de momento no pueden volar.
+void CombatSimulation::keepPlayersInsideArena() {
+    for (const std::unique_ptr<Personaje>& player : m_players) {
+        const glm::vec3 position = player->getPosicion();
+        const glm::vec2 offsetFromCenter(position.x, position.z);
+        const float distanceFromCenter = glm::length(offsetFromCenter);
+        const float maxDistanceFromCenter = m_arenaRadius - player->getRadio();   // el cuerpo entero dentro
+
+        const bool isOutsideArena = distanceFromCenter > maxDistanceFromCenter;
+
+        if (isOutsideArena) {
+            const glm::vec2 pointOnEdge = offsetFromCenter / distanceFromCenter * maxDistanceFromCenter;
+            player->setPosicion(glm::vec3(pointOnEdge.x, position.y, pointOnEdge.y));
+        }
+    }
+}
+
+
 
 void CombatSimulation::step()
 {
-    for (
-        const std::unique_ptr<Personaje>& player :
-        m_players)
+    for (const std::unique_ptr<Personaje>& player : m_players)
     {
         // la IA decide y mueve al jugador
-        player->update(
-            SECONDS_PER_TICK
-        );
+        player->update(SECONDS_PER_TICK);
     }
 
+    keepPlayersInsideArena();
+    
     // mueve los hechizos en vuelo
-    m_spells.update(
-        SECONDS_PER_TICK
-    );
+    m_spells.update(SECONDS_PER_TICK);
 
     applySpellHits();
 
@@ -343,7 +376,6 @@ void CombatSimulation::connectOpponents()
     }
 }
 
-
 size_t CombatSimulation::opponentIndexOf(
     size_t playerIndex) const
 {
@@ -352,15 +384,11 @@ size_t CombatSimulation::opponentIndexOf(
         ) % m_players.size();
 }
 
-
 void CombatSimulation::applySpellHits()
 {
-    constexpr float GROUND_HEIGHT =
-        0.0f;
+    constexpr float GROUND_HEIGHT = 0.0f;
 
-    for (
-        const std::unique_ptr<Hechizo>& spell :
-        m_spells.getActiveHechizos())
+    for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos())
     {
         if (!spell->IsActive())
         {
@@ -408,7 +436,6 @@ void CombatSimulation::applySpellHits()
     }
 }
 
-
 void CombatSimulation::recordImpactVFX(
     const std::string& type,
     const glm::vec3& position,
@@ -423,7 +450,6 @@ void CombatSimulation::recordImpactVFX(
         { "duration", duration }
     });
 }
-
 
 // Un hechizo golpea como mucho a un mago y desaparece
 bool CombatSimulation::tryHitAnyPlayer(
@@ -490,7 +516,6 @@ bool CombatSimulation::tryHitAnyPlayer(
     return false;
 }
 
-
 size_t CombatSimulation::countAlivePlayers() const
 {
     size_t alivePlayers = 0;
@@ -506,7 +531,6 @@ size_t CombatSimulation::countAlivePlayers() const
     return alivePlayers;
 }
 
-
 bool CombatSimulation::isFinished() const
 {
     const bool atMostOneStanding =
@@ -521,7 +545,6 @@ bool CombatSimulation::isFinished() const
         atMostOneStanding ||
         outOfTime;
 }
-
 
 int CombatSimulation::getWinnerId() const
 {
@@ -542,7 +565,6 @@ int CombatSimulation::getWinnerId() const
 
     return 0;
 }
-
 
 void CombatSimulation::printResult() const
 {
@@ -589,7 +611,8 @@ void CombatSimulation::recordFrame(bool ending) {
         state.position = position;
 
         // Se conserva la entidad visual antigua para los personajes OBJ.
-        json entry = replayEntity(position, player.getRotacion().y, replayEntityOfPlayer(playerIndex));
+        const glm::vec3 feetPosition(position.x, GROUND_HEIGHT, position.z);
+        json entry = replayEntity(feetPosition, player.getRotacion().y, replayEntityOfPlayer(playerIndex));
         entry.push_back(state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
             action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES));
         frame.push_back(std::move(entry));
@@ -614,7 +637,6 @@ void CombatSimulation::recordFrame(bool ending) {
     }
 }
 
-
 void CombatSimulation::countDownHitEffects()
 {
     for (
@@ -627,7 +649,6 @@ void CombatSimulation::countDownHitEffects()
         }
     }
 }
-
 
 // Como las claves de combat.json:
 // "player_1", "player_2";
@@ -644,7 +665,6 @@ std::string CombatSimulation::describeWinner() const
             winnerId
         );
 }
-
 
 void CombatSimulation::writeReplay(
     const std::filesystem::path& replayFile) const
@@ -686,7 +706,6 @@ void CombatSimulation::writeReplay(
         << " frames\n";
 }
 
-
 static const char* describeAIState(
     EstadoIA state)
 {
@@ -707,7 +726,6 @@ static const char* describeAIState(
 
     return "desconocido";
 }
-
 
 // getActiveHechizos devuelve toda la pool,
 // tambien los inactivos:
@@ -738,7 +756,6 @@ void CombatSimulation::printSpellsInFlight() const
             << ")\n";
     }
 }
-
 
 void CombatSimulation::printState() const
 {

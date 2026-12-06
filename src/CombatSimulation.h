@@ -54,6 +54,12 @@ private:
 
     const char* replayEntityOfPlayer(size_t playerIndex) const;
 
+    void readMapLimits(const std::filesystem::path& mapFile);
+    void keepPlayersInsideArena();
+    bool isOutsideGround(const glm::vec3& position) const;
+
+    float m_arenaRadius = 0.0f;   // de db/map.json: los magos no pueden salir de este circulo
+
     // unique_ptr: la IA guarda un puntero a su rival y el personaje uno a su IA,
     // asi que sus direcciones no pueden cambiar cuando el vector crece
     std::vector<std::unique_ptr<Personaje>> m_players;
