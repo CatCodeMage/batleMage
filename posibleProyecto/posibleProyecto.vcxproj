@@ -240,7 +240,6 @@
     <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp" />
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp" />
     <ClCompile Include="UserInterface.cpp" />
-    <ClCompile Include="webPage.cpp" />
     <ClCompile Include="varita.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -295,7 +294,6 @@
     <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h" />
     <ClInclude Include="UserInterface.h" />
     <ClInclude Include="varita.h" />
-    <ClInclude Include="webPage.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />
