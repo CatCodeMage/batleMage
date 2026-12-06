@@ -199,10 +199,6 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 	renderer.clearFrame();
 	skinnedRenderer.clear();
 
-	// El tick del combate fija el estado de las particulas, incluso en pausa.
-	particleModule.seek(framesInfo.frame);
-	particleModule.render(viewCamera.get_view(), viewCamera.get_proj());
-
 	// Pintar la UI
 	if (arePanelsVisible) {
 		drawCombatPanel(framesInfo);

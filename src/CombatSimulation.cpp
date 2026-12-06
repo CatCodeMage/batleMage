@@ -254,11 +254,6 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
     if (!in) throw std::runtime_error("no se puede abrir " + combatConfigFile.string());
     const json config = json::parse(in);
 
-    std::unordered_map<std::string, int> nameToId;
-    for (const auto& [id, t] : m_spells.getCatalogoHechizos()) {
-        nameToId[t.definition.name] = t.definition.id;
-    }
-
     for (const json& player : config.at("players"))   // player_1, player_2 (nlohmann los ordena)
     {
         std::vector<Varita> playerWands;
