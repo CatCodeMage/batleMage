@@ -2,6 +2,32 @@
 #include <algorithm>
 #include <cmath>
 
+// Si los dos ejes coinciden no hay direccion por la que salir: se elige una fija
+// para que el mismo combate de siempre el mismo resultado
+static const glm::vec3 PUSH_DIRECTION_WHEN_CENTERED(1.0f, 0.0f, 0.0f);
+constexpr float MIN_HORIZONTAL_DISTANCE = 0.0001f;
+
+static bool overlapVertically(float centerA, float halfHeightA, float centerB, float halfHeightB)
+{
+    return std::abs(centerA - centerB) <= halfHeightA + halfHeightB;
+}
+
+// El choque visto desde arriba: dos circulos. Vale para cualquier cosa contra un cilindro vertical
+static CollisionInfo pushOutOfCircle(const glm::vec3& obstacleCenter, float obstacleRadius,
+    const glm::vec3& otherCenter, float otherRadius)
+{
+    CollisionInfo info;
+    const glm::vec3 offset(otherCenter.x - obstacleCenter.x, 0.0f, otherCenter.z - obstacleCenter.z);
+    const float distance = glm::length(offset);
+    const float touchingDistance = obstacleRadius + otherRadius;
+    if (distance >= touchingDistance) return info;
+
+    info.collision = true;
+    info.normal = distance > MIN_HORIZONTAL_DISTANCE ? offset / distance : PUSH_DIRECTION_WHEN_CENTERED;
+    info.penetration = touchingDistance - distance;
+    return info;
+}
+
 bool CollisionManager::checkCollision(const CylinderCollider& a, const CylinderCollider& b) {
 	float dx = a.center.x - b.center.x;
 	float dz = a.center.z - b.center.z;
@@ -338,3 +364,41 @@ bool CollisionManager::checkCollision(
     return (std::min)(dLeftSq, dRightSq) <= radSq;
 }
 
+CollisionInfo CollisionManager::getCollisionInfo(
+    const CylinderCollider& obstacle,
+    const CylinderCollider& body)
+{
+    if (!overlapVertically(obstacle.center.y, obstacle.halfHeight, body.center.y, body.halfHeight))
+        return CollisionInfo{};
+    return pushOutOfCircle(obstacle.center, obstacle.radius, body.center, body.radius);
+}
+
+CollisionInfo CollisionManager::getCollisionInfo(
+    const CylinderCollider& obstacle,
+    const SphereCollider& sphere)
+{
+    if (!overlapVertically(obstacle.center.y, obstacle.halfHeight, sphere.center.y, sphere.radius))
+        return CollisionInfo{};
+    return pushOutOfCircle(obstacle.center, obstacle.radius, sphere.center, sphere.radius);
+}
+
+// Visto desde arriba: el punto del segmento mas cercano al eje del cilindro.
+// La altura se mira en ese punto, que basta para disparos casi horizontales
+bool CollisionManager::segmentHitsCylinder(const glm::vec3& from, const glm::vec3& to, const CylinderCollider& cylinder) const
+{
+    const glm::vec2 start(from.x, from.z);
+    const glm::vec2 path(to.x - from.x, to.z - from.z);
+    const glm::vec2 axis(cylinder.center.x, cylinder.center.z);
+
+    const float pathLengthSquared = glm::dot(path, path);
+    const bool isVerticalSegment = pathLengthSquared <= MIN_HORIZONTAL_DISTANCE * MIN_HORIZONTAL_DISTANCE;
+    // Fraccion del camino (0 = from, 1 = to) donde el segmento pasa mas cerca del eje
+    const float closestFraction = isVerticalSegment ? 
+                                                    0.0f
+                                                    : glm::clamp(glm::dot(axis - start, path) / pathLengthSquared, 0.0f, 1.0f);
+
+    const glm::vec3 closestPoint = from + (to - from) * closestFraction;
+    const bool passesThroughCircle = glm::length(glm::vec2(closestPoint.x, closestPoint.z) - axis) <= cylinder.radius;
+    const bool isAtCylinderHeight = std::abs(closestPoint.y - cylinder.center.y) <= cylinder.halfHeight;
+    return passesThroughCircle && isAtCylinderHeight;
+}

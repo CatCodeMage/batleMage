@@ -19,7 +19,9 @@
 class CombatSimulation {
 public:
     CombatSimulation();
-    void setup(const std::filesystem::path& combatConfigFile);
+    // Replay: graba cada frame para verlo despues. Fast: solo juega, para entrenar la IA
+    enum class RecordingMode { Replay, Fast };
+    void setup(const std::filesystem::path& combatConfigFile, RecordingMode recordingMode = RecordingMode::Replay);
     void printState() const;
     void step();
     int  getTick() const { return m_tick; }
@@ -47,6 +49,10 @@ private:
 
     void applySpellHits();
     bool tryHitAnyPlayer(Hechizo& spell);
+    bool tryHitAnyObstacle(Hechizo& spell);
+    void hitSurface(Hechizo& spell, const CollisionInfo& surfaceHit);
+    bool tryhitSurface(const std::unique_ptr<Hechizo>& spell);
+
     void recordImpactVFX(const std::string& type, const glm::vec3& position, const glm::vec3& normal, float duration = 1.9f);
     size_t countAlivePlayers() const;
 
@@ -55,10 +61,14 @@ private:
     const char* replayEntityOfPlayer(size_t playerIndex) const;
 
     void readMapLimits(const std::filesystem::path& mapFile);
+    void loadObstacles(const std::filesystem::path& mapFile, const std::filesystem::path& assetsFile);
     void keepPlayersInsideArena();
-    bool isOutsideGround(const glm::vec3& position) const;
+    void keepPlayersOutOfObstacles();
+
+    bool hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const;
 
     float m_arenaRadius = 0.0f;   // de db/map.json: los magos no pueden salir de este circulo
+    std::vector<CylinderCollider> m_obstacles;
 
     // unique_ptr: la IA guarda un puntero a su rival y el personaje uno a su IA,
     // asi que sus direcciones no pueden cambiar cuando el vector crece
@@ -80,6 +90,8 @@ private:
     CollisionManager m_collisionManager;
 
     int m_tick = 0;
+    RecordingMode m_recordingMode = RecordingMode::Replay;
+    bool isRecordingReplay() const { return m_recordingMode == RecordingMode::Replay; }
 
     nlohmann::json m_replayFrames = nlohmann::json::array();   // un frame por tick, en el formato de generateCombat
     nlohmann::json m_replayImpacts = nlohmann::json::array();

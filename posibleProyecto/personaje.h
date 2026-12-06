@@ -56,6 +56,7 @@ private:
     static constexpr int MAX_VARITAS = 4;
     std::vector<Varita> m_varitas;
     int m_varitaActual;
+    bool m_mostrarMensajes = true;   // en modo rapido, miles de combates no llenan la consola
 
 public:
     Personaje(int id, glm::vec3 posicionInicial, float radio, HechizosGestor* gestorHechizos, const std::vector<Varita>& varitasIniciales = {});
@@ -105,4 +106,5 @@ public:
 
     json exportarCabeceraJson() const; 
     json exportarFrameJson() const;
+    void setMostrarMensajes(bool mostrar) { m_mostrarMensajes = mostrar; }
 };

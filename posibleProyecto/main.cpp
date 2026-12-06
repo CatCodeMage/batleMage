@@ -18,6 +18,9 @@
 #include "PruebaHechizos.h"
 #include <algorithm>
 #include <string_view>
+#include <cstdlib>
+#include <ctime>
+#include <chrono>
 
 int shouldContinue(GLFWwindow* window) {
     return glfwWindowShouldClose(window) == 0;
@@ -217,7 +220,22 @@ constexpr bool USAR_PRUEBA_HECHIZOS = false;
 
 int main(int argc, char* argv[])
 {
+    std::srand(static_cast<unsigned>(std::time(nullptr)));   // cada ejecucion, un combate distinto
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
+
+        // comprobacion temporal del 5.3: 100 combates en modo rapido
+    const auto fastStart = std::chrono::steady_clock::now();
+    int winsByPlayer[3] = {};   // [0] sin ganador, [1] jugador 1, [2] jugador 2
+    for (int episode = 0; episode < 100; ++episode) {
+        CombatSimulation fastCombat;
+        fastCombat.setup(dataPath("db/combat_1.json"), CombatSimulation::RecordingMode::Fast);
+        while (!fastCombat.isFinished()) fastCombat.step();
+        ++winsByPlayer[fastCombat.getWinnerId()];
+    }
+    const auto fastSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - fastStart).count();
+    std::cout << "[5.3] 100 combates en " << fastSeconds << " s: gana 1 = " << winsByPlayer[1]
+        << ", gana 2 = " << winsByPlayer[2] << ", sin ganador = " << winsByPlayer[0] << "\n";
+
     if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
         simulateCombatToReplay<PruebaHechizos>();
     else

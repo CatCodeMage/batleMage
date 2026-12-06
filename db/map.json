@@ -12,6 +12,13 @@
     ],
   "entities": {
     "arena_floor": { "asset": "path_stoneCircle", "position": [ 0, 0, 0 ], "rotation": [ 0, 0, 0 ], "scale": [ 60, 1, 60 ] },
+    "cover_rock_center": { "asset": "rock_tallA", "position": [ 0, 0, 0 ], "rotation": [ 0, 0.785, 0 ], "scale": [ 3, 3, 3 ] },
+    "cover_column_01": { "asset": "statue_column", "position": [ 10, 0, 10 ], "rotation": [ 0, 0, 0 ], "scale": [ 5, 5, 5 ] },
+    "cover_column_02": { "asset": "statue_column", "position": [ -10, 0, 10 ], "rotation": [ 0, 0, 0 ], "scale": [ 5, 5, 5 ] },
+    "cover_column_03": { "asset": "statue_column", "position": [ -10, 0, -10 ], "rotation": [ 0, 0, 0 ], "scale": [ 5, 5, 5 ] },
+    "cover_column_04": { "asset": "statue_column", "position": [ 10, 0, -10 ], "rotation": [ 0, 0, 0 ], "scale": [ 5, 5, 5 ] },
+    "cover_rock_north": { "asset": "rock_tallA", "position": [ 0, 0, 18 ], "rotation": [ 0, 1.571, 0 ], "scale": [ 3, 3, 3 ] },
+    "cover_rock_south": { "asset": "rock_tallA", "position": [ 0, 0, -18 ], "rotation": [ 0, 1.571, 0 ], "scale": [ 3, 3, 3 ] },
     "arena_column_01": { "asset": "statue_column", "position": [ 34, 0, 0 ], "rotation": [ 0, 0, 0 ], "scale": [ 5, 5, 5 ] },
     "arena_column_02": { "asset": "statue_column", "position": [ 24.04, 0, 24.04 ], "rotation": [ 0, -0.785, 0 ], "scale": [ 5, 5, 5 ] },
     "arena_column_03": { "asset": "statue_column", "position": [ 0, 0, 34 ], "rotation": [ 0, -1.571, 0 ], "scale": [ 5, 5, 5 ] },

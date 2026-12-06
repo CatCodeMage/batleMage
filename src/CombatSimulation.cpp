@@ -1,5 +1,10 @@
 #include "CombatSimulation.h"
 #include "sistema_particulas/logica/ParticleJson.h"
+#include <algorithm>
+#include <unordered_map>
+
+static json readJsonFile(const std::filesystem::path& file);
+static CylinderCollider obstacleCylinder(const json& entity, const json& collider);
 
 // Nombres de db/entities.json: generateCombat los usa para saber que modelo dibujar
 constexpr const char* REPLAY_HIT_ENTITY = "hit";
@@ -156,9 +161,7 @@ static json replaySpellEntity(
 }
 
 void CombatSimulation::readMapLimits(const std::filesystem::path& mapFile) {
-    std::ifstream in(mapFile);
-    if (!in) throw std::runtime_error("no se puede abrir " + mapFile.string());
-    const json mapConfig = json::parse(in);
+    const json mapConfig = readJsonFile(mapFile);
 
     // Radio
     if (!mapConfig.contains("arenaRadius"))
@@ -166,19 +169,40 @@ void CombatSimulation::readMapLimits(const std::filesystem::path& mapFile) {
     m_arenaRadius = mapConfig.at("arenaRadius").get<float>();
 }
 
-void CombatSimulation::setup(
-    const std::filesystem::path& combatConfigFile)
+void CombatSimulation::loadObstacles(const std::filesystem::path& mapFile, const std::filesystem::path& assetsFile)
 {
+    const json mapConfig = readJsonFile(mapFile);
+    const json assets = readJsonFile(assetsFile);
+
+    for (const auto& [entityName, entity] : mapConfig.at("entities").items())
+    {
+        const std::string assetName = entity.at("asset").get<std::string>();
+        if (!assets.contains(assetName))
+            throw std::runtime_error(mapFile.string() + ": la entidad \"" + entityName + "\" usa el asset \""
+                + assetName + "\", que no esta en " + assetsFile.string());
+
+        const json& asset = assets.at(assetName);
+        const bool blocksMovement = asset.contains("collider");   // verificar si tienen colision o no
+        if (blocksMovement) {
+            m_obstacles.push_back(obstacleCylinder(entity, asset.at("collider")));
+        }
+    }
+}
+
+void CombatSimulation::setup(const std::filesystem::path& combatConfigFile, RecordingMode recordingMode)
+{
+    m_recordingMode = recordingMode;    
     // antes que la IA:
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
     readCards(m_spells);    
     readMapLimits(dataPath("db/map.json"));
+    loadObstacles(dataPath("db/map.json"), dataPath("db/assets.json"));
     createPlayers(combatConfigFile);
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
     m_playerReplayStates.resize(m_players.size());
-    recordFrame();
+    if (isRecordingReplay()) recordFrame();
 }
 
 void CombatSimulation::recordEnding()
@@ -222,7 +246,51 @@ void CombatSimulation::keepPlayersInsideArena() {
     }
 }
 
+// Si la IA mete a un mago en una columna o un arbol, sale por el lado mas cercano
+void CombatSimulation::keepPlayersOutOfObstacles() {
+    for (const std::unique_ptr<Personaje>& player : m_players) {
+        for (const CylinderCollider& obstacle : m_obstacles) {
+            const CollisionInfo info = m_collisionManager.getCollisionInfo(obstacle, colliderOf(*player));
+            if (info.collision) {
+                player->setPosicion(player->getPosicion() + info.normal * info.penetration);
+            }
+        }
+    }
+}
 
+// Ningun obstaculo corta el segmento entre los dos puntos
+bool CombatSimulation::hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const
+{
+    for (const CylinderCollider& obstacle : m_obstacles)
+    {
+        if (m_collisionManager.segmentHitsCylinder(from, to, obstacle)) return false;
+    }
+    return true;
+}
+
+static json readJsonFile(const std::filesystem::path& file)
+{
+    std::ifstream in(file);
+    if (!in) throw std::runtime_error("no se puede abrir " + file.string());
+    return json::parse(in);
+}
+
+// Los modelos estan apoyados en y = 0 y su "collider" esta medido a escala 1 (db/assets.json):
+// se escala con la entidad y se sube media altura para que el cilindro empiece en el suelo.
+// Si la escala en x y en z es distinta se toma la mayor, para que no quede ningun trozo fuera.
+static CylinderCollider obstacleCylinder(const json& entity, const json& collider)
+{
+    const json& scale = entity.at("scale");
+    const json& position = entity.at("position");
+    const float horizontalScale = std::max(scale.at(0).get<float>(), scale.at(2).get<float>());
+    const float height = collider.at("height").get<float>() * scale.at(1).get<float>();
+    const glm::vec3 base(position.at(0).get<float>(), position.at(1).get<float>(), position.at(2).get<float>());
+    return {
+        base + glm::vec3(0.0f, height * 0.5f, 0.0f),
+        collider.at("radius").get<float>() * horizontalScale,
+        height * 0.5f
+    };
+}
 
 void CombatSimulation::step()
 {
@@ -232,6 +300,7 @@ void CombatSimulation::step()
         player->update(SECONDS_PER_TICK);
     }
 
+    keepPlayersOutOfObstacles();
     keepPlayersInsideArena();
     
     // mueve los hechizos en vuelo
@@ -241,7 +310,7 @@ void CombatSimulation::step()
 
     ++m_tick;
 
-    recordFrame();
+    if (isRecordingReplay()) recordFrame();
 
     countDownHitEffects();
 }
@@ -326,6 +395,8 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
         const std::string playerType = player.value("type", "sphere"); 
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), playerType))
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
+         
+        m_players.back()->setMostrarMensajes(isRecordingReplay());   // en modo rapido, el mago no escribe en consola
     }
 
     if (m_players.size() != PLAYERS_IN_1V1)
@@ -384,55 +455,91 @@ size_t CombatSimulation::opponentIndexOf(
         ) % m_players.size();
 }
 
+constexpr float DEFAULT_IMPACT_SECONDS = 1.90f;   // la explosion generica (la de ice_lance), para hechizos sin efecto propio
+
+// Segundos que dura la animacion de impacto de cada hechizo en el replay
+static float impactAnimationSeconds(const std::string& spellName)
+{
+    static const std::unordered_map<std::string, float> secondsBySpell = {
+        { "fire_ball", 3.18f },{ "lightning_bolt", 2.50f },{ "earth_spike", 1.60f },
+        { "wind_blade", 1.20f },{ "water_jet", 1.15f },{ "dagger_barrage", 1.10f }
+    };
+    const auto found = secondsBySpell.find(spellName);
+    return found == secondsBySpell.end() ? DEFAULT_IMPACT_SECONDS : found->second;
+}
+
+// Hacia donde mira la explosion al dar a un mago: desde su eje hacia el hechizo.
+// Si el hechizo le da justo en el eje, se usa la direccion contraria a su vuelo
+constexpr float MIN_DIRECTION_LENGTH = 0.0001f;   // por debajo, un vector no se puede normalizar
+constexpr float BOUNCE_ANIMATION_SECONDS = 0.40f;
+
+static glm::vec3 impactNormalOnPlayer(const Hechizo& spell, const Personaje& player)
+{
+    const glm::vec3 offset = spell.getPosition() - player.getPosicion();
+    const glm::vec3 horizontalOffset(offset.x, 0.0f, offset.z);
+    if (glm::length(horizontalOffset) > MIN_DIRECTION_LENGTH) return glm::normalize(horizontalOffset);
+
+    const glm::vec3 flightDirection = spell.getDirection();
+    if (glm::length(flightDirection) > MIN_DIRECTION_LENGTH) return -flightDirection;
+    return glm::vec3(0.0f, 1.0f, 0.0f);
+}
+
+bool CombatSimulation::tryhitSurface(const std::unique_ptr<Hechizo>& spell) {
+    const SphereCollider spellCollider{ spell->getPosition(), SPELL_HIT_RADIUS };
+    const CollisionInfo groundHit = m_collisionManager.getGroundCollisionInfo(spellCollider, GROUND_HEIGHT);
+    
+    bool hit = groundHit.collision;
+
+    if (hit)
+        hitSurface(*spell, groundHit);
+    
+    return hit;
+}
+
 void CombatSimulation::applySpellHits()
 {
-    constexpr float GROUND_HEIGHT = 0.0f;
-
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos())
     {
-        if (!spell->IsActive())
-        {
-            continue;
-        }
+        if (!spell->IsActive());
+        else if (tryHitAnyPlayer(*spell));
+        else if (tryHitAnyObstacle(*spell));
+        else if (tryhitSurface(spell));
+    }
+}
 
-        // Primero comprobar impacto contra personajes
-        if (tryHitAnyPlayer(*spell))
-        {
-            continue;
-        }
+// Un hechizo choca como mucho con un obstaculo por tick
+bool CombatSimulation::tryHitAnyObstacle(Hechizo& spell)
+{
+    const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
+    for (const CylinderCollider& obstacle : m_obstacles)
+    {
+        const CollisionInfo obstacleHit = m_collisionManager.getCollisionInfo(obstacle, spellCollider);
+        if (!obstacleHit.collision) continue;
+         
+        hitSurface(spell, obstacleHit);
+        return true;
+    }
+    return false;
+}
 
-        const SphereCollider spellCollider{
-            spell->getPosition(),
-            SPELL_HIT_RADIUS
-        };
-        const CollisionInfo info =
-            m_collisionManager.getGroundCollisionInfo(spellCollider, GROUND_HEIGHT);
-        if (info.collision)
-        {
-            const bool wasApproaching = glm::dot(spell->getVelocityVector(), info.normal) < 0.0f;
-            const glm::vec3 hitPos = spell->getPosition() + info.normal * (info.penetration - SPELL_HIT_RADIUS);
-            const std::string spellName = spell->getName();
+// Suelo u obstaculo: el hechizo explota, o rebota si lleva rebote, y se apunta su animacion
+void CombatSimulation::hitSurface(Hechizo& spell, const CollisionInfo& surfaceHit)
+{
+    const bool wasApproaching = glm::dot(spell.getVelocityVector(), surfaceHit.normal) < 0.0f;
+    const glm::vec3 hitPos = spell.getPosition() + surfaceHit.normal * (surfaceHit.penetration - SPELL_HIT_RADIUS);
+    const std::string spellName = spell.getName();   // copia: tras el choque el hechizo puede volver a la pool
 
-            m_spells.procesarChoqueSuperficie(spell.get(), info.normal, info.penetration);
+    m_spells.procesarChoqueSuperficie(&spell, surfaceHit.normal, surfaceHit.penetration);
 
-            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage")
-            {
-                const float fullDuration = (spellName == "fire_ball") ? 3.18f
-                    : ((spellName == "lightning_bolt") ? 2.50f
-                    : ((spellName == "earth_spike") ? 1.60f
-                    : ((spellName == "wind_blade") ? 1.20f
-                    : ((spellName == "water_jet") ? 1.15f
-                    : ((spellName == "dagger_barrage") ? 1.10f : 1.90f)))));
-                if (!spell->IsActive())
-                {
-                    recordImpactVFX(spellName, hitPos, info.normal, fullDuration);
-                }
-                else if (wasApproaching)
-                {
-                    recordImpactVFX(spellName + "_bounce", hitPos, info.normal, 0.40f);
-                }
-            }
-        }
+    // Solo una animacion de rebote por rebote: rodando por el suelo tocaria en cada tick
+    const bool wasDestroyed = !spell.IsActive();
+    if (wasDestroyed)
+    {
+        recordImpactVFX(spellName, hitPos, surfaceHit.normal, impactAnimationSeconds(spellName));
+    }
+    else if (wasApproaching)
+    {
+        recordImpactVFX(spellName + "_bounce", hitPos, surfaceHit.normal, BOUNCE_ANIMATION_SECONDS);
     }
 }
 
@@ -442,6 +549,7 @@ void CombatSimulation::recordImpactVFX(
     const glm::vec3& normal,
     float duration)
 {
+    if (!isRecordingReplay()) return;   // las explosiones solo sirven para el replay
     m_replayImpacts.push_back({
         { "type", type },
         { "position", json::array({ position.x, position.y, position.z }) },
@@ -452,67 +560,29 @@ void CombatSimulation::recordImpactVFX(
 }
 
 // Un hechizo golpea como mucho a un mago y desaparece
-bool CombatSimulation::tryHitAnyPlayer(
-    Hechizo& spell)
+// Un hechizo golpea como mucho a un mago y desaparece
+bool CombatSimulation::tryHitAnyPlayer(Hechizo& spell)
 {
-    const SphereCollider spellCollider{
-        spell.getPosition(),
-        SPELL_HIT_RADIUS
-    };
-
+    const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
     const SpellDefinitionComponent& definition = spell.getDefinition();
 
-    for (
-        size_t playerIndex = 0;
-        playerIndex < m_players.size();
-        ++playerIndex)
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
     {
-        Personaje& player =
-            *m_players[playerIndex];
+        Personaje& player = *m_players[playerIndex];
+        const bool canBeHit = isAlive(player) && player.getId() != spell.getLanzador();
+        if (!canBeHit) continue;
+        if (!m_combat.procesarImpacto(spellCollider, colliderOf(player), definition, player)) continue;
 
-        if (!isAlive(player) || player.getId() == spell.getLanzador())
-        {
-            continue;
-        }
+        m_hitFrames[playerIndex] = HIT_EFFECT_FRAMES;   // el golpeado se dibuja un momento con el modelo "hit"
 
-        if (
-            m_combat.procesarImpacto(
-                spellCollider,
-                colliderOf(player),
-                definition,
-                player))
-        {
-            // el golpeado se dibuja un momento
-            // con el modelo "hit"
-            m_hitFrames[playerIndex] =
-                HIT_EFFECT_FRAMES;
+        const glm::vec3 hitNormal = impactNormalOnPlayer(spell, player);
+        const glm::vec3 hitHeight(0.0f, spell.getPosition().y - player.getPosicion().y, 0.0f);
+        const glm::vec3 hitPos = player.getPosicion() + hitHeight + hitNormal * MAGE_BODY_RADIUS;
+        recordImpactVFX(spell.getName(), hitPos, hitNormal, impactAnimationSeconds(spell.getName()));
 
-            if (spell.getName() == "ice_lance" || spell.getName() == "fire_ball" || spell.getName() == "lightning_bolt" || spell.getName() == "earth_spike" || spell.getName() == "wind_blade" || spell.getName() == "water_jet" || spell.getName() == "dagger_barrage")
-            {
-                const glm::vec3 delta = spell.getPosition() - player.getPosicion();
-                const glm::vec3 horiz(delta.x, 0.0f, delta.z);
-                const glm::vec3 dir = spell.getDirection();
-                const glm::vec3 hitNormal = glm::length(horiz) > 0.0001f
-                    ? glm::normalize(horiz)
-                    : (glm::length(dir) > 0.0001f ? -dir : glm::vec3(0.0f, 1.0f, 0.0f));
-                const glm::vec3 hitPos = player.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * player.getRadio();
-                const float fullDuration = (spell.getName() == "fire_ball") ? 3.18f
-                    : ((spell.getName() == "lightning_bolt") ? 2.50f
-                    : ((spell.getName() == "earth_spike") ? 1.60f
-                    : ((spell.getName() == "wind_blade") ? 1.20f
-                    : ((spell.getName() == "water_jet") ? 1.15f
-                    : ((spell.getName() == "dagger_barrage") ? 1.10f : 1.90f)))));
-                recordImpactVFX(spell.getName(), hitPos, hitNormal, fullDuration);
-            }
-
-            m_spells.destroySpell(
-                &spell
-            );
-
-            return true;
-        }
+        m_spells.destroySpell(&spell);
+        return true;
     }
-
     return false;
 }
 

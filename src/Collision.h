@@ -83,4 +83,19 @@ public:
     bool checkCollision(
         const ConeCollider& cone,
         const CylinderCollider& cylinder);
+
+    CollisionInfo getCollisionInfo(
+        const CylinderCollider& obstacle,
+        const CylinderCollider& body);
+
+    // Un hechizo (esfera) contra un obstaculo: normal horizontal hacia fuera del obstaculo
+    CollisionInfo getCollisionInfo(
+        const CylinderCollider& obstacle,
+        const SphereCollider& sphere);
+
+    // Corta el segmento de "from" a "to" este cilindro? Para la linea de vision de la IA
+    bool segmentHitsCylinder(
+        const glm::vec3& from, 
+        const glm::vec3& to, 
+        const CylinderCollider& cylinder) const;
 };
