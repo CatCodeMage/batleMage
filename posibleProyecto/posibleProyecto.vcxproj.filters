@@ -69,6 +69,8 @@
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp" />
     <ClCompile Include="UserInterface.cpp" />
     <ClCompile Include="varita.cpp" />
+    <ClCompile Include="varita.cpp" />
+    <ClCompile Include="AudioManager.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />
@@ -143,6 +145,7 @@
     <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h" />
     <ClInclude Include="UserInterface.h" />
     <ClInclude Include="varita.h" />
+    <ClInclude Include="AudioManager.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

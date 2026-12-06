@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <variant>
 
-// Helper interno: simula qué cartas leería LanzadorHechizos::leerCartas sin gastar maná ni modificar m_indiceActual
-// (usamos getCarta directamente para poder recibir const HechizosGestor&)
 static EstadoDisparo simularProximoDisparo(const std::vector<int>& ranuras, int indice,
                                            float manaDisponible, const HechizosGestor& gestor)
 {
