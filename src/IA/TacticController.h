@@ -29,17 +29,19 @@ public:
 
     void actualizar(Personaje& player, float deltaTime) override;
 
+    int getShotsFired() const { return m_shotsFired; }   // para la evaluacion (4.6b)
 protected:
     const CombatSimulation& m_simulation;   // PolicyController (4.5) construye la observacion con ellos
     size_t m_playerIndex;
 
 private:
     size_t rivalIndex() const;
-    void attack(Personaje& player, const Personaje& rival) const;
+    void attack(Personaje& player, const Personaje& rival);
     void switchWandOnce(Personaje& player);
     glm::vec3 anticipatedAim(const Personaje& player, const Personaje& rival, float spellSpeed) const;
     glm::vec3 coverPoint(const Personaje& player, const Personaje& rival) const;
 
+    int m_shotsFired = 0;
     Tactic m_tactic = Tactic::StandStill;
     bool m_hasPendingWandSwitch = false;
 };

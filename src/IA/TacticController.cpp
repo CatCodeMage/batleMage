@@ -100,14 +100,15 @@ void TacticController::actualizar(Personaje& player, float deltaTime)
     }
 }
 
-void TacticController::attack(Personaje& player, const Personaje& rival) const
+void TacticController::attack(Personaje& player, const Personaje& rival)
 {
     const Varita* wand = player.getVaritaActual();
     const HechizosGestor* spells = player.getGestorHechizos();
     if (wand == nullptr || spells == nullptr || !wand->estaLista())
         return;
     faceDirection(player, anticipatedAim(player, rival, wand->getVelocidadProximoHechizo(*spells)));
-    player.dispararVaritaActual();
+    if (player.dispararVaritaActual())
+        ++m_shotsFired;
 }
 
 void TacticController::switchWandOnce(Personaje& player)

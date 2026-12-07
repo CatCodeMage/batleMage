@@ -582,6 +582,12 @@ void CombatSimulation::recordImpactVFX(
     });
 }
 
+int CombatSimulation::getHitsLandedBy(int casterId) const
+{
+    const auto found = m_hitsLandedByCaster.find(casterId);
+    return found == m_hitsLandedByCaster.end() ? 0 : found->second;
+}
+
 // Un hechizo golpea como mucho a un mago y desaparece
 // Un hechizo golpea como mucho a un mago y desaparece
 bool CombatSimulation::tryHitAnyPlayer(Hechizo& spell)
@@ -597,6 +603,7 @@ bool CombatSimulation::tryHitAnyPlayer(Hechizo& spell)
         if (!m_combat.procesarImpacto(spellCollider, colliderOf(player), definition, player)) continue;
 
         m_hitFrames[playerIndex] = HIT_EFFECT_FRAMES;   // el golpeado se dibuja un momento con el modelo "hit"
+        ++m_hitsLandedByCaster[spell.getLanzador()];
 
         const glm::vec3 hitNormal = impactNormalOnPlayer(spell, player);
         const glm::vec3 hitHeight(0.0f, spell.getPosition().y - player.getPosicion().y, 0.0f);

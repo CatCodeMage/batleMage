@@ -13,6 +13,7 @@
 #include "Paths.h"
 #include "varita.h"
 #include "sistema_particulas/logica/GestorParticulasLogica.h"
+#include <unordered_map>
 
 class TacticController; 
 class PolicyWeights;
@@ -62,6 +63,7 @@ public:
     size_t opponentIndexOf(size_t playerIndex) const;
     bool hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const;
 
+    int getHitsLandedBy(int casterId) const;   // hechizos de ese mago que han dado a un rival
 private:
     void recordFrame(bool ending = false);
     std::string describeWinner() const;
@@ -127,4 +129,6 @@ private:
     std::vector<glm::vec3> playerPositions() const;
     void updatePlayerVelocities(const std::vector<glm::vec3>& positionsBeforeMoving);
     std::vector<glm::vec3> m_playerVelocities;   // lo que se movio cada mago en el ultimo tick, por segundo
+
+    std::unordered_map<int, int> m_hitsLandedByCaster;   // id del lanzador -> impactos
 };

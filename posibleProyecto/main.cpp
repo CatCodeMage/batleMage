@@ -213,26 +213,23 @@ int main(int argc, char* argv[])
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
 #ifdef BATTLEMAGE_TRAINING 
-    {   // comprobacion temporal del 4.5: el mago 1 juega con una red sin entrenar y el combate se ve en la ventana
-        constexpr size_t POLICY_PLAYER_INDEX = 0;
-        const std::vector<int> HIDDEN_LAYERS = { 128, 128 };   // como db/rl_network.json
-        const std::filesystem::path weightsFile = dataPath("models/random_tactics.bin");
-        TorchPolicy untrainedPolicy(ObservationLayout::SIZE, HIDDEN_LAYERS, std::vector<int>{ TACTIC_COUNT });
-        untrainedPolicy->saveWeights(weightsFile);
 
+    {   // 4.6c: un combate con los pesos entrenados, grabado para verlo en la ventana
+        constexpr size_t LEARNER_INDEX = 0;   // 0: mago 1 (fuego), 1: mago 2 (hielo)
         const TrainingSettings settings = readTrainingSettings(dataPath("db/rl_environment.json"));
-        const auto policy = std::make_shared<const PolicyWeights>(weightsFile);
+        const auto policy = std::make_shared<const PolicyWeights>(dataPath("models/stage1_tactics.bin"));
 
         CombatSimulation simulation;
-        simulation.setup(dataPath("db/combat_1.json"));   // modo Replay: graba para verlo en la ventana
-        simulation.usePolicyController(POLICY_PLAYER_INDEX, policy, settings.ticksPerDecision());
+        simulation.setup(dataPath(settings.combatFile));   // modo Replay: graba cada frame para la ventana
+        simulation.usePolicyController(LEARNER_INDEX, policy, settings.ticksPerDecision());
         while (!simulation.isFinished())
             simulation.step();
+
         simulation.printResult();
         simulation.recordEnding();
         simulation.writeReplay(dataPath("db/combate_generado.json"));
     }
-    return createSimulation();   // en vez del return 0: abre la ventana con el combate de la red
+    return createSimulation();
     
 #endif
 

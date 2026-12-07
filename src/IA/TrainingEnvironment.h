@@ -4,8 +4,7 @@
 #include <filesystem>
 #include "Environment.h"
 #include "CombatSimulation.h"
-
-class TacticController;
+#include "TacticController.h"
 
 struct RewardWeights
 {
@@ -44,6 +43,7 @@ public:
     const CombatSimulation& getSimulation() const { return *m_simulation; }
     size_t getLearnerIndex() const { return m_learnerIndex; }
 
+    const TacticController& getTacticController() const { return *m_tactics; }
 private:
     struct Lives { float learner; float rival; };
 
