@@ -1,0 +1,93 @@
+{
+  "engine": {
+    "sampleRate": 48000,
+    "channels": 2,
+    "muteOnFocusLoss": true
+  },
+  "buses": {
+    "master": {
+      "volume": 0.85,
+      "muted": false
+    },
+    "music": {
+      "volume": 0.60,
+      "muted": false
+    },
+    "sfx": {
+      "volume": 1.00,
+      "muted": false
+    }
+  },
+  "assets": {
+    "music": [
+      {
+        "id": "main_theme",
+        "path": "assets/audio/music/musica_combate1.mp3",
+        "loop": true,
+        "volume": 1.0
+      },
+      {
+        "id": "main_theme2",
+        "path": "assets/audio/music/musica_combate2.mp3",
+        "loop": true,
+        "volume": 1.0
+      },
+      {
+        "id": "main_theme3",
+        "path": "assets/audio/music/musica_combate3.mp3",
+        "loop": true,
+        "volume": 1.0
+      },
+      {
+        "id": "main_theme4",
+        "path": "assets/audio/music/musica_combate4.mp3",
+        "loop": true,
+        "volume": 1.0
+      }
+    ],
+    "sfx": [
+      {
+        "id": "dagger_throw",
+        "path": "assets/audio/sfx/dagger_throw.wav",
+        "preload": true,
+        "volume": 0.85
+      },
+      {
+        "id": "earth_spell",
+        "path": "assets/audio/sfx/earth_spell.wav",
+        "preload": true,
+        "volume": 1.0
+      },
+      {
+        "id": "fire_spell",
+        "path": "assets/audio/sfx/fire_spell.wav",
+        "preload": true,
+        "volume": 0.9
+      },
+      {
+        "id": "ice_spell",
+        "path": "assets/audio/sfx/ice_spell.wav",
+        "preload": true,
+        "volume": 0.9
+      },
+      {
+        "id": "lightning_bolt",
+        "path": "assets/audio/sfx/lightning_bolt.wav",
+        "preload": true,
+        "volume": 1.0
+      },
+      {
+        "id": "water_spell",
+        "path": "assets/audio/sfx/water_spell.wav",
+        "preload": true,
+        "volume": 0.9
+      },
+      {
+        "id": "wind_spell",
+        "path": "assets/audio/sfx/wind_spell.wav",
+        "preload": true,
+        "volume": 0.8
+      }
+    ]
+  }
+}
