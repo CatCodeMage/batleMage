@@ -189,20 +189,13 @@ void CombatSimulation::recordEnding()
 
 void CombatSimulation::step()
 {
-    for (
-        const std::unique_ptr<Personaje>& player :
-        m_players)
-    {
+    for ( const std::unique_ptr<Personaje>& player : m_players) {
         // la IA decide y mueve al jugador
-        player->update(
-            SECONDS_PER_TICK
-        );
+        player->update(SECONDS_PER_TICK);
     }
 
     // mueve los hechizos en vuelo
-    m_spells.update(
-        SECONDS_PER_TICK
-    );
+    m_spells.update(SECONDS_PER_TICK);
 
     applySpellHits();
 
@@ -295,9 +288,12 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
         //m_players.back()->setGestorHechizos(&m_spells);   // el personaje crea sus propios hechizos al lanzar
         m_players.push_back(std::make_unique<Personaje>(m_ids.nuevo(), readPosition(player), 1.0f, &m_spells, playerWands));
         // TODO: Afegir més obj, de moment no es toca
-        const std::string playerType = player.value("type", "sphere"); 
+        const std::string playerType = player.value("type", "sphere");
+        const std::string playerModel = player.value("model", playerType);
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), playerType))
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
+
+        m_players.back()->setModel(playerModel);
     }
 
     if (m_players.size() != PLAYERS_IN_1V1)
@@ -595,7 +591,7 @@ void CombatSimulation::recordFrame(bool ending) {
 
         // Se conserva la entidad visual antigua para los personajes OBJ.
         json entry = replayEntity(position, player.getRotacion().y, replayEntityOfPlayer(playerIndex));
-        entry.push_back(state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
+        entry.push_back(state.animation.record(player.getId(), player.getModel(),
             action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES));
         frame.push_back(std::move(entry));
     }
