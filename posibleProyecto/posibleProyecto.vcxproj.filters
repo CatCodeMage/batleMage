@@ -71,6 +71,8 @@
     <ClCompile Include="varita.cpp" />
     <ClCompile Include="varita.cpp" />
     <ClCompile Include="AudioManager.cpp" />
+    <ClCompile Include="AudioMixer.h" />
+    <ClCompile Include="AudioMixer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />

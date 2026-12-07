@@ -1,18 +1,40 @@
 #include "simulationData.h"
 #include <imgui.h>
-#include "CombatPanel.h"
 #include "CameraPathPanel.h"
 #include "MontageFile.h"
 #include <algorithm>
 #include "FileDialog.h"
 #include "CombatSimulation.h"
 #include <utility>
+#include <unordered_set>
 
 namespace {
 	constexpr float VIEW_NEAR_PLANE = 0.1f;
 	constexpr float VIEW_FAR_PLANE = 300.0f;   // con 100 se cortaria el mapa visto desde lejos, deberia leerse del mapa, luego lo ajustamos
 	constexpr const char* DEFAULT_MONTAGE_FILE = "db/montaje.json";   // solo lo que propone la ventana: se puede elegir otro
 	constexpr FileTypeFilter MONTAGE_FILE_TYPE{ ".json", "Montaje (JSON)" };
+
+	void collectSfxEventsFromReplay(const FramesData& frames, AudioMixer& mixer) {
+		std::unordered_set<int> seen;
+		const double tick = 1.0 / frames.ticksPerSecond;
+
+		for (size_t f = 0; f < frames.combat.size(); ++f) {
+			for (const auto& e : frames.combat[f]) {
+				if (seen.count(e.id)) continue;
+				const char* id = nullptr;
+				if (e.isFireBall)      id = "fire_spell";
+				else if (e.isIceLance)      id = "ice_spell";
+				else if (e.isEarthSpike)    id = "earth_spell";
+				else if (e.isLightningBolt) id = "lightning_bolt";
+				else if (e.isWaterBolt)     id = "water_spell";
+				else if (e.isWindBlade)     id = "wind_spell";
+				else if (e.isDaggerBarrage) id = "dagger_throw";
+				if (!id) continue;
+				mixer.addSfx({ id, e.transform.pos, f * tick });
+				seen.insert(e.id);
+			}
+		}
+	}
 }
 
 void simulationData::createDefaultSceneCameras() {
@@ -53,8 +75,7 @@ void simulationData::init(GLFWwindow* window) {
 
 	map.load(dataPath("db/map.json"), libModel);
 
-	lights = setLights(); // en teoria mas adelante deberiamos cargar las lights por el JSON, lo dejo como aviso
-	//de momento un parche en main pero tiene que cambiar.
+	lights = setLights();
 
 	program = setShaders();
 	 
@@ -91,6 +112,8 @@ simulationData::~simulationData() {
 
 void simulationData::clearLastFrame(GLFWwindow* window, SystemInfo& sysInfo) {
 	sysInfo.getCurrentState(window);
+	m_framebufferWidth = sysInfo.getWidht();
+	m_framebufferHeight = sysInfo.getHeight();
 	glViewport(0, 0, sysInfo.getWidht(), sysInfo.getHeight());   // la ventana se puede redimensionar
 	glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -164,7 +187,7 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 	clearLastFrame(window, sysInfo);
 
 	// UI
-	const bool arePanelsVisible = interactionMode == InteractionMode::Editing;
+	const bool arePanelsVisible = (interactionMode == InteractionMode::Editing);
 	visualInterface.beginFrame(arePanelsVisible);
 
 	// System
@@ -205,7 +228,8 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	// Pintar la UI
 	if (arePanelsVisible) {
-		drawCombatPanel(framesInfo);
+		const bool canExport = (cameraPathMode == CameraPathMode::Playback) && !cameraPath.getShots().empty();
+		handleCombatPanelAction(drawCombatPanel(framesInfo, canExport));
 		const CameraPathPanelAction requestedAction = drawCameraPathPanel(cameraPathMode, cameraPath, sceneCameras[selectedViewIndex], framesInfo, sceneMosaic, characterIds);
 		handleCameraPathPanelAction(requestedAction);
 		if (cameraPathMode == CameraPathMode::Recording) {
@@ -339,4 +363,168 @@ void simulationData::loadMontageFile() {
 			std::cout << "No se ha cargado el montaje: " << error.what() << "\n";
 		}
 	}
+}
+
+void simulationData::handleCombatPanelAction(CombatPanelAction action) {
+	switch (action) {
+	case CombatPanelAction::ExportVideo: {
+		const std::optional<std::filesystem::path> chosenFile = askFileToSave("Exportar video", dataPath("db/montaje_export.mp4"), FileTypeFilter{ ".mp4", "Video (MP4)" });
+		if (!chosenFile) {
+			break;
+		}
+
+		ExportConfig cfg;
+		cfg.outputPath = *chosenFile;
+		cfg.fps = 60;
+		cfg.audioSampleRate = 48000;
+		cfg.audioChannels = 2;
+
+		exportVideoOffline(cfg);
+		break;
+	}
+
+	case CombatPanelAction::None:
+		break;
+	}
+}
+
+void simulationData::exportVideoOffline(const ExportConfig& cfg) {
+	const int savedFrame = framesInfo.frame;
+	const CameraPathMode savedMode = cameraPathMode;
+	const InteractionMode savedInteraction = interactionMode;
+
+	cameraPathMode = CameraPathMode::Playback;
+	interactionMode = InteractionMode::Editing;
+	framesInfo.isPaused = true;
+
+	int outW = m_framebufferWidth & ~1;
+	int outH = m_framebufferHeight & ~1;
+
+	GLuint fbo, colorTex, depthRbo;
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+	glGenTextures(1, &colorTex);
+	glBindTexture(GL_TEXTURE_2D, colorTex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, outW, outH, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTex, 0);
+
+	glGenRenderbuffers(1, &depthRbo);
+	glBindRenderbuffer(GL_RENDERBUFFER, depthRbo);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, outW, outH);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depthRbo);
+
+	auto cleanupAndRestore = [&]() {
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glDeleteFramebuffers(1, &fbo);
+		glDeleteTextures(1, &colorTex);
+		glDeleteRenderbuffers(1, &depthRbo);
+
+		framesInfo.frame = savedFrame;
+		cameraPathMode = savedMode;
+		interactionMode = savedInteraction;
+		framesInfo.isPaused = false;
+		};
+
+	Mp4Exporter exporter;
+	if (!exporter.init(cfg.outputPath.wstring(), outW, outH, cfg.fps, cfg.audioSampleRate, cfg.audioChannels)) {
+		std::cerr << "[Export] Fallo al iniciar el MP4\n";
+		cleanupAndRestore();
+		return;
+	}
+
+	AudioMixer mixer;
+	if (!mixer.loadConfig(dataPath("db/audio_config.json").string())) {
+		std::cerr << "[Export] Fallo al cargar audio_config.json\n";
+		exporter.endExporter();
+		cleanupAndRestore();
+		return;
+	}
+
+	const double duration = double(framesInfo.combat.size()) / framesInfo.ticksPerSecond;
+	mixer.addMusic({ "main_theme", 0.0, duration, true });
+
+	collectSfxEventsFromReplay(framesInfo, mixer);
+
+	mixer.setListenerFunction([this](double t) {
+		const size_t cf = size_t(t * framesInfo.ticksPerSecond);
+		const size_t idx = (std::min)(cf, framesInfo.combat.size() - 1);
+		const CameraView v = cameraPath.viewAtFrame(int(idx), framesInfo.combat[idx]);
+		Listener L;
+		L.position = glm::vec3(glm::inverse(v.view)[3]);
+		L.forward = -glm::normalize(glm::vec3(v.view[0][2], v.view[1][2], v.view[2][2]));
+		return L;
+		});
+
+	std::vector<int16_t> audioPcm = mixer.render(duration);
+
+	const size_t totalFrames = framesInfo.combat.size();
+	std::vector<uint8_t> pixels(outW * outH * 4);
+	const size_t audioChunkSize = 48000;
+	size_t audioCursor = 0;
+
+	const std::vector<SceneViewport> views = { SceneViewport{ 0, 0, outW, outH } };
+
+	std::cout << "[Export] Iniciando render offline de " << totalFrames << " frames...\n";
+
+	for (size_t f = 0; f < totalFrames; ++f) {
+		framesInfo.frame = static_cast<int>(f);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glViewport(0, 0, outW, outH);
+		glClearColor(0.1f, 0.2f, 0.4f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+		submitEntities(map.entities);
+		submitEntities(framesInfo.combat[f]);
+
+		const double replaySeconds = double(f) / framesInfo.ticksPerSecond;
+		renderer.submitLights(lights, static_cast<float>(replaySeconds));
+
+		const std::vector<Entidad>& frameEntities = framesInfo.combat[f];
+		iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, f,
+			mainCameraView(frameEntities).view, replaySeconds);
+
+		shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
+		prepareLightingPrograms();
+		particleModule.seek(f);
+
+		for (size_t v = 0; v < views.size(); ++v) {
+			drawSceneInViewport(views[v], cameraViewForView(static_cast<int>(v), frameEntities));
+		}
+
+		renderer.clearFrame();
+		skinnedRenderer.clear();
+
+		particleModule.seek(f);
+		particleModule.render(viewCamera.get_view(), viewCamera.get_proj());
+
+		glReadPixels(0, 0, outW, outH, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+		if (!exporter.writeFrame(pixels)) {
+			std::cerr << "[Export] Fallo al escribir frame " << f << "\n";
+			break;
+		}
+
+		size_t targetSamples = size_t(replaySeconds * cfg.audioSampleRate);
+		while (audioCursor < targetSamples && audioCursor < audioPcm.size() / cfg.audioChannels) {
+			size_t toWrite = (std::min)(audioChunkSize, (audioPcm.size() / cfg.audioChannels) - audioCursor);
+			exporter.writeAudio(audioPcm.data() + audioCursor * cfg.audioChannels, toWrite);
+			audioCursor += toWrite;
+		}
+
+		if (f % 10 == 0) {
+			glfwPollEvents();
+		}
+	}
+
+	while (audioCursor < audioPcm.size() / cfg.audioChannels) {
+		size_t toWrite = (std::min)(audioChunkSize, (audioPcm.size() / cfg.audioChannels) - audioCursor);
+		exporter.writeAudio(audioPcm.data() + audioCursor * cfg.audioChannels, toWrite);
+		audioCursor += toWrite;
+	}
+
+	exporter.endExporter();
+	std::cout << "\n[Export] Completado.\n";
+
+	cleanupAndRestore();
 }
