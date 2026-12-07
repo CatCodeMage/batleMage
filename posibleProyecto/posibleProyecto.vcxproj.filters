@@ -78,6 +78,9 @@
     <ClCompile Include="..\src\IA\TacticController.cpp" />
     <ClCompile Include="..\src\IA\TrainingEnvironment.cpp" />
     <ClCompile Include="..\src\IA\PolicyController.cpp" />
+    <ClCompile Include="..\src\IA\RivalPool.cpp" />
+    <ClCompile Include="..\src\IA\PolicyEvaluator.cpp" />
+    <ClCompile Include="..\src\IA\SelfPlayTraining.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />
@@ -163,6 +166,10 @@
     <ClInclude Include="..\src\IA\TacticController.h" />
     <ClInclude Include="..\src\IA\TrainingEnvironment.h" />
     <ClInclude Include="..\src\IA\PolicyController.h" />
+    <ClInclude Include="..\src\IA\RivalPool.h" />
+    <ClInclude Include="..\src\IA\ParallelEpisodes.h" />
+    <ClInclude Include="..\src\IA\PolicyEvaluator.h" />
+    <ClInclude Include="..\src\IA\SelfPlayTraining.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

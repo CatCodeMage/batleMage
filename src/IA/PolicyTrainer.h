@@ -16,6 +16,7 @@ struct TrainerSettings
     double learningRate = 3e-4;
     double weightDecay = 1e-4;
     double maxGradientNorm = 0.5;     // recorte: un lote raro no puede dar un salto enorme
+    int    threadCount = 0;           // 0: todos los que de OpenMP; 1 para comparar (5.4b)
 };
 
 // REINFORCE con linea base: juega un lote con PolicyWeights (lo mismo que vera la app),
@@ -31,6 +32,8 @@ public:
     // Devuelve la recompensa media por episodio del lote jugado
     float trainOneBatch(std::mt19937& random);
 
+    // La red con la que se juega el lote siguiente: la reserva la usa como "red actual" (4.7)
+    std::shared_ptr<const PolicyWeights> getPlayingPolicy() const { return m_playingPolicy; }
 private:
     struct EnvironmentShape
     {
@@ -48,8 +51,10 @@ private:
     };
 
     static EnvironmentShape describeEnvironment(const EnvironmentFactory& createEnvironment);
-    Experience playBatch(std::mt19937& random) const;
-    void playEpisode(Environment& environment, std::mt19937& random, Experience& experience) const;
+    Experience playBatch(unsigned batchSeed) const;
+    Experience playEpisode(unsigned episodeSeed) const;
+    static void appendEpisode(Experience& batch, const Experience& episode);
+    int threadCount() const;
     void updatePolicy(const Experience& experience);
     void exportPlayingPolicy();
 
@@ -60,5 +65,5 @@ private:
     TorchPolicy m_policy;
     torch::optim::AdamW m_optimizer;
     std::filesystem::path m_weightsFile;
-    std::unique_ptr<PolicyWeights> m_playingPolicy;
+    std::shared_ptr<const PolicyWeights> m_playingPolicy;
 };

@@ -210,6 +210,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir)libs\tinyobjloader\;$(ProjectDir)libs\glm-master;$(ProjectDir)libs\glew-2.3.1\include;$(ProjectDir)libs\glfw-3.5.1\include;$(ProjectDir)libs\soil2\include;$(ProjectDir)libs\assimp\include;$(ProjectDir)libs\json\;$(ProjectDir)..\src;$(ProjectDir)..\src\logica;$(ProjectDir);$(ProjectDir)libs\imgui;$(ProjectDir)libs\imgui\backends;$(ProjectDir)libs\tinyfiledialogs;$(ProjectDir)libs\libtorch\include;$(ProjectDir)libs\libtorch\include\torch\csrc\api\include</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -233,11 +234,17 @@
     <ClCompile Include="..\src\IA\GoToPointEnvironment.cpp" />
     <ClCompile Include="..\src\IA\ObservationBuilder.cpp" />
     <ClCompile Include="..\src\IA\PolicyController.cpp" />
+    <ClCompile Include="..\src\IA\PolicyEvaluator.cpp" />
     <ClCompile Include="..\src\IA\PolicyTrainer.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="..\src\IA\PolicyWeights.cpp" />
+    <ClCompile Include="..\src\IA\RivalPool.cpp" />
+    <ClCompile Include="..\src\IA\SelfPlayTraining.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="..\src\IA\TacticController.cpp" />
     <ClCompile Include="..\src\IA\TorchPolicy.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
@@ -287,12 +294,19 @@
     <ClInclude Include="..\src\IA\Environment.h" />
     <ClInclude Include="..\src\IA\GoToPointEnvironment.h" />
     <ClInclude Include="..\src\IA\ObservationBuilder.h" />
+    <ClInclude Include="..\src\IA\ParallelEpisodes.h" />
     <ClInclude Include="..\src\IA\PolicyController.h" />
+    <ClInclude Include="..\src\IA\PolicyEvaluator.h" />
     <ClInclude Include="..\src\IA\PolicyTrainer.h">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClInclude>
     <ClInclude Include="..\src\IA\PolicyWeights.h" />
+    <ClInclude Include="..\src\IA\RivalPool.h" />
+    <ClInclude Include="..\src\IA\SelfPlayTraining.h">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+    </ClInclude>
     <ClInclude Include="..\src\IA\TacticController.h" />
     <ClInclude Include="..\src\IA\TorchPolicy.h" />
     <ClInclude Include="..\src\IA\TrainingEnvironment.h" />

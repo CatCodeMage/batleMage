@@ -1,0 +1,123 @@
+#include "SelfPlayTraining.h"
+#include "PolicyEvaluator.h"
+#include "PolicyTrainer.h"
+#include "RivalPool.h"
+#include "TrainingEnvironment.h"
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+
+namespace
+{
+    // La misma en todas las evaluaciones, para que una medicion se pueda comparar con la anterior
+    constexpr unsigned EVALUATION_SEED = 1000003;
+
+    using PolicyPointer = std::shared_ptr<const PolicyWeights>;
+
+    // En disco se quedan todas: para ver un replay contra una version vieja o usarla en el juego (4.8)
+    void saveSnapshotFile(const std::filesystem::path& currentWeights, const std::filesystem::path& outputFolder, int update)
+    {
+        const std::filesystem::path snapshotFile = outputFolder / std::format("snapshot_{:04}.bin", update);
+        std::filesystem::copy_file(currentWeights, snapshotFile, std::filesystem::copy_options::overwrite_existing);
+    }
+
+    // La copia mas reciente con al menos referenceAge actualizaciones; nula mientras no haya ninguna
+    PolicyPointer oldCopyFor(int update, const std::vector<PolicyPointer>& snapshots, const SelfPlaySettings& settings)
+    {
+        const int newestAllowedUpdate = update - settings.referenceAge;
+        if (newestAllowedUpdate < settings.snapshotEvery)
+            return nullptr;
+        const int snapshotsTakenByThen = newestAllowedUpdate / settings.snapshotEvery;
+        return snapshots[snapshotsTakenByThen - 1];   // la copia k se guardo en la actualizacion k * snapshotEvery
+    }
+
+    EvaluationResult evaluateAgainstCopy(const PolicyWeights& policy, const TrainingSettings& environmentSettings,
+        const PolicyPointer& copy, int episodes)
+    {
+        RivalPool onlyThisCopy(RivalMix{ 1.0f, 0.0f }, 0);
+        onlyThisCopy.setCurrentPolicy(copy);
+        return evaluatePolicy(policy, environmentSettings, &onlyThisCopy, episodes, EVALUATION_SEED);
+    }
+
+    void writeLogHeader(std::ofstream& log)
+    {
+        log << "update,trainingReward,winsVsStateMachine,drawsVsStateMachine,winsVsOldCopy,drawsVsOldCopy,secondsVsOldCopy,entropy\n";
+    }
+
+    void writeLogLine(std::ofstream& log, int update, float trainingReward,
+        const EvaluationResult& vsStateMachine, const std::optional<EvaluationResult>& vsOldCopy)
+    {
+        log << update << ',' << trainingReward << ',' << vsStateMachine.winFraction << ',' << vsStateMachine.drawFraction << ',';
+        if (vsOldCopy)
+            log << vsOldCopy->winFraction << ',' << vsOldCopy->drawFraction << ',' << vsOldCopy->meanSeconds;
+        else
+            log << ",,";   // las primeras 250 actualizaciones todavia no hay copia vieja
+        log << ',' << vsStateMachine.meanEntropy << '\n';
+        log.flush();   // asi se puede abrir mientras entrena
+    }
+
+    void printProgress(int update, float trainingReward,
+        const EvaluationResult& vsStateMachine, const std::optional<EvaluationResult>& vsOldCopy)
+    {
+        std::cout << "[4.7d] " << update << ": recompensa " << trainingReward
+            << " | maquina de estados: gana " << 100.0f * vsStateMachine.winFraction
+            << " %, empata " << 100.0f * vsStateMachine.drawFraction << " %";
+        if (vsOldCopy)
+            std::cout << " | copia vieja: gana " << 100.0f * vsOldCopy->winFraction
+            << " %, empata " << 100.0f * vsOldCopy->drawFraction << " %";
+        std::cout << " | entropia " << vsStateMachine.meanEntropy << '\n';
+    }
+}
+
+void trainBySelfPlay(const SelfPlaySettings& settings, const std::filesystem::path& environmentFile)
+{
+    std::filesystem::create_directories(settings.outputFolder);
+    const TrainingSettings environmentSettings = readTrainingSettings(environmentFile);
+    const std::filesystem::path currentWeights = settings.outputFolder / "current.bin";
+    const std::filesystem::path logFile = settings.outputFolder / "training_log.csv";
+
+    RivalPool rivals(RivalMix{}, settings.maxCopies);
+    auto createEnvironment = [&]() { return std::make_unique<TrainingEnvironment>(environmentSettings, &rivals); };
+    PolicyTrainer trainer(createEnvironment, settings.hiddenLayers, settings.trainer, currentWeights);
+    rivals.setCurrentPolicy(trainer.getPlayingPolicy());
+
+    std::ofstream log(logFile);
+    if (!log)
+        throw std::runtime_error("no se puede escribir " + logFile.string());
+    writeLogHeader(log);
+
+    std::vector<PolicyPointer> snapshots;   // todas, para la evaluacion; en la reserva solo las maxCopies ultimas
+    std::mt19937 random(settings.seed);
+    float rewardSinceLastEvaluation = 0.0f;
+    for (int update = 1; update <= settings.updates; ++update)
+    {
+        rewardSinceLastEvaluation += trainer.trainOneBatch(random);
+        rivals.setCurrentPolicy(trainer.getPlayingPolicy());   // el rival "actual" juega con los pesos recien actualizados
+
+        if (update % settings.snapshotEvery == 0)
+        {
+            saveSnapshotFile(currentWeights, settings.outputFolder, update);
+            snapshots.push_back(trainer.getPlayingPolicy());   // ya no cambia: la siguiente exportacion crea otra red
+            rivals.addCopy(snapshots.back());
+        }
+
+        if (update % settings.evaluateEvery == 0)
+        {
+            const PolicyWeights& policy = *trainer.getPlayingPolicy();
+            const float trainingReward = rewardSinceLastEvaluation / settings.evaluateEvery;
+            const EvaluationResult vsStateMachine =
+                evaluatePolicy(policy, environmentSettings, nullptr, settings.evaluationEpisodes, EVALUATION_SEED);
+
+            std::optional<EvaluationResult> vsOldCopy;
+            if (const PolicyPointer oldCopy = oldCopyFor(update, snapshots, settings))
+                vsOldCopy = evaluateAgainstCopy(policy, environmentSettings, oldCopy, settings.evaluationEpisodes);
+
+            writeLogLine(log, update, trainingReward, vsStateMachine, vsOldCopy);
+            printProgress(update, trainingReward, vsStateMachine, vsOldCopy);
+            rewardSinceLastEvaluation = 0.0f;
+        }
+    }
+}

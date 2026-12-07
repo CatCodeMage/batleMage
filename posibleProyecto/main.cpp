@@ -31,10 +31,13 @@
 #include "IA/PolicyController.h"
 
 #ifdef BATTLEMAGE_TRAINING
+#include "IA/SelfPlayTraining.h"
+#include "IA/PolicyEvaluator.h"
 #include "IA/TrainingEnvironment.h"
 #include "IA/GoToPointEnvironment.h"
 #include "IA/TorchPolicy.h"  // solo en Entrenamiento|x64: LibTorch no tiene version Debug para Windows
 #include "IA/PolicyTrainer.h"
+#include <omp.h>
 #endif
 
 int shouldContinue(GLFWwindow* window) {
@@ -213,15 +216,17 @@ int main(int argc, char* argv[])
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
 #ifdef BATTLEMAGE_TRAINING 
-
-    {   // 4.6c: un combate con los pesos entrenados, grabado para verlo en la ventana
-        constexpr size_t LEARNER_INDEX = 0;   // 0: mago 1 (fuego), 1: mago 2 (hielo)
+    {   // 4.7d-3: la red final contra una copia vieja, grabado para verlo en la ventana
+        constexpr size_t CURRENT_POLICY_INDEX = 0;   // 0: la red final con el fuego; 1: con el hielo
+        const std::filesystem::path folder = dataPath("models/selfplay_tactics_300s_g999");
         const TrainingSettings settings = readTrainingSettings(dataPath("db/rl_environment.json"));
-        const auto policy = std::make_shared<const PolicyWeights>(dataPath("models/stage1_tactics.bin"));
+        const auto currentPolicy = std::make_shared<const PolicyWeights>(folder / "current.bin");
+        const auto oldCopy = std::make_shared<const PolicyWeights>(folder / "snapshot_0750.bin");
 
         CombatSimulation simulation;
         simulation.setup(dataPath(settings.combatFile));   // modo Replay: graba cada frame para la ventana
-        simulation.usePolicyController(LEARNER_INDEX, policy, settings.ticksPerDecision());
+        simulation.usePolicyController(CURRENT_POLICY_INDEX, currentPolicy, settings.ticksPerDecision());
+        simulation.usePolicyController(simulation.opponentIndexOf(CURRENT_POLICY_INDEX), oldCopy, settings.ticksPerDecision());
         while (!simulation.isFinished())
             simulation.step();
 
@@ -230,7 +235,6 @@ int main(int argc, char* argv[])
         simulation.writeReplay(dataPath("db/combate_generado.json"));
     }
     return createSimulation();
-    
 #endif
 
     if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))

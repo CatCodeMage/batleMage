@@ -530,15 +530,37 @@ void CombatSimulation::applySpellHits()
     }
 }
 
+// pushOutOfCircle da penetration = radio del obstaculo + SPELL_HIT_RADIUS - distancia al eje,
+// asi que, si pasa de SPELL_HIT_RADIUS, el centro del hechizo esta dentro del obstaculo
+static bool isSpellCenterInsideObstacle(const CollisionInfo& obstacleHit)
+{
+    return obstacleHit.penetration > SPELL_HIT_RADIUS;
+}
+
+// Normal horizontal contraria al vuelo: asi alChocarSuperficie lo ve acercarse y no lo ignora.
+// Sin velocidad horizontal, se queda la normal que habia
+static glm::vec3 normalAgainstFlight(const Hechizo& spell, const glm::vec3& currentNormal)
+{
+    const glm::vec3 velocity = spell.getVelocityVector();
+    const glm::vec3 horizontalVelocity(velocity.x, 0.0f, velocity.z);
+    if (glm::length(horizontalVelocity) <= MIN_DIRECTION_LENGTH) return currentNormal;
+    return -glm::normalize(horizontalVelocity);
+}
+
 // Un hechizo choca como mucho con un obstaculo por tick
 bool CombatSimulation::tryHitAnyObstacle(Hechizo& spell)
 {
     const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
     for (const CylinderCollider& obstacle : m_obstacles)
     {
-        const CollisionInfo obstacleHit = m_collisionManager.getCollisionInfo(obstacle, spellCollider);
+        CollisionInfo obstacleHit = m_collisionManager.getCollisionInfo(obstacle, spellCollider);
         if (!obstacleHit.collision) continue;
-         
+
+        // Nace dentro cuando el mago esta pegado al obstaculo. Si su centro ya ha pasado el eje,
+        // la normal apunta hacia donde vuela y alChocarSuperficie lo dejaria salir por el otro lado
+        if (isSpellCenterInsideObstacle(obstacleHit))
+            obstacleHit.normal = normalAgainstFlight(spell, obstacleHit.normal);
+
         hitSurface(spell, obstacleHit);
         return true;
     }

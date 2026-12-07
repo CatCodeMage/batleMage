@@ -36,9 +36,10 @@ TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile)
     }
 }
 
-TrainingEnvironment::TrainingEnvironment(const TrainingSettings& settings)
+TrainingEnvironment::TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool)
     : m_settings(settings),
-    m_ticksPerDecision(std::max(1, static_cast<int>(std::lround(settings.decisionIntervalSeconds* CombatSimulation::TICKS_PER_SECOND))))
+    m_ticksPerDecision(settings.ticksPerDecision()),
+    m_rivalPool(rivalPool)
 {
 }
 
@@ -62,6 +63,12 @@ std::vector<float> TrainingEnvironment::reset(std::mt19937& random)
     // Lado al azar: combat_1 esta desequilibrado y, desde un solo lado, solo aprenderia ese combate
     m_learnerIndex = std::uniform_int_distribution<size_t>(0, 1)(random);
     m_tactics = &m_simulation->useTacticController(m_learnerIndex);
+
+    // Despues del lado y con el mismo generador: el rival tambien depende solo de la semilla del episodio (5.2)
+    const std::shared_ptr<const PolicyWeights> rivalPolicy = m_rivalPool ? m_rivalPool->chooseRival(random) : nullptr;
+    if (rivalPolicy)
+        m_simulation->usePolicyController(rivalIndex(), rivalPolicy, m_ticksPerDecision);
+
     return buildObservation(*m_simulation, m_learnerIndex);
 }
 

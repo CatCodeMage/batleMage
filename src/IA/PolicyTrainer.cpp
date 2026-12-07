@@ -1,5 +1,8 @@
 #include "PolicyTrainer.h"
 #include <numeric>
+#include <cstdlib>
+#include <omp.h>
+#include "ParallelEpisodes.h"
 
 namespace
 {
@@ -42,8 +45,10 @@ PolicyTrainer::EnvironmentShape PolicyTrainer::describeEnvironment(const Environ
 }
 
 float PolicyTrainer::trainOneBatch(std::mt19937& random)
-{
-    const Experience experience = playBatch(random);
+{ 
+    // Una sola tirada en el hilo principal: asi el lote no depende de cuantos hilos lo jueguen
+    const unsigned batchSeed = static_cast<unsigned>(random());
+    const Experience experience = playBatch(batchSeed);
     updatePolicy(experience);
     exportPlayingPolicy();
 
@@ -51,21 +56,33 @@ float PolicyTrainer::trainOneBatch(std::mt19937& random)
     return totalReturn / experience.episodeReturns.size();
 }
 
-PolicyTrainer::Experience PolicyTrainer::playBatch(std::mt19937& random) const
+PolicyTrainer::Experience PolicyTrainer::playBatch(unsigned batchSeed) const
 {
-    Experience experience;
-    experience.actionsPerHead.resize(m_shape.actionCountPerHead.size());
-    for (int episode = 0; episode < m_settings.episodesPerBatch; ++episode)
-    {
-        const std::unique_ptr<Environment> environment = m_createEnvironment();
-        playEpisode(*environment, random, experience);
-    }
-    return experience;
+    std::vector<Experience> episodes(m_settings.episodesPerBatch);   // cada episodio escribe solo en su casilla
+    forEachEpisodeInParallel(m_settings.episodesPerBatch, threadCount(), [&](int episode)
+        {
+            episodes[episode] = playEpisode(batchSeed + static_cast<unsigned>(episode));
+        });
+
+    Experience batch;
+    batch.actionsPerHead.resize(m_shape.actionCountPerHead.size());
+    for (const Experience& episode : episodes)
+        appendEpisode(batch, episode);   // en orden de episodio: igual con 1 hilo que con 16
+    return batch;
 }
 
-void PolicyTrainer::playEpisode(Environment& environment, std::mt19937& random, Experience& experience) const
+// La semilla depende solo del episodio, no del hilo: el episodio 37 siempre es el mismo combate
+PolicyTrainer::Experience PolicyTrainer::playEpisode(unsigned episodeSeed) const
 {
-    std::vector<float> observation = environment.reset(random);
+    // La maquina de estados y las varitas usan std::rand, y en MSVC su estado es de cada hilo.
+    // Va antes de reset porque el constructor de la maquina de estados ya tira dados
+    std::srand(episodeSeed);
+    std::mt19937 random(episodeSeed);
+    const std::unique_ptr<Environment> environment = m_createEnvironment();
+
+    Experience episode;
+    episode.actionsPerHead.resize(m_shape.actionCountPerHead.size());
+    std::vector<float> observation = environment->reset(random);
     std::vector<float> rewards;
     bool isFinished = false;
     while (!isFinished)
@@ -76,19 +93,36 @@ void PolicyTrainer::playEpisode(Environment& environment, std::mt19937& random, 
         {
             const int action = sampleIndex(probabilitiesPerHead[head], random);
             actionPerHead.push_back(action);
-            experience.actionsPerHead[head].push_back(action);
+            episode.actionsPerHead[head].push_back(action);
         }
-        experience.observations.insert(experience.observations.end(), observation.begin(), observation.end());
+        episode.observations.insert(episode.observations.end(), observation.begin(), observation.end());
 
-        const StepResult result = environment.step(actionPerHead);
+        const StepResult result = environment->step(actionPerHead);
         rewards.push_back(result.reward);
         observation = result.observation;
         isFinished = result.isFinished;
     }
-    appendDiscountedReturns(rewards, m_settings.discount, experience.returns);
-    experience.episodeReturns.push_back(std::accumulate(rewards.begin(), rewards.end(), 0.0f));
+    appendDiscountedReturns(rewards, m_settings.discount, episode.returns);
+    episode.episodeReturns.push_back(std::accumulate(rewards.begin(), rewards.end(), 0.0f));
+    return episode;
 }
 
+void PolicyTrainer::appendEpisode(Experience& batch, const Experience& episode)
+{
+    batch.observations.insert(batch.observations.end(), episode.observations.begin(), episode.observations.end());
+    for (size_t head = 0; head < episode.actionsPerHead.size(); ++head)
+    {
+        std::vector<int64_t>& batchActions = batch.actionsPerHead[head];
+        batchActions.insert(batchActions.end(), episode.actionsPerHead[head].begin(), episode.actionsPerHead[head].end());
+    }
+    batch.returns.insert(batch.returns.end(), episode.returns.begin(), episode.returns.end());
+    batch.episodeReturns.insert(batch.episodeReturns.end(), episode.episodeReturns.begin(), episode.episodeReturns.end());
+}
+
+int PolicyTrainer::threadCount() const
+{
+    return m_settings.threadCount > 0 ? m_settings.threadCount : omp_get_max_threads();
+}
 void PolicyTrainer::updatePolicy(const Experience& experience)
 {
     constexpr double AVOID_DIVISION_BY_ZERO = 1e-8;
@@ -121,5 +155,6 @@ void PolicyTrainer::updatePolicy(const Experience& experience)
 void PolicyTrainer::exportPlayingPolicy()
 {
     m_policy->saveWeights(m_weightsFile);
-    m_playingPolicy = std::make_unique<PolicyWeights>(m_weightsFile);
+    m_playingPolicy = std::make_shared<const PolicyWeights>(m_weightsFile);
 }
+

@@ -34,7 +34,9 @@
         }
       ],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": false,
+      "controller": "rl",
+      "policyFile": "models/battle_mage_rl.bin"
     },
     "player_2": {
       "position": [

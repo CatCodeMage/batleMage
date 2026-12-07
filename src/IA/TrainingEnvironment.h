@@ -5,6 +5,7 @@
 #include "Environment.h"
 #include "CombatSimulation.h"
 #include "TacticController.h"
+#include "RivalPool.h"
 
 struct RewardWeights
 {
@@ -28,11 +29,13 @@ struct TrainingSettings
 
 TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile);
 
-// Entorno del 4.4: un combate contra la maquina de estados. Etapa 1: una cabeza con las 8 tacticas
+// Entorno del 4.4: un combate contra la maquina de estados, o contra una red si se le da una (4.7).
+// Etapa 1: una cabeza con las 8 tacticas
 class TrainingEnvironment : public Environment
 {
 public:
-    explicit TrainingEnvironment(const TrainingSettings& settings);
+    explicit     // rivalPool nulo: el rival siempre es la maquina de estados de combat_1.json
+        TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool = nullptr);
 
     int observationSize() const override;
     std::vector<int> actionCountPerHead() const override;
@@ -54,6 +57,8 @@ private:
 
     TrainingSettings m_settings;
     int m_ticksPerDecision;
+    const RivalPool* m_rivalPool;   
+
     std::unique_ptr<CombatSimulation> m_simulation;   // nueva en cada reset; TacticController guarda una referencia a ella
     TacticController* m_tactics = nullptr;            // es de m_simulation
     size_t m_learnerIndex = 0;
