@@ -1,441 +1,165 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="sistema_particulas">
-      <UniqueIdentifier>{07735227-BC7A-47A5-8382-A61A9B2CDCDE}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="sistema_particulas\logica">
-      <UniqueIdentifier>{E7504BCF-4662-4C0A-BC97-9524BD43D51F}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Archivos de encabezado">
-      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
-      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
-    </Filter>
-    <Filter Include="Archivos de recursos">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
-    </Filter>
-    <Filter Include="Archivos de recursos\Archivos de origen">
-      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
-      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
-    </Filter>
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="main.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="shaders.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="systemInfo.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="drawObjects.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="camera.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="Mesh.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="MeshLibrary.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="Input.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="Renderer.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="Transform.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="Entidad.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="Paths.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="jsonManager.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="hechizos.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="hechizosGestor.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="AssetLoadData.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="ModelLibrary.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="TextureLibrary.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="MapData.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="PointShadowMap.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="ShadowSystem.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="simulationData.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="personaje.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\Collision.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\CombatManager.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\Damage.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\logica\asset.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\logica\mapa.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="controladorMaquinaEstados.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\src\CombatSimulation.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\imgui.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\imgui_demo.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\imgui_draw.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\imgui_tables.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\imgui_widgets.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="UserInterface.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\backends\imgui_impl_glfw.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\imgui\backends\imgui_impl_opengl3.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="CombatPanel.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="CameraPath.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
+    <ClCompile Include="..\src\Collision.cpp" />
+    <ClCompile Include="..\src\CombatManager.cpp" />
+    <ClCompile Include="..\src\CombatSimulation.cpp" />
+    <ClCompile Include="..\src\Damage.cpp" />
+    <ClCompile Include="..\src\logica\asset.cpp" />
+    <ClCompile Include="..\src\logica\mapa.cpp" />
+    <ClCompile Include="AssetLoadData.cpp" />
+    <ClCompile Include="camera.cpp" />
+    <ClCompile Include="CameraPath.cpp" />
     <ClCompile Include="CameraPathPanel.cpp" />
-    <ClCompile Include="Mp4Exporter.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="lanzadorHechizos.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="PruebaHechizos.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="skeleton_animation\AssimpModelLoader.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="skeleton_animation\Skeleton.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="skeleton_animation\AnimationClip.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="skeleton_animation\Animator.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="skeleton_animation\SkinnedMesh.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="skeleton_animation\SkinnedRenderer.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="SceneMosaic.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="SceneCamera.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="SceneCameraPanel.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="CameraTransition.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="MontageFile.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="libs\tinyfiledialogs\tinyfiledialogs.c">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="FileDialog.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    <ClCompile Include="varita.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="MaterialLibrary.cpp">
-      <Filter>Archivos de recursos\Archivos de origen</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\ParticleEffect.cpp">
-      <Filter>sistema_particulas</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\ParticleModule.cpp">
-      <Filter>sistema_particulas</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\ParticlePlayback.cpp">
-      <Filter>sistema_particulas</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\ParticleRendererGL.cpp">
-      <Filter>sistema_particulas</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\ParticleSystem.cpp">
-      <Filter>sistema_particulas</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\ParticleTestScene.cpp">
-      <Filter>sistema_particulas</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp">
-      <Filter>sistema_particulas\logica</Filter>
-    </ClCompile>
-    <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp">
-      <Filter>sistema_particulas\logica</Filter>
-    </ClCompile>
+    <ClCompile Include="CameraTransition.cpp" />
+    <ClCompile Include="CombatPanel.cpp" />
+    <ClCompile Include="controladorMaquinaEstados.cpp" />
+    <ClCompile Include="drawObjects.cpp" />
+    <ClCompile Include="Entidad.cpp" />
+    <ClCompile Include="FileDialog.cpp" />
+    <ClCompile Include="hechizos.cpp" />
+    <ClCompile Include="hechizosGestor.cpp" />
+    <ClCompile Include="IceLanceVFX.cpp" />
+    <ClCompile Include="Input.cpp" />
+    <ClCompile Include="jsonManager.cpp" />
+    <ClCompile Include="lanzadorHechizos.cpp" />
+    <ClCompile Include="libs\imgui\backends\imgui_impl_glfw.cpp" />
+    <ClCompile Include="libs\imgui\backends\imgui_impl_opengl3.cpp" />
+    <ClCompile Include="libs\imgui\imgui.cpp" />
+    <ClCompile Include="libs\imgui\imgui_demo.cpp" />
+    <ClCompile Include="libs\imgui\imgui_draw.cpp" />
+    <ClCompile Include="libs\imgui\imgui_tables.cpp" />
+    <ClCompile Include="libs\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="libs\tinyfiledialogs\tinyfiledialogs.c" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="MapData.cpp" />
+    <ClCompile Include="MaterialLibrary.cpp" />
+    <ClCompile Include="Mesh.cpp" />
+    <ClCompile Include="MeshLibrary.cpp" />
+    <ClCompile Include="ModelLibrary.cpp" />
+    <ClCompile Include="MontageFile.cpp" />
+    <ClCompile Include="Mp4Exporter.cpp" />
+    <ClCompile Include="Paths.cpp" />
+    <ClCompile Include="personaje.cpp" />
+    <ClCompile Include="PruebaHechizos.cpp" />
+    <ClCompile Include="Renderer.cpp" />
+    <ClCompile Include="SceneCamera.cpp" />
+    <ClCompile Include="SceneCameraPanel.cpp" />
+    <ClCompile Include="SceneMosaic.cpp" />
+    <ClCompile Include="shaders.cpp" />
+    <ClCompile Include="simulationData.cpp" />
+    <ClCompile Include="systemInfo.cpp" />
+    <ClCompile Include="TextureLibrary.cpp" />
+    <ClCompile Include="Transform.cpp" />
+    <ClCompile Include="PointShadowMap.cpp" />
+    <ClCompile Include="ShadowSystem.cpp" />
+    <ClCompile Include="skeleton_animation\AssimpModelLoader.cpp" />
+    <ClCompile Include="skeleton_animation\Skeleton.cpp" />
+    <ClCompile Include="skeleton_animation\AnimationClip.cpp" />
+    <ClCompile Include="skeleton_animation\Animator.cpp" />
+    <ClCompile Include="skeleton_animation\SkinnedMesh.cpp" />
+    <ClCompile Include="skeleton_animation\SkinnedRenderer.cpp" />
+    <ClCompile Include="sistema_particulas\ParticleEffect.cpp" />
+    <ClCompile Include="sistema_particulas\ParticleModule.cpp" />
+    <ClCompile Include="sistema_particulas\ParticlePlayback.cpp" />
+    <ClCompile Include="sistema_particulas\ParticleRendererGL.cpp" />
+    <ClCompile Include="sistema_particulas\ParticleSystem.cpp" />
+    <ClCompile Include="sistema_particulas\ParticleTestScene.cpp" />
+    <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp" />
+    <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp" />
+    <ClCompile Include="UserInterface.cpp" />
+    <ClCompile Include="webPage.cpp" />
+    <ClCompile Include="varita.cpp" />
+    <ClCompile Include="..\src\IA\TorchPolicy.cpp" />
+    <ClCompile Include="..\src\IA\PolicyWeights.cpp" />
+    <ClCompile Include="..\src\IA\GoToPointEnvironment.cpp" />
+    <ClCompile Include="..\src\IA\PolicyTrainer.cpp" />
+    <ClCompile Include="..\src\IA\ObservationBuilder.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="resource.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="shaders.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="systemInfo.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="global.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="drawObjects.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="camera.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Mesh.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="MeshLibrary.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Input.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Renderer.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Transform.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Entidad.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Paths.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="jsonManager.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="hechizoDatos.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="hechizos.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="hechizosGestor.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="webPage.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="AssetLoadData.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="TextureLibrary.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="ModelLibrary.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="MapData.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="PointShadowMap.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="ShadowSystem.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="skeleton_animation\AssimpModelLoader.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="skeleton_animation\Skeleton.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="skeleton_animation\AnimationClip.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="skeleton_animation\Animator.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="skeleton_animation\SkinnedMesh.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="skeleton_animation\SkinnedRenderer.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="simulationData.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="personaje.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Collision.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\CombatManager.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\CombatTypes.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Damage.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\logica\asset.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\logica\luz.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\logica\mapa.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="controladorMaquinaEstados.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="controladorPersonaje.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\CombatSimulation.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="UserInterface.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="CombatPanel.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="CameraPath.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
+    <ClInclude Include="..\src\Collision.h" />
+    <ClInclude Include="..\src\CombatManager.h" />
+    <ClInclude Include="..\src\CombatSimulation.h" />
+    <ClInclude Include="..\src\CombatTypes.h" />
+    <ClInclude Include="..\src\Damage.h" />
+    <ClInclude Include="..\src\logica\asset.h" />
+    <ClInclude Include="..\src\logica\luz.h" />
+    <ClInclude Include="..\src\logica\mapa.h" />
+    <ClInclude Include="CameraPath.h" />
     <ClInclude Include="CameraPathPanel.h" />
-    <ClInclude Include="Mp4Exporter.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="lanzadorHechizos.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="PruebaHechizos.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="SceneViewport.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="SceneMosaic.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="SceneCamera.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="SceneCameraPanel.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="CameraTransition.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="MontageFile.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="FileDialog.h">
-      <Filter>Archivos de encabezado</Filter>
-    <ClInclude Include="varita.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="Material.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="MaterialLibrary.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="efectosHechizo.h">
-      <Filter>Archivos de encabezado</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\Particle.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticleEffect.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticleFrame.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticleModule.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticlePlayback.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticleRendererGL.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticleSystem.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\ParticleTestScene.h">
-      <Filter>sistema_particulas</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\logica\GestorParticulasLogica.h">
-      <Filter>sistema_particulas\logica</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\logica\ParticleJson.h">
-      <Filter>sistema_particulas\logica</Filter>
-    </ClInclude>
-    <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h">
-      <Filter>sistema_particulas\logica</Filter>
-    </ClInclude>
+    <ClInclude Include="CameraTransition.h" />
+    <ClInclude Include="CombatPanel.h" />
+    <ClInclude Include="controladorMaquinaEstados.h" />
+    <ClInclude Include="controladorPersonaje.h" />
+    <ClInclude Include="FileDialog.h" />
+    <ClInclude Include="efectosHechizo.h" />
+    <ClInclude Include="GeneradorIds.h" />
+    <ClInclude Include="lanzadorHechizos.h" />
+    <ClInclude Include="Material.h" />
+    <ClInclude Include="MaterialLibrary.h" />
+    <ClInclude Include="ModelLibrary.h" />
+    <ClInclude Include="AssetLoadData.h" />
+    <ClInclude Include="camera.h" />
+    <ClInclude Include="drawObjects.h" />
+    <ClInclude Include="Entidad.h" />
+    <ClInclude Include="global.h" />
+    <ClInclude Include="hechizoDatos.h" />
+    <ClInclude Include="hechizos.h" />
+    <ClInclude Include="hechizosGestor.h" />
+    <ClInclude Include="IceLanceVFX.h" />
+    <ClInclude Include="Input.h" />
+    <ClInclude Include="jsonManager.h" />
+    <ClInclude Include="MapData.h" />
+    <ClInclude Include="Mesh.h" />
+    <ClInclude Include="MeshLibrary.h" />
+    <ClInclude Include="MontageFile.h" />
+    <ClInclude Include="Mp4Exporter.h" />
+    <ClInclude Include="Paths.h" />
+    <ClInclude Include="personaje.h" />
+    <ClInclude Include="PruebaHechizos.h" />
+    <ClInclude Include="Renderer.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="SceneCamera.h" />
+    <ClInclude Include="SceneCameraPanel.h" />
+    <ClInclude Include="SceneMosaic.h" />
+    <ClInclude Include="SceneViewport.h" />
+    <ClInclude Include="shaders.h" />
+    <ClInclude Include="simulationData.h" />
+    <ClInclude Include="systemInfo.h" />
+    <ClInclude Include="TextureLibrary.h" />
+    <ClInclude Include="Transform.h" />
+    <ClInclude Include="PointShadowMap.h" />
+    <ClInclude Include="ShadowSystem.h" />
+    <ClInclude Include="skeleton_animation\AssimpModelLoader.h" />
+    <ClInclude Include="skeleton_animation\Skeleton.h" />
+    <ClInclude Include="skeleton_animation\AnimationClip.h" />
+    <ClInclude Include="skeleton_animation\Animator.h" />
+    <ClInclude Include="skeleton_animation\SkinnedMesh.h" />
+    <ClInclude Include="skeleton_animation\SkinnedRenderer.h" />
+    <ClInclude Include="sistema_particulas\Particle.h" />
+    <ClInclude Include="sistema_particulas\ParticleEffect.h" />
+    <ClInclude Include="sistema_particulas\ParticleFrame.h" />
+    <ClInclude Include="sistema_particulas\ParticleModule.h" />
+    <ClInclude Include="sistema_particulas\ParticlePlayback.h" />
+    <ClInclude Include="sistema_particulas\ParticleRendererGL.h" />
+    <ClInclude Include="sistema_particulas\ParticleSystem.h" />
+    <ClInclude Include="sistema_particulas\ParticleTestScene.h" />
+    <ClInclude Include="sistema_particulas\logica\GestorParticulasLogica.h" />
+    <ClInclude Include="sistema_particulas\logica\ParticleJson.h" />
+    <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h" />
+    <ClInclude Include="UserInterface.h" />
+    <ClInclude Include="varita.h" />
+    <ClInclude Include="webPage.h" />
+    <ClInclude Include="..\src\IA\TorchPolicy.h" />
+    <ClInclude Include="PolicyWeightsFormat.h" />
+    <ClInclude Include="..\src\IA\PolicyWeights.h" />
+    <ClInclude Include="..\src\IA\Environment.h" />
+    <ClInclude Include="..\src\IA\GoToPointEnvironment.h" />
+    <ClInclude Include="..\src\IA\PolicyTrainer.h" />
+    <ClInclude Include="..\src\IA\ObservationBuilder.h" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="posibleProyecto.rc">
-      <Filter>Archivos de recursos</Filter>
-    </ResourceCompile>
+    <ResourceCompile Include="posibleProyecto.rc" />
   </ItemGroup>
   <ItemGroup>
     <CopyFileToFolders Include="libs\assimp\bin\$(AssimpLibrary).dll" />

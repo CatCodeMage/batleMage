@@ -202,6 +202,7 @@ void CombatSimulation::setup(const std::filesystem::path& combatConfigFile, Reco
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
     m_playerReplayStates.resize(m_players.size());
+    m_playerVelocities.assign(m_players.size(), glm::vec3(0.0f));
     if (isRecordingReplay()) recordFrame();
 }
 
@@ -292,8 +293,30 @@ static CylinderCollider obstacleCylinder(const json& entity, const json& collide
     };
 }
 
+std::vector<glm::vec3> CombatSimulation::playerPositions() const
+{
+    std::vector<glm::vec3> positions;
+    for (const std::unique_ptr<Personaje>& player : m_players)
+        positions.push_back(player->getPosicion());
+    return positions;
+}
+
+// Con los empujones de obstaculos y borde incluidos: es lo que el mago se ha movido de verdad
+void CombatSimulation::updatePlayerVelocities(const std::vector<glm::vec3>& positionsBeforeMoving)
+{
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
+        m_playerVelocities[playerIndex] = (m_players[playerIndex]->getPosicion() - positionsBeforeMoving[playerIndex]) / SECONDS_PER_TICK;
+}
+
+float CombatSimulation::getRemainingTimeFraction() const
+{
+    constexpr int MAX_TICKS = MAX_COMBAT_SECONDS * TICKS_PER_SECOND;
+    return std::max(0.0f, 1.0f - static_cast<float>(m_tick) / MAX_TICKS);
+}
+
 void CombatSimulation::step()
 {
+    const std::vector<glm::vec3> positionsBeforeMoving = playerPositions();
     for (const std::unique_ptr<Personaje>& player : m_players)
     {
         // la IA decide y mueve al jugador
@@ -302,6 +325,7 @@ void CombatSimulation::step()
 
     keepPlayersOutOfObstacles();
     keepPlayersInsideArena();
+    updatePlayerVelocities(positionsBeforeMoving);
     
     // mueve los hechizos en vuelo
     m_spells.update(SECONDS_PER_TICK);

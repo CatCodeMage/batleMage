@@ -21,6 +21,16 @@
 #include <cstdlib>
 #include <ctime>
 #include <chrono>
+#include <cmath>
+#include <random>
+#include "IA/PolicyWeights.h"
+#include "IA/ObservationBuilder.h"
+
+#ifdef BATTLEMAGE_TRAINING
+#include "IA/GoToPointEnvironment.h"
+#include "IA/TorchPolicy.h"  // solo en Entrenamiento|x64: LibTorch no tiene version Debug para Windows
+#include "IA/PolicyTrainer.h"
+#endif
 
 int shouldContinue(GLFWwindow* window) {
     return glfwWindowShouldClose(window) == 0;
@@ -31,32 +41,6 @@ void updateFrame(GLFWwindow* window) {
     glfwPollEvents();
 } 
 
-// Comprueba las teclas que controlan las sombras, es un ejemplo, lo dejamos por si en algun momento lo 
-// usamos de base
-/*
-void updateShadowInput(GLFWwindow* window, ShadowSystem& shadows, std::vector<SceneLight>& luces) {
-    static bool f5PreviouslyPressed = false;
-    static bool f6PreviouslyPressed = false;
-    static bool f7PreviouslyPressed = false;
-
-    bool f5Pressed = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
-    bool f6Pressed = glfwGetKey(window, GLFW_KEY_F6) == GLFW_PRESS;
-    bool f7Pressed = glfwGetKey(window, GLFW_KEY_F7) == GLFW_PRESS;
-
-    if (f5Pressed && !f5PreviouslyPressed)
-        shadows.setEnabled(!shadows.isEnabled());
-
-    if (f6Pressed && !f6PreviouslyPressed && luces.size() > 0)
-        luces[0].castsShadow = !luces[0].castsShadow;
-
-    if (f7Pressed && !f7PreviouslyPressed && luces.size() > 1)
-        luces[1].castsShadow = !luces[1].castsShadow;
-
-    f5PreviouslyPressed = f5Pressed;
-    f6PreviouslyPressed = f6Pressed;
-    f7PreviouslyPressed = f7Pressed;
-}*/
- 
 constexpr float MAX_SECONDS_PER_SCREEN_FRAME = 0.25f;
 
 void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
@@ -223,18 +207,52 @@ int main(int argc, char* argv[])
     std::srand(static_cast<unsigned>(std::time(nullptr)));   // cada ejecucion, un combate distinto
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
-        // comprobacion temporal del 5.3: 100 combates en modo rapido
-    const auto fastStart = std::chrono::steady_clock::now();
-    int winsByPlayer[3] = {};   // [0] sin ganador, [1] jugador 1, [2] jugador 2
-    for (int episode = 0; episode < 100; ++episode) {
-        CombatSimulation fastCombat;
-        fastCombat.setup(dataPath("db/combat_1.json"), CombatSimulation::RecordingMode::Fast);
-        while (!fastCombat.isFinished()) fastCombat.step();
-        ++winsByPlayer[fastCombat.getWinnerId()];
+#ifdef BATTLEMAGE_TRAINING 
+   
+    {   // comprobacion temporal del 4.4a-2: hechizos en la observacion
+        constexpr size_t PLAYERS_IN_COMBAT = 2;
+        constexpr int SPELLS_START = ObservationLayout::OWN_SIZE + ObservationLayout::RIVAL_SIZE;
+        constexpr int FROM_RIVAL_OFFSET = 4;
+        constexpr int EXISTS_OFFSET = 6;
+        CombatSimulation simulation;
+        simulation.setup(dataPath("db/combat_1.json"), CombatSimulation::RecordingMode::Fast);
+
+        int observationsBuilt = 0;
+        int valuesOutOfRange = 0;   // fuera de [-1, 1] o NaN
+        int mostSpellsSeen = 0;
+        bool hasPrintedRivalSpell = false;
+        while (!simulation.isFinished())
+        {
+            simulation.step();
+            for (size_t playerIndex = 0; playerIndex < PLAYERS_IN_COMBAT; ++playerIndex)
+            {
+                const std::vector<float> observation = buildObservation(simulation, playerIndex);
+                ++observationsBuilt;
+                valuesOutOfRange += static_cast<int>(std::count_if(observation.begin(), observation.end(),
+                    [](float value) { return std::isnan(value) || value < -1.0f || value > 1.0f; }));
+
+                int spellsSeen = 0;
+                for (int slot = 0; slot < ObservationLayout::SPELL_COUNT; ++slot)
+                    spellsSeen += observation[SPELLS_START + slot * ObservationLayout::VALUES_PER_SPELL + EXISTS_OFFSET] > 0.5f ? 1 : 0;
+                mostSpellsSeen = std::max(mostSpellsSeen, spellsSeen);
+
+                const bool nearestIsFromRival = observation[SPELLS_START + FROM_RIVAL_OFFSET] > 0.5f;
+                if (playerIndex == 0 && nearestIsFromRival && !hasPrintedRivalSpell)
+                {
+                    std::cout << "[4.4a-2] tick " << simulation.getTick() << ", mago 1, hechizo mas cercano:";
+                    for (int value = 0; value < ObservationLayout::VALUES_PER_SPELL; ++value)
+                        std::cout << " " << observation[SPELLS_START + value];
+                    std::cout << "\n";
+                    hasPrintedRivalSpell = true;
+                }
+            }
+        }
+        std::cout << "[4.4a-2] " << observationsBuilt << " observaciones; fuera de [-1, 1]: " << valuesOutOfRange
+            << "; como mucho " << mostSpellsSeen << " hechizos a la vista\n";
     }
-    const auto fastSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - fastStart).count();
-    std::cout << "[5.3] 100 combates en " << fastSeconds << " s: gana 1 = " << winsByPlayer[1]
-        << ", gana 2 = " << winsByPlayer[2] << ", sin ganador = " << winsByPlayer[0] << "\n";
+
+    return 0;
+#endif
 
     if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
         simulateCombatToReplay<PruebaHechizos>();

@@ -38,12 +38,22 @@ public:
     void writeReplay(const std::filesystem::path& replayFile) const;
     void recordEnding();
 
+    // Lecturas para la IA por refuerzo (buildObservation)
+    const Personaje& getPlayer(size_t playerIndex) const { return *m_players[playerIndex]; }
+    glm::vec3 getPlayerVelocity(size_t playerIndex) const { return m_playerVelocities[playerIndex]; }
+    const HechizosGestor& getSpells() const { return m_spells; }
+    const std::vector<CylinderCollider>& getObstacles() const { return m_obstacles; }
+    float getArenaRadius() const { return m_arenaRadius; }
+    float getRemainingTimeFraction() const;   // 1 al empezar, 0 al agotarse el tiempo
+
+    size_t opponentIndexOf(size_t playerIndex) const;
+    bool hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const;
+
 private:
     void recordFrame(bool ending = false);
     std::string describeWinner() const;
     void createPlayers(const std::filesystem::path& combatConfigFile);
     void connectOpponents();
-    size_t opponentIndexOf(size_t playerIndex) const;
 
     void printSpellsInFlight() const;
 
@@ -65,7 +75,6 @@ private:
     void keepPlayersInsideArena();
     void keepPlayersOutOfObstacles();
 
-    bool hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const;
 
     float m_arenaRadius = 0.0f;   // de db/map.json: los magos no pueden salir de este circulo
     std::vector<CylinderCollider> m_obstacles;
@@ -100,4 +109,7 @@ private:
 
     std::vector<Varita> createWands();
 
+    std::vector<glm::vec3> playerPositions() const;
+    void updatePlayerVelocities(const std::vector<glm::vec3>& positionsBeforeMoving);
+    std::vector<glm::vec3> m_playerVelocities;   // lo que se movio cada mago en el ultimo tick, por segundo
 };

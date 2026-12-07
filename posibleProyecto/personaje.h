@@ -107,4 +107,7 @@ public:
     json exportarCabeceraJson() const; 
     json exportarFrameJson() const;
     void setMostrarMensajes(bool mostrar) { m_mostrarMensajes = mostrar; }
+
+    float getVidaMax() const { return m_vidaMax; }
+    int getIndiceVaritaActual() const { return m_varitaActual; }   // -1 si no tiene varitas
 };
