@@ -1,0 +1,121 @@
+#include "TrainingEnvironment.h"
+#include "ObservationBuilder.h"
+#include "TacticController.h"
+#include "Paths.h"
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <stdexcept>
+#include <nlohmann/json.hpp>
+
+TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile)
+{
+    std::ifstream in(settingsFile);
+    if (!in)
+        throw std::runtime_error("no se puede abrir " + settingsFile.string());
+
+    try
+    {
+        const nlohmann::json config = nlohmann::json::parse(in);
+        const nlohmann::json& rewards = config.at("rewards");
+
+        TrainingSettings settings;
+        settings.combatFile = config.at("combatFile").get<std::string>();
+        settings.episodeSeconds = config.at("episodeSeconds").get<int>();
+        settings.decisionIntervalSeconds = config.at("decisionIntervalSeconds").get<float>();
+        settings.rewards.damageDealt = rewards.at("damageDealt").get<float>();
+        settings.rewards.damageReceived = rewards.at("damageReceived").get<float>();
+        settings.rewards.win = rewards.at("win").get<float>();
+        settings.rewards.loss = rewards.at("loss").get<float>();
+        settings.rewards.timePenaltyPerSecond = rewards.at("timePenaltyPerSecond").get<float>();
+        return settings;
+    }
+    catch (const nlohmann::json::exception& error)
+    {
+        throw std::runtime_error(settingsFile.string() + ": " + error.what());   // si no, no se sabe que fichero falla
+    }
+}
+
+TrainingEnvironment::TrainingEnvironment(const TrainingSettings& settings)
+    : m_settings(settings),
+    m_ticksPerDecision(std::max(1, static_cast<int>(std::lround(settings.decisionIntervalSeconds* CombatSimulation::TICKS_PER_SECOND))))
+{
+}
+
+int TrainingEnvironment::observationSize() const
+{
+    return ObservationLayout::SIZE;
+}
+
+std::vector<int> TrainingEnvironment::actionCountPerHead() const
+{
+    return { TACTIC_COUNT };
+}
+
+// random solo elige el lado: las varitas y la maquina de estados siguen con std::rand (plan, 5.1)
+std::vector<float> TrainingEnvironment::reset(std::mt19937& random)
+{
+    m_simulation = std::make_unique<CombatSimulation>();
+    m_simulation->setup(dataPath(m_settings.combatFile), CombatSimulation::RecordingMode::Fast);
+    m_simulation->setTimeLimitSeconds(m_settings.episodeSeconds);
+
+    // Lado al azar: combat_1 esta desequilibrado y, desde un solo lado, solo aprenderia ese combate
+    m_learnerIndex = std::uniform_int_distribution<size_t>(0, 1)(random);
+    m_tactics = &m_simulation->useTacticController(m_learnerIndex);
+    return buildObservation(*m_simulation, m_learnerIndex);
+}
+
+int TrainingSettings::ticksPerDecision() const
+{
+    return std::max(1, static_cast<int>(std::lround(decisionIntervalSeconds * CombatSimulation::TICKS_PER_SECOND)));
+}
+
+StepResult TrainingEnvironment::step(const std::vector<int>& actionPerHead)
+{
+    m_tactics->setTactic(static_cast<Tactic>(actionPerHead.at(0)));
+    const Lives livesBefore = currentLives();
+
+    int ticksPlayed = 0;
+    while (ticksPlayed < m_ticksPerDecision && !m_simulation->isFinished())
+    {
+        m_simulation->step();
+        ++ticksPlayed;
+    }
+
+    StepResult result;
+    result.isFinished = m_simulation->isFinished();
+    result.reward = rewardSince(livesBefore, ticksPlayed) + (result.isFinished ? endOfEpisodeReward() : 0.0f);
+    result.observation = buildObservation(*m_simulation, m_learnerIndex);
+    return result;
+}
+
+size_t TrainingEnvironment::rivalIndex() const
+{
+    return m_simulation->opponentIndexOf(m_learnerIndex);
+}
+
+TrainingEnvironment::Lives TrainingEnvironment::currentLives() const
+{
+    return { m_simulation->getPlayer(m_learnerIndex).getVida(), m_simulation->getPlayer(rivalIndex()).getVida() };
+}
+
+// El dano cuenta como fraccion de la vida maxima de quien lo recibe: vale lo mismo con magos de mas o menos vida
+float TrainingEnvironment::rewardSince(const Lives& before, int ticksPlayed) const
+{
+    const Lives now = currentLives();
+    const RewardWeights& weights = m_settings.rewards;
+    const float damageDealt = (before.rival - now.rival) / m_simulation->getPlayer(rivalIndex()).getVidaMax();
+    const float damageReceived = (before.learner - now.learner) / m_simulation->getPlayer(m_learnerIndex).getVidaMax();
+    const float secondsPlayed = ticksPlayed * CombatSimulation::SECONDS_PER_TICK;
+    return weights.damageDealt * damageDealt - weights.damageReceived * damageReceived - weights.timePenaltyPerSecond * secondsPlayed;
+}
+
+float TrainingEnvironment::endOfEpisodeReward() const
+{
+    const int winnerId = m_simulation->getWinnerId();   // 0: sin ganador (tiempo agotado o los dos muertos)
+    if (winnerId == m_simulation->getPlayer(m_learnerIndex).getId())
+        return m_settings.rewards.win;
+    if (winnerId == m_simulation->getPlayer(rivalIndex()).getId())
+        return -m_settings.rewards.loss;
+    return 0.0f;
+}

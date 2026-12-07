@@ -14,6 +14,9 @@
 #include "varita.h"
 #include "sistema_particulas/logica/GestorParticulasLogica.h"
 
+class TacticController; 
+class PolicyWeights;
+
 // Combate sin graficos: los personajes con su IA y los hechizos en vuelo.
 // No toca OpenGL, para poder ejecutarse sin ventana.
 class CombatSimulation {
@@ -32,6 +35,16 @@ public:
     static constexpr int   MAX_COMBAT_SECONDS = 300;
 
     bool isFinished() const;
+
+    // 300 s en la app; al entrenar, combates mas cortos (60 s en el 4.6)
+    void setTimeLimitSeconds(int seconds) { m_maxTicks = seconds * TICKS_PER_SECOND; }
+
+    // Para entrenar: el mago deja la maquina de estados y ejecuta la tactica que se le mande. Despues de setup
+    TacticController& useTacticController(size_t playerIndex);
+
+    // El mago juega con la red entrenada (4.5, 4.8). Despues de setup
+    void usePolicyController(size_t playerIndex, std::shared_ptr<const PolicyWeights> policy, int ticksPerDecision);
+
     int  getWinnerId() const;
     void printResult() const;
 
@@ -75,6 +88,7 @@ private:
     void keepPlayersInsideArena();
     void keepPlayersOutOfObstacles();
 
+    void replaceController(size_t playerIndex, std::unique_ptr<ControladorPersonaje> controller);
 
     float m_arenaRadius = 0.0f;   // de db/map.json: los magos no pueden salir de este circulo
     std::vector<CylinderCollider> m_obstacles;
@@ -82,7 +96,8 @@ private:
     // unique_ptr: la IA guarda un puntero a su rival y el personaje uno a su IA,
     // asi que sus direcciones no pueden cambiar cuando el vector crece
     std::vector<std::unique_ptr<Personaje>> m_players;
-    std::vector<std::unique_ptr<ControladorMaquinaEstados>> m_controllers;
+    std::vector<std::unique_ptr<ControladorPersonaje>> m_controllers;
+    int m_maxTicks = MAX_COMBAT_SECONDS * TICKS_PER_SECOND;
 
     std::vector<int> m_hitFrames;
     struct PlayerReplayState {

@@ -2,6 +2,8 @@
 #include "sistema_particulas/logica/ParticleJson.h"
 #include <algorithm>
 #include <unordered_map>
+#include "IA/PolicyController.h"
+#include "IA/TacticController.h"
 
 static json readJsonFile(const std::filesystem::path& file);
 static CylinderCollider obstacleCylinder(const json& entity, const json& collider);
@@ -310,8 +312,7 @@ void CombatSimulation::updatePlayerVelocities(const std::vector<glm::vec3>& posi
 
 float CombatSimulation::getRemainingTimeFraction() const
 {
-    constexpr int MAX_TICKS = MAX_COMBAT_SECONDS * TICKS_PER_SECOND;
-    return std::max(0.0f, 1.0f - static_cast<float>(m_tick) / MAX_TICKS);
+    return std::max(0.0f, 1.0f - static_cast<float>(m_tick) / m_maxTicks);
 }
 
 void CombatSimulation::step()
@@ -437,38 +438,36 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
 
 
 // 1v1: la IA de cada jugador persigue al otro
+// 1v1: la IA de cada jugador persigue al otro
 void CombatSimulation::connectOpponents()
 {
-    for (
-        size_t playerIndex = 0;
-        playerIndex < m_players.size();
-        ++playerIndex)
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
     {
-        Personaje* opponent =
-            m_players[
-                opponentIndexOf(
-                    playerIndex
-                )
-            ].get();
-
-        m_controllers.push_back(
-            std::make_unique<
-            ControladorMaquinaEstados
-            >(opponent)
-        );
-
-        m_players[playerIndex]->
-            setControlador(
-                m_controllers.back().get()
-            );
-
-        // sin catalogo la IA no tiene que lanzar
-        // y solo huye
-        m_controllers.back()->
-            cargarCatalogoDesdeGestor(
-                m_spells
-            );
+        Personaje* opponent = m_players[opponentIndexOf(playerIndex)].get();
+        auto stateMachine = std::make_unique<ControladorMaquinaEstados>(opponent);
+        stateMachine->cargarCatalogoDesdeGestor(m_spells);   // sin catalogo la IA no lanza y solo huye
+        m_players[playerIndex]->setControlador(stateMachine.get());
+        m_controllers.push_back(std::move(stateMachine));
     }
+}
+
+TacticController& CombatSimulation::useTacticController(size_t playerIndex)
+{
+    auto tacticController = std::make_unique<TacticController>(*this, playerIndex);
+    TacticController& controller = *tacticController;
+    replaceController(playerIndex, std::move(tacticController));
+    return controller;
+}
+
+void CombatSimulation::usePolicyController(size_t playerIndex, std::shared_ptr<const PolicyWeights> policy, int ticksPerDecision)
+{
+    replaceController(playerIndex, std::make_unique<PolicyController>(*this, playerIndex, std::move(policy), ticksPerDecision));
+}
+
+void CombatSimulation::replaceController(size_t playerIndex, std::unique_ptr<ControladorPersonaje> controller)
+{
+    m_players[playerIndex]->setControlador(controller.get());
+    m_controllers[playerIndex] = std::move(controller);   // aqui se borra el controlador de antes
 }
 
 size_t CombatSimulation::opponentIndexOf(
@@ -630,10 +629,7 @@ bool CombatSimulation::isFinished() const
     const bool atMostOneStanding =
         countAlivePlayers() <= 1;
 
-    const bool outOfTime =
-        m_tick >=
-        MAX_COMBAT_SECONDS *
-        TICKS_PER_SECOND;
+    const bool outOfTime = m_tick >= m_maxTicks;
 
     return
         atMostOneStanding ||
@@ -821,6 +817,12 @@ static const char* describeAIState(
     return "desconocido";
 }
 
+// La maquina de estados dice en que estado esta; el controlador de tacticas no tiene estados
+static const char* describeController(const ControladorPersonaje& controller)
+{
+    const auto* stateMachine = dynamic_cast<const ControladorMaquinaEstados*>(&controller);
+    return stateMachine != nullptr ? describeAIState(stateMachine->getEstadoIA()) : "tacticas";
+}
 // getActiveHechizos devuelve toda la pool,
 // tambien los inactivos:
 // hay que filtrar
@@ -887,10 +889,7 @@ void CombatSimulation::printState() const
             << " mana "
             << player.getMana()
             << " IA "
-            << describeAIState(
-                m_controllers[playerIndex]->
-                getEstadoIA()
-            )
+            << describeController(*m_controllers[playerIndex])
             << "\n";
     }
 

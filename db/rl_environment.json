@@ -1,0 +1,12 @@
+{
+  "combatFile": "db/combat_1.json",
+  "episodeSeconds": 60,
+  "decisionIntervalSeconds": 0.25,
+  "rewards": {
+    "damageDealt": 1.0,
+    "damageReceived": 1.0,
+    "win": 1.0,
+    "loss": 1.0,
+    "timePenaltyPerSecond": 0.005
+  }
+}

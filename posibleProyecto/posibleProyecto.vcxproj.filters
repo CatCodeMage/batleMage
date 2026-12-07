@@ -75,6 +75,9 @@
     <ClCompile Include="..\src\IA\GoToPointEnvironment.cpp" />
     <ClCompile Include="..\src\IA\PolicyTrainer.cpp" />
     <ClCompile Include="..\src\IA\ObservationBuilder.cpp" />
+    <ClCompile Include="..\src\IA\TacticController.cpp" />
+    <ClCompile Include="..\src\IA\TrainingEnvironment.cpp" />
+    <ClCompile Include="..\src\IA\PolicyController.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />
@@ -157,6 +160,9 @@
     <ClInclude Include="..\src\IA\GoToPointEnvironment.h" />
     <ClInclude Include="..\src\IA\PolicyTrainer.h" />
     <ClInclude Include="..\src\IA\ObservationBuilder.h" />
+    <ClInclude Include="..\src\IA\TacticController.h" />
+    <ClInclude Include="..\src\IA\TrainingEnvironment.h" />
+    <ClInclude Include="..\src\IA\PolicyController.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

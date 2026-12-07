@@ -25,8 +25,13 @@
 #include <random>
 #include "IA/PolicyWeights.h"
 #include "IA/ObservationBuilder.h"
+#include "IA/PolicyWeights.h"
+#include "IA/ObservationBuilder.h"
+#include "IA/TacticController.h"
+#include "IA/PolicyController.h"
 
 #ifdef BATTLEMAGE_TRAINING
+#include "IA/TrainingEnvironment.h"
 #include "IA/GoToPointEnvironment.h"
 #include "IA/TorchPolicy.h"  // solo en Entrenamiento|x64: LibTorch no tiene version Debug para Windows
 #include "IA/PolicyTrainer.h"
@@ -208,50 +213,27 @@ int main(int argc, char* argv[])
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
 #ifdef BATTLEMAGE_TRAINING 
-   
-    {   // comprobacion temporal del 4.4a-2: hechizos en la observacion
-        constexpr size_t PLAYERS_IN_COMBAT = 2;
-        constexpr int SPELLS_START = ObservationLayout::OWN_SIZE + ObservationLayout::RIVAL_SIZE;
-        constexpr int FROM_RIVAL_OFFSET = 4;
-        constexpr int EXISTS_OFFSET = 6;
+    {   // comprobacion temporal del 4.5: el mago 1 juega con una red sin entrenar y el combate se ve en la ventana
+        constexpr size_t POLICY_PLAYER_INDEX = 0;
+        const std::vector<int> HIDDEN_LAYERS = { 128, 128 };   // como db/rl_network.json
+        const std::filesystem::path weightsFile = dataPath("models/random_tactics.bin");
+        TorchPolicy untrainedPolicy(ObservationLayout::SIZE, HIDDEN_LAYERS, std::vector<int>{ TACTIC_COUNT });
+        untrainedPolicy->saveWeights(weightsFile);
+
+        const TrainingSettings settings = readTrainingSettings(dataPath("db/rl_environment.json"));
+        const auto policy = std::make_shared<const PolicyWeights>(weightsFile);
+
         CombatSimulation simulation;
-        simulation.setup(dataPath("db/combat_1.json"), CombatSimulation::RecordingMode::Fast);
-
-        int observationsBuilt = 0;
-        int valuesOutOfRange = 0;   // fuera de [-1, 1] o NaN
-        int mostSpellsSeen = 0;
-        bool hasPrintedRivalSpell = false;
+        simulation.setup(dataPath("db/combat_1.json"));   // modo Replay: graba para verlo en la ventana
+        simulation.usePolicyController(POLICY_PLAYER_INDEX, policy, settings.ticksPerDecision());
         while (!simulation.isFinished())
-        {
             simulation.step();
-            for (size_t playerIndex = 0; playerIndex < PLAYERS_IN_COMBAT; ++playerIndex)
-            {
-                const std::vector<float> observation = buildObservation(simulation, playerIndex);
-                ++observationsBuilt;
-                valuesOutOfRange += static_cast<int>(std::count_if(observation.begin(), observation.end(),
-                    [](float value) { return std::isnan(value) || value < -1.0f || value > 1.0f; }));
-
-                int spellsSeen = 0;
-                for (int slot = 0; slot < ObservationLayout::SPELL_COUNT; ++slot)
-                    spellsSeen += observation[SPELLS_START + slot * ObservationLayout::VALUES_PER_SPELL + EXISTS_OFFSET] > 0.5f ? 1 : 0;
-                mostSpellsSeen = std::max(mostSpellsSeen, spellsSeen);
-
-                const bool nearestIsFromRival = observation[SPELLS_START + FROM_RIVAL_OFFSET] > 0.5f;
-                if (playerIndex == 0 && nearestIsFromRival && !hasPrintedRivalSpell)
-                {
-                    std::cout << "[4.4a-2] tick " << simulation.getTick() << ", mago 1, hechizo mas cercano:";
-                    for (int value = 0; value < ObservationLayout::VALUES_PER_SPELL; ++value)
-                        std::cout << " " << observation[SPELLS_START + value];
-                    std::cout << "\n";
-                    hasPrintedRivalSpell = true;
-                }
-            }
-        }
-        std::cout << "[4.4a-2] " << observationsBuilt << " observaciones; fuera de [-1, 1]: " << valuesOutOfRange
-            << "; como mucho " << mostSpellsSeen << " hechizos a la vista\n";
+        simulation.printResult();
+        simulation.recordEnding();
+        simulation.writeReplay(dataPath("db/combate_generado.json"));
     }
-
-    return 0;
+    return createSimulation();   // en vez del return 0: abre la ventana con el combate de la red
+    
 #endif
 
     if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))

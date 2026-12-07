@@ -232,15 +232,18 @@
     <ClCompile Include="..\src\Damage.cpp" />
     <ClCompile Include="..\src\IA\GoToPointEnvironment.cpp" />
     <ClCompile Include="..\src\IA\ObservationBuilder.cpp" />
+    <ClCompile Include="..\src\IA\PolicyController.cpp" />
     <ClCompile Include="..\src\IA\PolicyTrainer.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="..\src\IA\PolicyWeights.cpp" />
+    <ClCompile Include="..\src\IA\TacticController.cpp" />
     <ClCompile Include="..\src\IA\TorchPolicy.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="..\src\IA\TrainingEnvironment.cpp" />
     <ClCompile Include="..\src\logica\asset.cpp" />
     <ClCompile Include="..\src\logica\mapa.cpp" />
     <ClCompile Include="AssetLoadData.cpp" />
@@ -284,12 +287,15 @@
     <ClInclude Include="..\src\IA\Environment.h" />
     <ClInclude Include="..\src\IA\GoToPointEnvironment.h" />
     <ClInclude Include="..\src\IA\ObservationBuilder.h" />
+    <ClInclude Include="..\src\IA\PolicyController.h" />
     <ClInclude Include="..\src\IA\PolicyTrainer.h">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClInclude>
     <ClInclude Include="..\src\IA\PolicyWeights.h" />
+    <ClInclude Include="..\src\IA\TacticController.h" />
     <ClInclude Include="..\src\IA\TorchPolicy.h" />
+    <ClInclude Include="..\src\IA\TrainingEnvironment.h" />
     <ClInclude Include="..\src\logica\asset.h" />
     <ClInclude Include="..\src\logica\luz.h" />
     <ClInclude Include="..\src\logica\mapa.h" />

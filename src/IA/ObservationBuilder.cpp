@@ -1,9 +1,14 @@
 #include "ObservationBuilder.h"
 #include "CombatSimulation.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <glm/gtc/constants.hpp>
 
 namespace
 {
+    constexpr float RAY_RANGE = 20.0f;   // mas alla cuenta como libre (1): para moverse importa lo cercano
+    constexpr float NO_HIT = std::numeric_limits<float>::infinity();
     constexpr float MAGE_MAX_SPEED = 4.0f;          // velocidadMovimiento de la maquina de estados
     constexpr float MIN_DIRECTION_LENGTH = 1e-4f;
     constexpr int   MAX_WANDS = 4;                  // Personaje::MAX_VARITAS
@@ -19,10 +24,14 @@ namespace
         glm::vec2 right;
 
         // Un vector del mundo como lo ve el mago: (a su derecha, delante)
+        glm::vec2 toLocal(const glm::vec2& onGround) const
+        {
+            return { glm::dot(onGround, right), glm::dot(onGround, forward) };
+        }
+
         glm::vec2 toLocal(const glm::vec3& worldVector) const
         {
-            const glm::vec2 onGround(worldVector.x, worldVector.z);
-            return { glm::dot(onGround, right), glm::dot(onGround, forward) };
+            return toLocal(glm::vec2(worldVector.x, worldVector.z));
         }
     };
 
@@ -124,6 +133,61 @@ namespace
         observation.insert(observation.end(), missingSpells * ObservationLayout::VALUES_PER_SPELL, 0.0f);
     }
 
+    // Rayo origin + t * direction (direction de longitud 1): sustituido en |punto - centro| = radio
+// da t^2 + 2*halfLinearTerm*t + constantTerm = 0. La raiz pequeña es donde entra en el circulo
+    float rayDistanceToCircle(const glm::vec2& origin, const glm::vec2& direction, const glm::vec2& center, float radius)
+    {
+        const glm::vec2 fromCenter = origin - center;
+        const float halfLinearTerm = glm::dot(fromCenter, direction);
+        const float constantTerm = glm::dot(fromCenter, fromCenter) - radius * radius;
+        if (constantTerm <= 0.0f)
+            return 0.0f;                                  // ya esta dentro
+        const float discriminant = halfLinearTerm * halfLinearTerm - constantTerm;
+        if (discriminant < 0.0f)
+            return NO_HIT;                                // pasa de largo
+        const float distance = -halfLinearTerm - std::sqrt(discriminant);
+        return distance >= 0.0f ? distance : NO_HIT;      // el circulo esta detras
+    }
+
+    // Desde dentro de la arena (centro en el origen) hasta su borde: la raiz grande de la misma ecuacion
+    float rayDistanceToArenaEdge(const glm::vec2& origin, const glm::vec2& direction, float arenaRadius)
+    {
+        const float halfLinearTerm = glm::dot(origin, direction);
+        const float constantTerm = glm::dot(origin, origin) - arenaRadius * arenaRadius;   // negativo: esta dentro
+        return -halfLinearTerm + std::sqrt(std::max(0.0f, halfLinearTerm * halfLinearTerm - constantTerm));
+    }
+
+    float rayDistanceToFirstHit(const CombatSimulation& simulation, const glm::vec2& origin, const glm::vec2& direction)
+    {
+        float nearestHit = rayDistanceToArenaEdge(origin, direction, simulation.getArenaRadius());
+        for (const CylinderCollider& obstacle : simulation.getObstacles())
+        {
+            const glm::vec2 obstacleCenter(obstacle.center.x, obstacle.center.z);
+            nearestHit = std::min(nearestHit, rayDistanceToCircle(origin, direction, obstacleCenter, obstacle.radius));
+        }
+        return nearestHit;
+    }
+
+    void appendEnvironment(std::vector<float>& observation, const CombatSimulation& simulation, size_t playerIndex, const LocalAxes& axes)
+    {
+        const glm::vec3 playerPosition = simulation.getPlayer(playerIndex).getPosicion();
+        const glm::vec2 position(playerPosition.x, playerPosition.z);
+
+        for (int ray = 0; ray < ObservationLayout::RAY_COUNT; ++ray)
+        {
+            const float angle = ray * glm::two_pi<float>() / ObservationLayout::RAY_COUNT;   // 0 = delante, despues hacia la derecha
+            const glm::vec2 direction = axes.forward * std::cos(angle) + axes.right * std::sin(angle);
+            observation.push_back(clampToFraction(rayDistanceToFirstHit(simulation, position, direction) / RAY_RANGE));
+        }
+
+        const float arenaRadius = simulation.getArenaRadius();
+        const float distanceFromCenter = glm::length(position);
+        observation.push_back(clampToFraction((arenaRadius - distanceFromCenter) / arenaRadius));
+
+        const glm::vec2 towardCenter = distanceFromCenter > MIN_DIRECTION_LENGTH ? -position / distanceFromCenter : glm::vec2(0.0f);
+        appendLocalVector(observation, axes.toLocal(towardCenter), 1.0f);   // ya mide 1
+    }
+
     void appendOwnState(std::vector<float>& observation, const CombatSimulation& simulation, size_t playerIndex, const LocalAxes& axes)
     {
         const Personaje& player = simulation.getPlayer(playerIndex);
@@ -171,7 +235,7 @@ std::vector<float> buildObservation(const CombatSimulation& simulation, size_t p
     appendOwnState(observation, simulation, playerIndex, axes);
     appendRivalState(observation, simulation, playerIndex, axes);
     appendSpells(observation, simulation, playerIndex, axes);
-    observation.insert(observation.end(), ObservationLayout::ENVIRONMENT_SIZE, 0.0f);                                    // 4.4a-3
+    appendEnvironment(observation, simulation, playerIndex, axes);                                   // 4.4a-3
     observation.push_back(simulation.getRemainingTimeFraction());
     return observation;
 }

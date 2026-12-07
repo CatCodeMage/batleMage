@@ -1,0 +1,60 @@
+#pragma once
+#include <memory>
+#include <string>
+#include <filesystem>
+#include "Environment.h"
+#include "CombatSimulation.h"
+
+class TacticController;
+
+struct RewardWeights
+{
+    float damageDealt = 1.0f;
+    float damageReceived = 1.0f;
+    float win = 1.0f;
+    float loss = 1.0f;
+    float timePenaltyPerSecond = 0.005f;
+};
+
+// Lo que se lee de db/rl_environment.json
+struct TrainingSettings
+{
+    std::string combatFile;   // relativo, para dataPath
+    int episodeSeconds = 60;
+    float decisionIntervalSeconds = 0.25f;
+    RewardWeights rewards;
+
+    int ticksPerDecision() const;
+};
+
+TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile);
+
+// Entorno del 4.4: un combate contra la maquina de estados. Etapa 1: una cabeza con las 8 tacticas
+class TrainingEnvironment : public Environment
+{
+public:
+    explicit TrainingEnvironment(const TrainingSettings& settings);
+
+    int observationSize() const override;
+    std::vector<int> actionCountPerHead() const override;
+    std::vector<float> reset(std::mt19937& random) override;
+    StepResult step(const std::vector<int>& actionPerHead) override;
+
+    // Para las estadisticas (4.4b-3) y los registros del entrenamiento
+    const CombatSimulation& getSimulation() const { return *m_simulation; }
+    size_t getLearnerIndex() const { return m_learnerIndex; }
+
+private:
+    struct Lives { float learner; float rival; };
+
+    size_t rivalIndex() const;
+    Lives currentLives() const;
+    float rewardSince(const Lives& before, int ticksPlayed) const;
+    float endOfEpisodeReward() const;
+
+    TrainingSettings m_settings;
+    int m_ticksPerDecision;
+    std::unique_ptr<CombatSimulation> m_simulation;   // nueva en cada reset; TacticController guarda una referencia a ella
+    TacticController* m_tactics = nullptr;            // es de m_simulation
+    size_t m_learnerIndex = 0;
+};
