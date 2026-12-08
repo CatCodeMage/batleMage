@@ -232,6 +232,11 @@ void HechizosGestor::procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& n
     }
 }
 
+void HechizosGestor::procesarReflejo(Hechizo* spell, const glm::vec3& normal, float penetracion, int idDuenoEscudo) {
+    if (!perteneceAlPool(spell) || !spell->IsActive()) return;
+    spell->reflejar(normal, penetracion, idDuenoEscudo);
+}
+
 int HechizosGestor::idPorNombre(const std::string& nombre) const
 {
     for (const auto& [id, carta] : cartas) {

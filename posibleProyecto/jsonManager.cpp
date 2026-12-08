@@ -46,7 +46,7 @@ static CastType parseCastType(const std::string& s) {
     return CastType::Projectile;
 }
 
-// "zone": { "shape": "sphere"|"cone"|"box"|"tornado", medidas…, "scale_start"?, "duration"?, "tick_interval"?, "move_speed"? }
+// "zone": { "shape": "sphere"|"cone"|"box"|"tornado", medidas…, "scale_start"?, "duration"?, "tick_interval"?, "move_speed"?, "reflects"? }
 static DatosZona parseZona(const json& z, const std::string& nombreHechizo) {
     DatosZona d;
     const std::string shape = z.value("shape", std::string("sphere"));
@@ -67,6 +67,7 @@ static DatosZona parseZona(const json& z, const std::string& nombreHechizo) {
     d.duracion      = z.value("duration", 0.0f);
     d.intervaloDano = z.value("tick_interval", 0.0f);
     d.velocidadAvance = z.value("move_speed", 0.0f);
+    d.reflejaProyectiles = z.value("reflects", false);
     return d;
 }
 

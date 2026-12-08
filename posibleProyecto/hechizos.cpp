@@ -204,6 +204,19 @@ void Hechizo::alChocarSuperficie(const glm::vec3& normal, float penetracion) {
     rebotesRestantes--;
 }
 
+void Hechizo::reflejar(const glm::vec3& normal, float penetracion, int nuevoLanzador) {
+    if (!isActive) return;
+    // Si ya se está alejando del escudo (acaba de reflejarse), no hacer nada
+    if (glm::dot(movement.velocity, normal) >= 0.0f) return;
+
+    movement.velocity = glm::reflect(movement.velocity, normal);
+    movement.translacio += normal * penetracion;   // sacarlo del escudo
+    idLanzador = nuevoLanzador;
+    // Sin homing: si no, volvería a girar hacia su objetivo y chocaría otra vez con el escudo
+    etiquetas &= ~ETQ_HOMING;
+    homing = DatosHoming{};
+}
+
 void Hechizo::reset() {
     // Reiniciamos el movimiento a valores nulos/ceros
     movement.translacio = glm::vec3(0.0f);

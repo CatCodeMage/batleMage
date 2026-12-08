@@ -111,6 +111,10 @@ public:
     // El hechizo decide qué hacer: rebotar o desactivarse.
     void alChocarSuperficie(const glm::vec3& normal, float penetracion);
 
+    // Choque con una zona que refleja (escudo): rebota SIEMPRE (no gasta rebotes ni necesita ETQ_REBOTE),
+    // pasa a ser de 'nuevoLanzador' (para que pueda dañar a quien lo lanzó) y pierde el homing.
+    void reflejar(const glm::vec3& normal, float penetracion, int nuevoLanzador);
+
     // posición dentro del pool (la gestiona HechizosGestor)
     void setIndicePool(int indice) { indicePool = indice; }
     int  getIndicePool() const { return indicePool; }

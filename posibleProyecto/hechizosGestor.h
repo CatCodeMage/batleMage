@@ -69,6 +69,10 @@ public:
     // El hechizo decide si rebota o desaparece; si desaparece, vuelve al pool.
     void procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& normal, float penetracion);
 
+    // Colisiones avisa de que un hechizo ha chocado con una zona que refleja (escudo).
+    // Rebota siempre y pasa a ser de idDuenoEscudo. No vuelve al pool.
+    void procesarReflejo(Hechizo* spell, const glm::vec3& normal, float penetracion, int idDuenoEscudo);
+
     // Obtener la lista de hechizos activos
     const std::vector<std::unique_ptr<Hechizo>>& getActiveHechizos() const;
 
