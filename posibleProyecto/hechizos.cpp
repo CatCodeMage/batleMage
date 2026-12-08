@@ -33,22 +33,53 @@ void Hechizo::cast(const glm::vec3& initialPosition,
 {
     movement.translacio = initialPosition;
     const float length = glm::length(direction);
-    movement.velocity = length > 0.0f ? direction * (rapidezInicial / length) : glm::vec3(0.0f);
-        glm::vec3 forward(0.0f, 0.0f, 1.0f);
     if (length > 0.0f) {
-        forward = direction / length;
-    }
-    const glm::vec3 rawRight = glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f));
-    if (glm::length(rawRight) > 0.0001f) {
-        zigzagRight = glm::normalize(rawRight);
+        movement.velocity = direction * (rapidezInicial / length);
     } else {
-        zigzagRight = glm::vec3(1.0f, 0.0f, 0.0f);
+        movement.velocity = glm::vec3(0.0f);
+    }
+
+    zigzagTramo2 = false;
+    if ((etiquetas & ETQ_ZIGZAG) && hechizo.formaMovimiento != MovementPattern::Parabolic) {
+        glm::vec3 forward(0.0f, 0.0f, 1.0f);
+        if (length > 0.0f) {
+            forward = direction / length;
+        }
+
+        glm::vec3 forwardXZ(forward.x, 0.0f, forward.z);
+        if (glm::length(forwardXZ) > 0.0001f) {
+            forwardXZ = glm::normalize(forwardXZ);
+        } else {
+            forwardXZ = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+
+        const glm::vec3 rawRight = glm::cross(forwardXZ, glm::vec3(0.0f, 1.0f, 0.0f));
+        if (glm::length(rawRight) > 0.0001f) {
+            zigzagRight = glm::normalize(rawRight);
+        } else {
+            zigzagRight = glm::vec3(1.0f, 0.0f, 0.0f);
+        }
+
+        constexpr float amplitud = 2.0f;
+        float distTotal = 10.0f;
+        if (length > 1.5f) {
+            distTotal = length;
+        }
+
+        zigzagP0 = initialPosition;
+        zigzagP1 = zigzagP0 + forwardXZ * (distTotal * 0.5f) + zigzagRight * amplitud;
+        zigzagP2 = zigzagP0 + forwardXZ * distTotal;
+
+        const glm::vec3 dirTramo1 = zigzagP1 - zigzagP0;
+        const float len1 = glm::length(dirTramo1);
+        if (len1 > 0.0001f) {
+            movement.velocity = (dirTramo1 / len1) * rapidezInicial;
+        }
     }
 
     currentLifeTime = 0.0f;
     isActive = true;
 }
-
 // calculo movimiento lineal
 void Hechizo::moverLineal(float dt) {
     movement.translacio += movement.velocity * dt;
@@ -83,15 +114,21 @@ void Hechizo::update(float deltaTime) {
         case MovementPattern::Static:    break;
         default:                         moverLineal(deltaTime);   break;
     }
-    if(etiquetas & ETQ_ZIGZAG)
-    {
-        constexpr float ZIGZAG_AMPLITUD = 1.5f;
-        constexpr float ZIGZAG_FRECUENCIA = 6.0f; // ciclos por segundo
-         const float deltaLateral = ZIGZAG_AMPLITUD *
-            (std::sin(ZIGZAG_FRECUENCIA * (currentLifeTime + deltaTime)) -
-             std::sin(ZIGZAG_FRECUENCIA * currentLifeTime));
-        movement.translacio += zigzagRight * deltaLateral;
+
+    if ((etiquetas & ETQ_ZIGZAG) && hechizo.formaMovimiento != MovementPattern::Parabolic && !zigzagTramo2) {
+        const float dotXZ = (zigzagP1.x - movement.translacio.x) * (zigzagP1.x - zigzagP0.x) +
+                            (zigzagP1.z - movement.translacio.z) * (zigzagP1.z - zigzagP0.z);
+        if (dotXZ <= 0.0f) {
+            zigzagTramo2 = true;
+            const glm::vec3 dirTramo2 = zigzagP2 - movement.translacio;
+            const float len2 = glm::length(dirTramo2);
+            const float rapidez = glm::length(movement.velocity);
+            if (len2 > 0.0001f && rapidez > 0.0001f) {
+                movement.velocity = (dirTramo2 / len2) * rapidez;
+            }
+        }
     }
+
     currentLifeTime += deltaTime;
 
     if (hasExpired()) {

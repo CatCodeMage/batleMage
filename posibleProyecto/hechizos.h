@@ -129,6 +129,10 @@ private:
     int      indicePool = -1;   // NO se borra en reset()
     float rapidezInicial = 0.0f;
     glm::vec3 zigzagRight = glm::vec3(1.0f, 0.0f, 0.0f);   // dirección lateral para zigzag (se alterna)
+    glm::vec3 zigzagP0 = glm::vec3(0.0f);
+    glm::vec3 zigzagP1 = glm::vec3(0.0f);
+    glm::vec3 zigzagP2 = glm::vec3(0.0f);
+    bool zigzagTramo2 = false;   
     //funciones privadas
     void moverLineal(float dt);
     void moverParabolico(float dt);
