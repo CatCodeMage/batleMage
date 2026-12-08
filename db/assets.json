@@ -112,5 +112,10 @@
     "type": "skinned",
     "path": "./posibleProyecto/assets/scarlet_mage_varita1.glb",
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
+  },
+   "trump": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/trump_varita1.glb",
+    "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   }
 }
