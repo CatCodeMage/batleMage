@@ -59,6 +59,7 @@ enum EtiquetaHechizo : uint32_t {
     ETQ_NINGUNA = 0,
     ETQ_REBOTE = 1u << 0,
     ETQ_HOMING = 1u << 1,   // OPCIONAL: reservado, aún no se usa
+    ETQ_ZIGZAG = 1u << 2,
 };
 
 // "Hoja de ajustes" de un disparo. Valores por defecto = sin cambios.

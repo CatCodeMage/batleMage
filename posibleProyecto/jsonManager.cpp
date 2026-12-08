@@ -148,6 +148,7 @@ void readSpells(HechizosGestor& spellManager) {
 static uint32_t parseEtiqueta(const std::string& tag) {
 	if (tag == "bounce") return ETQ_REBOTE;
 	if (tag == "homing") return ETQ_HOMING;   // reservada: aún no hace nada
+	if(tag == "zigzag") return ETQ_ZIGZAG;
 	std::cerr << "[cartas.json] etiqueta desconocida: " << tag << "\n";
 	return ETQ_NINGUNA;
 }

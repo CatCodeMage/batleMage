@@ -34,6 +34,17 @@ void Hechizo::cast(const glm::vec3& initialPosition,
     movement.translacio = initialPosition;
     const float length = glm::length(direction);
     movement.velocity = length > 0.0f ? direction * (rapidezInicial / length) : glm::vec3(0.0f);
+        glm::vec3 forward(0.0f, 0.0f, 1.0f);
+    if (length > 0.0f) {
+        forward = direction / length;
+    }
+    const glm::vec3 rawRight = glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f));
+    if (glm::length(rawRight) > 0.0001f) {
+        zigzagRight = glm::normalize(rawRight);
+    } else {
+        zigzagRight = glm::vec3(1.0f, 0.0f, 0.0f);
+    }
+
     currentLifeTime = 0.0f;
     isActive = true;
 }
@@ -72,7 +83,15 @@ void Hechizo::update(float deltaTime) {
         case MovementPattern::Static:    break;
         default:                         moverLineal(deltaTime);   break;
     }
-
+    if(etiquetas & ETQ_ZIGZAG)
+    {
+        constexpr float ZIGZAG_AMPLITUD = 1.5f;
+        constexpr float ZIGZAG_FRECUENCIA = 6.0f; // ciclos por segundo
+         const float deltaLateral = ZIGZAG_AMPLITUD *
+            (std::sin(ZIGZAG_FRECUENCIA * (currentLifeTime + deltaTime)) -
+             std::sin(ZIGZAG_FRECUENCIA * currentLifeTime));
+        movement.translacio += zigzagRight * deltaLateral;
+    }
     currentLifeTime += deltaTime;
 
     if (hasExpired()) {
