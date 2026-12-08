@@ -6,6 +6,7 @@
 #include "CombatSimulation.h"
 #include "TacticController.h"
 #include "RivalPool.h"
+#include <vector>
 
 struct RewardWeights
 {
@@ -29,13 +30,22 @@ struct TrainingSettings
 
 TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile);
 
+// Cartas de la primera varita de cada lado (4.9). Vacias: la varita del JSON
+struct WandCardOverrides
+{
+    std::vector<std::string> learnerCards;
+    std::vector<std::string> rivalCards;
+};
+
 // Entorno del 4.4: un combate contra la maquina de estados, o contra una red si se le da una (4.7).
 // Etapa 1: una cabeza con las 8 tacticas
 class TrainingEnvironment : public Environment
 {
 public:
-    explicit     // rivalPool nulo: el rival siempre es la maquina de estados de combat_1.json
-        TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool = nullptr);
+    // learnerWandCards vacio: el aprendiz lleva la varita del JSON; si no, esas cartas en su primera varita (4.9)
+    // rivalPool nulo: el rival es la maquina de estados de combat_1.json. wandCards vacio: las varitas del JSON
+    explicit TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool = nullptr,
+        WandCardOverrides wandCards = {});
 
     int observationSize() const override;
     std::vector<int> actionCountPerHead() const override;
@@ -55,9 +65,12 @@ private:
     float rewardSince(const Lives& before, int ticksPlayed) const;
     float endOfEpisodeReward() const;
 
+    void applyWandCardOverrides();
+
     TrainingSettings m_settings;
     int m_ticksPerDecision;
     const RivalPool* m_rivalPool;   
+    WandCardOverrides m_wandCards;
 
     std::unique_ptr<CombatSimulation> m_simulation;   // nueva en cada reset; TacticController guarda una referencia a ella
     TacticController* m_tactics = nullptr;            // es de m_simulation

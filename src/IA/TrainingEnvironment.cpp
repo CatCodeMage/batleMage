@@ -36,10 +36,12 @@ TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile)
     }
 }
 
-TrainingEnvironment::TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool)
+TrainingEnvironment::TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool,
+    WandCardOverrides wandCards)
     : m_settings(settings),
     m_ticksPerDecision(settings.ticksPerDecision()),
-    m_rivalPool(rivalPool)
+    m_rivalPool(rivalPool),
+    m_wandCards(std::move(wandCards))
 {
 }
 
@@ -53,17 +55,30 @@ std::vector<int> TrainingEnvironment::actionCountPerHead() const
     return { TACTIC_COUNT };
 }
 
+// Antes de setup, que es cuando se crean las varitas
+void TrainingEnvironment::applyWandCardOverrides()
+{
+    // 1 contra 1. rivalIndex() aun no sirve: opponentIndexOf divide por el numero de magos, que antes de setup es 0
+    const size_t rivalSide = m_learnerIndex == 0 ? 1 : 0;
+    if (!m_wandCards.learnerCards.empty())
+        m_simulation->overrideWandCards(m_learnerIndex, m_wandCards.learnerCards);
+    if (!m_wandCards.rivalCards.empty())
+        m_simulation->overrideWandCards(rivalSide, m_wandCards.rivalCards);
+}
+
 // random solo elige el lado: las varitas y la maquina de estados siguen con std::rand (plan, 5.1)
 std::vector<float> TrainingEnvironment::reset(std::mt19937& random)
 {
+    // Lado al azar: combat_1 esta desequilibrado y, desde un solo lado, solo aprenderia ese combate.
+    // Va antes de setup porque la varita evolucionada se pone en el lado del aprendiz. setup no usa
+    // este generador, asi que la secuencia del mt19937 (lado y despues rival) es la misma de antes
+    m_learnerIndex = std::uniform_int_distribution<size_t>(0, 1)(random);
+
     m_simulation = std::make_unique<CombatSimulation>();
+    applyWandCardOverrides();
     m_simulation->setup(dataPath(m_settings.combatFile), CombatSimulation::RecordingMode::Fast);
     m_simulation->setTimeLimitSeconds(m_settings.episodeSeconds);
-
-    // Lado al azar: combat_1 esta desequilibrado y, desde un solo lado, solo aprenderia ese combate
-    m_learnerIndex = std::uniform_int_distribution<size_t>(0, 1)(random);
     m_tactics = &m_simulation->useTacticController(m_learnerIndex);
-
     // Despues del lado y con el mismo generador: el rival tambien depende solo de la semilla del episodio (5.2)
     const std::shared_ptr<const PolicyWeights> rivalPolicy = m_rivalPool ? m_rivalPool->chooseRival(random) : nullptr;
     if (rivalPolicy)

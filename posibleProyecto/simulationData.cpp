@@ -285,6 +285,10 @@ void simulationData::startControllingCamera(GLFWwindow* window, int viewIndex) {
 	enterFullScreen(window);
 } 
 
+std::vector<Entidad> simulationData::entitiesForCameras() const {
+	return entitiesSmoothedForCamera(framesInfo.combat, framesInfo.frame, framesInfo.ticksPerSecond);
+}
+
 CameraView simulationData::cameraViewForView(int viewIndex, const std::vector<Entidad>& frameEntities) const {
 	const bool isPlayingBack = cameraPathMode == CameraPathMode::Playback;
 	if (isPlayingBack) return cameraPath.viewAtFrame(framesInfo.frame, frameEntities);   // Resultado: planos y transiciones
@@ -298,9 +302,9 @@ CameraView simulationData::mainCameraView(const std::vector<Entidad>& frameEntit
 }
 
 void simulationData::drawSceneViews(const std::vector<SceneViewport>& views) {
-	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
+	const std::vector<Entidad> cameraEntities = entitiesForCameras();
 	for (int viewIndex = 0; viewIndex < (int)views.size(); ++viewIndex)
-		drawSceneInViewport(views[viewIndex], cameraViewForView(viewIndex, frameEntities));
+		drawSceneInViewport(views[viewIndex], cameraViewForView(viewIndex, cameraEntities));
 }
 
 void simulationData::handleCameraPathPanelAction(CameraPathPanelAction action) {

@@ -1,0 +1,16 @@
+generation,best_fitness,mean_fitness,best_wins,best_losses,best_draws,mean_draws,seconds,best_cards
+0,0.753151,-0.158289,0.645833,0.0833333,0.270833,0.715278,40.5467,damage_plus triple_spell chain_lightning earth_spike chain_lightning
+1,0.925534,0.0486406,0.708333,0.03125,0.260417,0.65191,43.3827,damage_plus triple_spell chain_lightning earth_spike chain_lightning
+2,1.11448,0.227478,0.802083,0.0104167,0.1875,0.518663,58.0554,double_spell damage_plus speed_up ice_lance chain_lightning
+3,1.22788,0.465764,0.90625,0.0104167,0.0833333,0.418403,56.165,double_spell damage_plus speed_up ice_lance chain_lightning
+4,1.1619,0.557874,0.875,0.03125,0.09375,0.382378,43.0839,double_spell damage_plus speed_up ice_lance chain_lightning
+5,1.20068,0.663665,0.875,0,0.125,0.362847,47.1956,double_spell damage_plus speed_up chain_lightning ice_lance
+6,1.27473,0.746523,0.9375,0.0104167,0.0520833,0.297743,47.8529,double_spell speed_up damage_plus chain_lightning ice_shard
+7,1.25404,0.649932,0.90625,0.0104167,0.0833333,0.349826,49.0599,double_spell damage_plus speed_up chain_lightning ice_lance
+8,1.21042,0.689489,0.864583,0,0.135417,0.370226,50.0545,double_spell damage_plus speed_up chain_lightning ice_lance
+9,1.17836,0.667059,0.854167,0.0104167,0.135417,0.312066,44.1265,double_spell damage_plus speed_up ice_lance chain_lightning
+10,1.20775,0.611037,0.875,0.0208333,0.104167,0.360677,47.228,double_spell speed_up ice_lance damage_plus chain_lightning
+11,1.17422,0.800858,0.864583,0,0.135417,0.273872,46.5514,double_spell speed_up chain_lightning ice_lance
+12,1.21208,0.535179,0.885417,0.0104167,0.104167,0.403646,48.5192,double_spell damage_plus speed_up ice_lance chain_lightning
+13,1.14771,0.687869,0.875,0.0520833,0.0729167,0.366319,44.293,speed_up damage_plus speed_up chain_lightning
+14,1.32596,0.733051,0.927083,0,0.0729167,0.356337,42.5939,double_spell speed_up chain_lightning damage_plus chain_lightning

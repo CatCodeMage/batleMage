@@ -25,8 +25,6 @@
 #include <random>
 #include "IA/PolicyWeights.h"
 #include "IA/ObservationBuilder.h"
-#include "IA/PolicyWeights.h"
-#include "IA/ObservationBuilder.h"
 #include "IA/TacticController.h"
 #include "IA/PolicyController.h"
 
@@ -38,6 +36,7 @@
 #include "IA/TorchPolicy.h"  // solo en Entrenamiento|x64: LibTorch no tiene version Debug para Windows
 #include "IA/PolicyTrainer.h"
 #include <omp.h>
+#include "IA/WandEvolution.h"
 #endif
 
 int shouldContinue(GLFWwindow* window) {
@@ -216,30 +215,49 @@ int main(int argc, char* argv[])
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
 #ifdef BATTLEMAGE_TRAINING 
-    {   // 4.7d-3: la red final contra una copia vieja, grabado para verlo en la ventana
-        constexpr size_t CURRENT_POLICY_INDEX = 0;   // 0: la red final con el fuego; 1: con el hielo
-        const std::filesystem::path folder = dataPath("models/selfplay_tactics_300s_g999");
-        const TrainingSettings settings = readTrainingSettings(dataPath("db/rl_environment.json"));
-        const auto currentPolicy = std::make_shared<const PolicyWeights>(folder / "current.bin");
-        const auto oldCopy = std::make_shared<const PolicyWeights>(folder / "snapshot_0750.bin");
+    
+    {   // TEMPORAL 4.9e: evolucion de varitas y replay con la campeona
+        const TrainingSettings environmentSettings = readTrainingSettings(dataPath("db/rl_environment.json"));
+        const auto policy = std::make_shared<const PolicyWeights>(dataPath("models/battle_mage_rl.bin"));
+        const WandCardCatalog catalog = readWandCardCatalog(dataPath("db/spells.json"), dataPath("db/cards.json"));
 
+        WandEvolutionSettings evolutionSettings;
+        evolutionSettings.generations = 15;   // unos 12 min: para ver la carrera de armamentos, no para acabarla
+        evolutionSettings.outputFolder = dataPath("models/wand_evolution_hall_of_fame");
+        const WandGenome champion = evolveWands(policy, environmentSettings, catalog, evolutionSettings);
+        std::cout << "[4.9e] campeona: " << describeCards(champion.cards) << '\n';
+
+        // Replay: la red con la campeona (fuego) contra la misma red con la varita original (hielo)
+        constexpr size_t CHAMPION_PLAYER_INDEX = 0;
         CombatSimulation simulation;
-        simulation.setup(dataPath(settings.combatFile));   // modo Replay: graba cada frame para la ventana
-        simulation.usePolicyController(CURRENT_POLICY_INDEX, currentPolicy, settings.ticksPerDecision());
-        simulation.usePolicyController(simulation.opponentIndexOf(CURRENT_POLICY_INDEX), oldCopy, settings.ticksPerDecision());
+        simulation.overrideWandCards(CHAMPION_PLAYER_INDEX, champion.cards);
+        simulation.setup(dataPath(environmentSettings.combatFile));   // modo Replay: graba cada frame para la ventana
+        simulation.usePolicyController(CHAMPION_PLAYER_INDEX, policy, environmentSettings.ticksPerDecision());
+        simulation.usePolicyController(simulation.opponentIndexOf(CHAMPION_PLAYER_INDEX), policy,
+            environmentSettings.ticksPerDecision());
         while (!simulation.isFinished())
             simulation.step();
-
         simulation.printResult();
         simulation.recordEnding();
         simulation.writeReplay(dataPath("db/combate_generado.json"));
     }
+
     return createSimulation();
 #endif
 
-    if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
-        simulateCombatToReplay<PruebaHechizos>();
-    else
-        simulateCombatToReplay<CombatSimulation>();
+    try
+    {
+        
+        if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
+            simulateCombatToReplay<PruebaHechizos>();
+        else
+            simulateCombatToReplay<CombatSimulation>();
+    }
+    catch (const std::exception& error)   // si no, un error en combat_X.json cierra el programa sin decir por que
+    {
+        std::cerr << "[Battle Mage] " << error.what() << '\n';
+        return -1;
+    }
+
     return createSimulation();
 }

@@ -18,7 +18,7 @@ struct EvaluationResult
     float meanLifeLostByRival = 0.0f;
 };
 
-// Juega `episodes` combates en paralelo sin aprender, sorteando la tactica como en el juego.
-// rivals nulo: la maquina de estados. El combate i usa la semilla seed + i: da lo mismo con 1 hilo que con 16
+// wandCardsCycle vacio: todos llevan la varita del JSON. Si no, se reparte por turnos: el combate i usa
+// wandCardsCycle[i % tamano] (4.9f: una varita contra varias rivales con los mismos combates)
 EvaluationResult evaluatePolicy(const PolicyWeights& policy, const TrainingSettings& settings,
-    const RivalPool* rivals, int episodes, unsigned seed);
+    const RivalPool* rivals, int episodes, unsigned seed, const std::vector<WandCardOverrides>& wandCardsCycle = {});

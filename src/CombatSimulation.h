@@ -18,6 +18,14 @@
 class TacticController; 
 class PolicyWeights;
 
+// Quien maneja a un mago, segun su "controller" en combat_X.json (4.8)
+enum class ControllerType { StateMachine, TrainedPolicy };
+struct ControllerChoice
+{
+    ControllerType type = ControllerType::StateMachine;
+    std::filesystem::path policyFile;   // solo con TrainedPolicy
+};
+
 // Combate sin graficos: los personajes con su IA y los hechizos en vuelo.
 // No toca OpenGL, para poder ejecutarse sin ventana.
 class CombatSimulation {
@@ -46,6 +54,9 @@ public:
     // El mago juega con la red entrenada (4.5, 4.8). Despues de setup
     void usePolicyController(size_t playerIndex, std::shared_ptr<const PolicyWeights> policy, int ticksPerDecision);
 
+    // 4.9: la evolucion prueba otras cartas en la primera varita de un mago. Antes de setup
+    void overrideWandCards(size_t playerIndex, std::vector<std::string> cardNames);
+
     int  getWinnerId() const;
     void printResult() const;
 
@@ -69,6 +80,10 @@ private:
     std::string describeWinner() const;
     void createPlayers(const std::filesystem::path& combatConfigFile);
     void connectOpponents();
+    void applyControllerChoices();
+    std::vector<std::string> cardNamesForWand(size_t playerIndex, bool isFirstWand, std::vector<std::string> cardsInFile,
+        int wandCapacity, const std::string& whereInFile) const;
+    std::vector<int> readCardIds(const std::vector<std::string>& cardNames, const std::string& whereInFile) const;
 
     void printSpellsInFlight() const;
 
@@ -98,6 +113,8 @@ private:
     // unique_ptr: la IA guarda un puntero a su rival y el personaje uno a su IA,
     // asi que sus direcciones no pueden cambiar cuando el vector crece
     std::vector<std::unique_ptr<Personaje>> m_players;
+    std::vector<ControllerChoice> m_controllerChoices;   // uno por mago, en el orden de m_players
+    std::unordered_map<size_t, std::vector<std::string>> m_wandCardOverrides;   // jugador -> cartas de su primera varita (4.9)
     std::vector<std::unique_ptr<ControladorPersonaje>> m_controllers;
     int m_maxTicks = MAX_COMBAT_SECONDS * TICKS_PER_SECOND;
 
@@ -131,4 +148,4 @@ private:
     std::vector<glm::vec3> m_playerVelocities;   // lo que se movio cada mago en el ultimo tick, por segundo
 
     std::unordered_map<int, int> m_hitsLandedByCaster;   // id del lanzador -> impactos
-};
+}; 

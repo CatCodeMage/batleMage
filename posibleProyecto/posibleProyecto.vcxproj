@@ -251,6 +251,7 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="..\src\IA\TrainingEnvironment.cpp" />
+    <ClCompile Include="..\src\IA\WandEvolution.cpp" />
     <ClCompile Include="..\src\logica\asset.cpp" />
     <ClCompile Include="..\src\logica\mapa.cpp" />
     <ClCompile Include="AssetLoadData.cpp" />
@@ -310,6 +311,7 @@
     <ClInclude Include="..\src\IA\TacticController.h" />
     <ClInclude Include="..\src\IA\TorchPolicy.h" />
     <ClInclude Include="..\src\IA\TrainingEnvironment.h" />
+    <ClInclude Include="..\src\IA\WandEvolution.h" />
     <ClInclude Include="..\src\logica\asset.h" />
     <ClInclude Include="..\src\logica\luz.h" />
     <ClInclude Include="..\src\logica\mapa.h" />

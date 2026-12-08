@@ -48,11 +48,11 @@ namespace
     }
 
     EpisodeOutcome playEvaluationEpisode(const PolicyWeights& policy, const TrainingSettings& settings,
-        const RivalPool* rivals, unsigned episodeSeed)
+        const RivalPool* rivals, unsigned episodeSeed, const WandCardOverrides& wandCards)
     {
         std::srand(episodeSeed);   // como PolicyTrainer::playEpisode: la maquina de estados y las varitas usan std::rand
         std::mt19937 random(episodeSeed);
-        TrainingEnvironment environment(settings, rivals);
+        TrainingEnvironment environment(settings, rivals, wandCards);
 
         EpisodeOutcome outcome;
         std::vector<float> observation = environment.reset(random);
@@ -111,12 +111,19 @@ namespace
 }
 
 EvaluationResult evaluatePolicy(const PolicyWeights& policy, const TrainingSettings& settings,
-    const RivalPool* rivals, int episodes, unsigned seed)
+    const RivalPool* rivals, int episodes, unsigned seed, const std::vector<WandCardOverrides>& wandCardsCycle)
 {
+    const WandCardOverrides wandsFromJson;
+    const auto wandCardsFor = [&](int episode) -> const WandCardOverrides&
+        {
+            return wandCardsCycle.empty() ? wandsFromJson : wandCardsCycle[static_cast<size_t>(episode) % wandCardsCycle.size()];
+        };
+
     std::vector<EpisodeOutcome> outcomes(episodes);
     forEachEpisodeInParallel(episodes, omp_get_max_threads(), [&](int episode)
         {
-            outcomes[episode] = playEvaluationEpisode(policy, settings, rivals, seed + static_cast<unsigned>(episode));
+            outcomes[episode] = playEvaluationEpisode(policy, settings, rivals,
+                seed + static_cast<unsigned>(episode), wandCardsFor(episode));
         });
     return summarize(outcomes);
 }

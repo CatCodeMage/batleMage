@@ -1,4 +1,5 @@
 {
+  "_nota": "La varita del fuego (player_1) es la campeona de la evolucion con salon de la fama (4.9f, models/wand_evolution_hall_of_fame). La original era ice_lance, bounce, double_spell, fire_ball. combat_training.json conserva la original: es la referencia del entrenamiento y de las medidas.",
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
@@ -24,10 +25,11 @@
           "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "ice_lance",
-            "bounce",
             "double_spell",
-            "fire_ball"
+            "chain_lightning",
+            "damage_plus",
+            "bounce",
+            "chain_lightning"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
