@@ -115,7 +115,7 @@
       <PreprocessorDefinitions>GLEW_STATIC;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)libs\tinyobjloader\;$(ProjectDir)libs\glm-master;$(ProjectDir)libs\glew-2.3.1\include;$(ProjectDir)libs\glfw-3.5.1\include;$(ProjectDir)libs\soil2\include;$(ProjectDir)libs\assimp\include;$(ProjectDir)libs\json\;$(ProjectDir)..\src;$(ProjectDir)..\src\logica;$(ProjectDir);$(ProjectDir)libs\imgui;$(ProjectDir)libs\imgui\backends;$(ProjectDir)libs\tinyfiledialogs</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)libs\tinyobjloader\;$(ProjectDir)libs\glm-master;$(ProjectDir)libs\glew-2.3.1\include;$(ProjectDir)libs\glfw-3.5.1\include;$(ProjectDir)libs\soil2\include;$(ProjectDir)libs\assimp\include;$(ProjectDir)libs\json\;$(ProjectDir)..\src;$(ProjectDir)..\src\logica;$(ProjectDir);$(ProjectDir)libs\imgui;$(ProjectDir)libs\imgui\backends;$(ProjectDir)libs\tinyfiledialogs;$(ProjectDir)libs\miniaudio</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -137,7 +137,7 @@
       <PreprocessorDefinitions>GLEW_STATIC;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(ProjectDir)libs\tinyobjloader\;$(ProjectDir)libs\glm-master;$(ProjectDir)libs\glew-2.3.1\include;$(ProjectDir)libs\glfw-3.5.1\include;$(ProjectDir)libs\soil2\include;$(ProjectDir)libs\assimp\include;$(ProjectDir)libs\json\;$(ProjectDir)..\src;$(ProjectDir)..\src\logica;$(ProjectDir);$(ProjectDir)libs\imgui;$(ProjectDir)libs\imgui\backends;$(ProjectDir)libs\tinyfiledialogs</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)libs\tinyobjloader\;$(ProjectDir)libs\glm-master;$(ProjectDir)libs\glew-2.3.1\include;$(ProjectDir)libs\glfw-3.5.1\include;$(ProjectDir)libs\soil2\include;$(ProjectDir)libs\assimp\include;$(ProjectDir)libs\json\;$(ProjectDir)..\src;$(ProjectDir)..\src\logica;$(ProjectDir);$(ProjectDir)libs\imgui;$(ProjectDir)libs\imgui\backends;$(ProjectDir)libs\tinyfiledialogs;$(ProjectDir)libs\miniaudio</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
@@ -159,6 +159,9 @@
     <ClCompile Include="..\src\logica\asset.cpp" />
     <ClCompile Include="..\src\logica\mapa.cpp" />
     <ClCompile Include="AssetLoadData.cpp" />
+    <ClCompile Include="AudioManager.cpp" />
+    <ClCompile Include="AudioMixer.cpp" />
+    <ClCompile Include="AudioMixer.h" />
     <ClCompile Include="camera.cpp" />
     <ClCompile Include="CameraPath.cpp" />
     <ClCompile Include="CameraPathPanel.cpp" />
@@ -196,6 +199,7 @@
     <ClInclude Include="..\src\logica\asset.h" />
     <ClInclude Include="..\src\logica\luz.h" />
     <ClInclude Include="..\src\logica\mapa.h" />
+    <ClInclude Include="AudioManager.hpp" />
     <ClInclude Include="CameraPath.h" />
     <ClInclude Include="CameraPathPanel.h" />
     <ClInclude Include="CameraTransition.h" />
@@ -240,7 +244,6 @@
     <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp" />
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp" />
     <ClCompile Include="UserInterface.cpp" />
-    <ClCompile Include="webPage.cpp" />
     <ClCompile Include="varita.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -295,7 +298,6 @@
     <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h" />
     <ClInclude Include="UserInterface.h" />
     <ClInclude Include="varita.h" />
-    <ClInclude Include="webPage.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

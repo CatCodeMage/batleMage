@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <variant>
 
-// Helper interno: qué leería el próximo disparo, sin gastar maná ni modificar m_indiceActual.
-// Usa la MISMA lectura que el disparo real (reinicio, corte por maná...) para que la IA no se equivoque.
 static EstadoDisparo simularProximoDisparo(const std::vector<int>& ranuras, int indice,
                                            float manaDisponible, const HechizosGestor& gestor)
 {
