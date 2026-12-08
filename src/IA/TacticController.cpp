@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <glm/gtc/constants.hpp>:
+#include <glm/gtc/constants.hpp>
 
 namespace
 {

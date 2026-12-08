@@ -20,13 +20,6 @@
 #include <string_view>
 #include <cstdlib>
 #include <ctime>
-#include <chrono>
-#include <cmath>
-#include <random>
-#include "IA/PolicyWeights.h"
-#include "IA/ObservationBuilder.h"
-#include "IA/TacticController.h"
-#include "IA/PolicyController.h"
 
 #ifdef BATTLEMAGE_TRAINING
 #include "IA/SelfPlayTraining.h"
@@ -127,40 +120,6 @@ GLFWwindow* createWindow() {
     return window;
 }
 
-
-
-// TEMPORAL (L1): se borra cuando el cargador este comprobado
-void testObjLoader() {
-    const std::vector<std::string> testFiles = {
-        "posibleProyecto/assets/test/cubo_quads_vt_vn.obj",
-        "posibleProyecto/assets/test/cubo_quads_v_vn.obj",
-        "posibleProyecto/assets/test/cubo_quads_sin_vn.obj",
-        "posibleProyecto/assets/test/arbol_2_materiales.obj",
-        "posibleProyecto/assets/test/malo_dos_vertices.obj",
-        "posibleProyecto/assets/test/malo_indice_negativo.obj",
-        "posibleProyecto/assets/test/malo_fuera_de_rango.obj",
-        "posibleProyecto/assets/test/dos_objetos.obj",
-        "posibleProyecto/assets/test/cubo_textura.obj"
-    };
-
-    for (const std::string& testFile : testFiles) {
-        try {
-            const std::vector<ObjPiece> pieces = loadObj(dataPath(testFile));
-            std::cout << "[TEST] " << testFile << ": " << pieces.size() << " piezas\n";
-            for (const ObjPiece& piece : pieces) {
-                const glm::vec4& color = piece.material.color;
-                std::cout << "    shape '" << piece.shapeName << "', material '" << piece.material.name
-                    << "' color " << color.r << " " << color.g << " " << color.b
-                    << " textura '" << piece.material.albedoTexture.string() << "': "
-                    << piece.verts.size() / FLOATS_PER_VERTEX << " vertices / " << piece.idx.size() << " indices\n";
-            }
-        }
-        catch (const std::exception& ex) {
-            std::cout << "[TEST] ERROR " << ex.what() << "\n";
-        }
-    }
-}
-
 int createSimulation() {
     GLFWwindow* window = createWindow();
 
@@ -214,40 +173,8 @@ int main(int argc, char* argv[])
     std::srand(static_cast<unsigned>(std::time(nullptr)));   // cada ejecucion, un combate distinto
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
-#ifdef BATTLEMAGE_TRAINING 
-    
-    {   // TEMPORAL 4.9e: evolucion de varitas y replay con la campeona
-        const TrainingSettings environmentSettings = readTrainingSettings(dataPath("db/rl_environment.json"));
-        const auto policy = std::make_shared<const PolicyWeights>(dataPath("models/battle_mage_rl.bin"));
-        const WandCardCatalog catalog = readWandCardCatalog(dataPath("db/spells.json"), dataPath("db/cards.json"));
-
-        WandEvolutionSettings evolutionSettings;
-        evolutionSettings.generations = 15;   // unos 12 min: para ver la carrera de armamentos, no para acabarla
-        evolutionSettings.outputFolder = dataPath("models/wand_evolution_hall_of_fame");
-        const WandGenome champion = evolveWands(policy, environmentSettings, catalog, evolutionSettings);
-        std::cout << "[4.9e] campeona: " << describeCards(champion.cards) << '\n';
-
-        // Replay: la red con la campeona (fuego) contra la misma red con la varita original (hielo)
-        constexpr size_t CHAMPION_PLAYER_INDEX = 0;
-        CombatSimulation simulation;
-        simulation.overrideWandCards(CHAMPION_PLAYER_INDEX, champion.cards);
-        simulation.setup(dataPath(environmentSettings.combatFile));   // modo Replay: graba cada frame para la ventana
-        simulation.usePolicyController(CHAMPION_PLAYER_INDEX, policy, environmentSettings.ticksPerDecision());
-        simulation.usePolicyController(simulation.opponentIndexOf(CHAMPION_PLAYER_INDEX), policy,
-            environmentSettings.ticksPerDecision());
-        while (!simulation.isFinished())
-            simulation.step();
-        simulation.printResult();
-        simulation.recordEnding();
-        simulation.writeReplay(dataPath("db/combate_generado.json"));
-    }
-
-    return createSimulation();
-#endif
-
     try
     {
-        
         if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
             simulateCombatToReplay<PruebaHechizos>();
         else

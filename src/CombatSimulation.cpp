@@ -505,7 +505,7 @@ void CombatSimulation::applyControllerChoices()
         const int ticksPerDecision = trainedTicksPerDecision();
         usePolicyController(playerIndex, std::make_shared<const PolicyWeights>(choice.policyFile), ticksPerDecision);
         if (isRecordingReplay())
-            std::cout << "[4.8] jugador " << m_players[playerIndex]->getId() << ": red " << choice.policyFile.string()
+            std::cout << "[IA] jugador " << m_players[playerIndex]->getId() << ": red " << choice.policyFile.string()
             << ", decide cada " << ticksPerDecision << " ticks\n";
     }
 }
@@ -565,14 +565,15 @@ bool CombatSimulation::tryhitSurface(const std::unique_ptr<Hechizo>& spell) {
     return hit;
 }
 
+// Un hechizo choca como mucho con una cosa por tick: el primer choque corta la busqueda
 void CombatSimulation::applySpellHits()
 {
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos())
     {
-        if (!spell->IsActive());
-        else if (tryHitAnyPlayer(*spell));
-        else if (tryHitAnyObstacle(*spell));
-        else if (tryhitSurface(spell));
+        if (!spell->IsActive()) continue;
+        if (tryHitAnyPlayer(*spell)) continue;
+        if (tryHitAnyObstacle(*spell)) continue;
+        tryhitSurface(spell);
     }
 }
 
