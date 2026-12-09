@@ -3,7 +3,7 @@
 #include <cmath>
 
 void submitEntidad(Renderer& renderer, const Model& model, const Entidad& e) {
-    if (e.isIceLance || e.isFireBall || e.isLightningBolt || e.isEarthSpike || e.isWindBlade || e.isWaterBolt || e.isDaggerBarrage) return;
+    if (e.isIceLance || e.isFireBall || e.isLightningBolt || e.isEarthSpike || e.isWindBlade || e.isWaterBolt || e.isDaggerBarrage || e.isBomb || e.isFireWall || e.isTornado || e.isMeteor || e.isThunderStorm || e.isDragonBreath || e.isArcaneNova) return;
     const glm::mat4 modelMatrix = e.transform.toMatrix();   // una vez por entidad, no por parte
     for (const ModelPart& part : model.parts)
         renderer.submit(part.mesh, part.matId, modelMatrix, e.color, e.kind);

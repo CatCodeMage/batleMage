@@ -69,17 +69,25 @@
                                    ]
                      },
     "meteor":  {
-                   "cast_type":  "area",
+                   "cast_type":  "line",
+                   "movement_pattern":  "parabolic",
                    "cooldown":  6.0,
                    "element":  "fire",
                    "damage":  45.0,
-                   "speed":  3,
-                   "radious":  5,
+                   "speed":  15.0,
+                   "radious":  1.0,
                    "scale":  [
                                  2.0,
                                  2.0,
                                  2.0
-                             ]
+                             ],
+                   "gravityMultiplier":  0.45,
+                   "zone":  {
+                                "shape":  "sphere",
+                                "radius":  5.0,
+                                "scale_start":  0.15,
+                                "duration":  0.65
+                            }
                },
     "frost_nova":  {
                        "cast_type":  "area",
@@ -146,7 +154,13 @@
                                         2.5,
                                         2.5,
                                         2.5
-                                    ]
+                                    ],
+                          "zone":  {
+                                       "shape":  "sphere",
+                                       "radius":  4.5,
+                                       "duration":  4.5,
+                                       "tick_interval":  0.75
+                                   }
                       },
     "water_jet":  {
                       "cast_type":  "line",
@@ -179,7 +193,7 @@
     "arcane_nova":  {
                         "cast_type":  "area",
                         "cooldown":  4.4,
-                        "element":  "fire",
+                        "element":  "arcane",
                         "damage":  28.0,
                         "speed":  0,
                         "radious":  5,
@@ -187,7 +201,13 @@
                                       2.0,
                                       1.5,
                                       2.0
-                                  ]
+                                  ],
+                        "zone":  {
+                                     "shape":  "sphere",
+                                     "radius":  5.0,
+                                     "scale_start":  0.10,
+                                     "duration":  1.65
+                                 }
                     },
     "flame_wall":  {
                        "cast_type":  "area",

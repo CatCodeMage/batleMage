@@ -31,6 +31,18 @@ struct Entidad {
     bool   isWindBlade = false;
     bool   isWaterBolt = false;
     bool   isDaggerBarrage = false;
+    bool   isBomb = false;
+    bool   isFireWall = false;
+    bool   isTornado = false;
+    bool   isMeteor = false;
+    bool   isThunderStorm = false;
+    bool   isDragonBreath = false;
+    bool   isArcaneNova = false;
+    double zoneDuration = 0.0;
+    float  zoneRadius   = 0.0f;
+    float  coneRange    = 0.0f;
+    float  coneAngleDeg = 0.0f;
+    float  coneHeight   = 0.0f;
     int    poolIndex = -1;
 };
 

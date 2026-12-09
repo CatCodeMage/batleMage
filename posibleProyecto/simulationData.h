@@ -28,6 +28,7 @@
 #include "MaterialLibrary.h"
 
 enum class InteractionMode { Editing, ControllingCamera };
+inline bool g_pruebaHechizosMode = false;
 
 struct simulationData
 {

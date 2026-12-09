@@ -483,14 +483,16 @@ void CombatSimulation::applySpellHits()
 
             m_spells.procesarChoqueSuperficie(spell.get(), info.normal, info.penetration, hitPos);
 
-            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage")
+            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage" || spellName == "bomb" || spellName == "meteor")
             {
                 const float fullDuration = (spellName == "fire_ball") ? 3.18f
                     : ((spellName == "lightning_bolt") ? 2.50f
                     : ((spellName == "earth_spike") ? 1.60f
                     : ((spellName == "wind_blade") ? 1.20f
                     : ((spellName == "water_jet") ? 1.15f
-                    : ((spellName == "dagger_barrage") ? 1.10f : 1.90f)))));
+                    : ((spellName == "dagger_barrage") ? 1.10f
+                    : ((spellName == "bomb") ? 2.20f
+                    : ((spellName == "meteor") ? 3.80f : 1.90f)))))));
                 if (!spell->IsActive())
                 {
                     recordImpactVFX(spellName, hitPos, info.normal, fullDuration);
@@ -569,14 +571,16 @@ bool CombatSimulation::tryHitAnyPlayer(
             const glm::vec3 hitPos = player.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * player.getRadio();
             m_efectosParticulas.alImpactarPersonaje({datos, hitPos, hitNormal, dir, player.getId()});
 
-            if (spell.getName() == "ice_lance" || spell.getName() == "fire_ball" || spell.getName() == "lightning_bolt" || spell.getName() == "earth_spike" || spell.getName() == "wind_blade" || spell.getName() == "water_jet" || spell.getName() == "dagger_barrage")
+            if (spell.getName() == "ice_lance" || spell.getName() == "fire_ball" || spell.getName() == "lightning_bolt" || spell.getName() == "earth_spike" || spell.getName() == "wind_blade" || spell.getName() == "water_jet" || spell.getName() == "dagger_barrage" || spell.getName() == "bomb" || spell.getName() == "meteor")
             {
                 const float fullDuration = (spell.getName() == "fire_ball") ? 3.18f
                     : ((spell.getName() == "lightning_bolt") ? 2.50f
                     : ((spell.getName() == "earth_spike") ? 1.60f
                     : ((spell.getName() == "wind_blade") ? 1.20f
                     : ((spell.getName() == "water_jet") ? 1.15f
-                    : ((spell.getName() == "dagger_barrage") ? 1.10f : 1.90f)))));
+                    : ((spell.getName() == "dagger_barrage") ? 1.10f
+                    : ((spell.getName() == "bomb") ? 2.20f
+                    : ((spell.getName() == "meteor") ? 3.80f : 1.90f)))))));
                 recordImpactVFX(spell.getName(), hitPos, hitNormal, fullDuration);
             }
 

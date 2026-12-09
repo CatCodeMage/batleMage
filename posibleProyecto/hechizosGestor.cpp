@@ -141,7 +141,15 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
                 // Lateral = perpendicular a la dirección en el suelo (derecha si posAbanico > 0)
                 glm::vec3 lateral(-direccion.z, 0.0f, direccion.x);
                 if (glm::length(lateral) > 0.0001f) lateral = glm::normalize(lateral);
-                const glm::vec3 origenZona = origen + lateral * (posAbanico * SEPARACION_ZONAS_METROS);
+                glm::vec3 origenZona = origen + lateral * (posAbanico * SEPARACION_ZONAS_METROS);
+                if (t.definition.name == "thunder_storm" || t.definition.name == "arcane_nova") {
+                    // La tormenta electrica y la explosion arcana se generan sobre la posicion objetivo delante del lanzador
+                    glm::vec3 dirHoriz(direccion.x, 0.0f, direccion.z);
+                    if (glm::length(dirHoriz) > 0.0001f) dirHoriz = glm::normalize(dirHoriz);
+                    else dirHoriz = glm::vec3(1.0f, 0.0f, 0.0f);
+                    const float targetDist = (t.definition.name == "arcane_nova") ? 9.0f : 8.0f;
+                    origenZona = glm::vec3(origenZona.x + dirHoriz.x * targetDist, 0.0f, origenZona.z + dirHoriz.z * targetDist);
+                }
                 crearZona(datos, origenZona, rotarEnXZ(direccion, anguloZona), carga, idLanzador);
                 if (!primeraCarta) primeraCarta = &t.definition;
             }
@@ -169,7 +177,22 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
 
         // Abanico centrado: 3 proyectiles -> -8º, 0º, +8º
         const float angulo = posAbanico * separacion;
-        spell->cast(origen, rotarEnXZ(direccion, angulo));      // isActive = true
+        const glm::vec3 dirDisparo = rotarEnXZ(direccion, angulo);
+        if (t.definition.name == "meteor") {
+            // Meteorito: fija la posicion objetivo al lanzar (esquivable) y cae inclinado desde el cielo
+            glm::vec3 dirHoriz(dirDisparo.x, 0.0f, dirDisparo.z);
+            if (glm::length(dirHoriz) > 0.0001f) dirHoriz = glm::normalize(dirHoriz);
+            else dirHoriz = glm::vec3(1.0f, 0.0f, 0.0f);
+            constexpr float METEOR_TARGET_DIST = 9.0f;
+            constexpr float METEOR_SKY_HEIGHT  = 14.5f;
+            constexpr float METEOR_SKY_BACK    = 4.4f;
+            const glm::vec3 targetPos(origen.x + dirHoriz.x * METEOR_TARGET_DIST, 0.0f, origen.z + dirHoriz.z * METEOR_TARGET_DIST);
+            const glm::vec3 skyPos = targetPos - dirHoriz * METEOR_SKY_BACK + glm::vec3(0.0f, METEOR_SKY_HEIGHT, 0.0f);
+            const glm::vec3 fallDir = glm::normalize(targetPos - skyPos);
+            spell->cast(skyPos, fallDir);
+        } else {
+            spell->cast(origen, dirDisparo);      // isActive = true
+        }
         if (observarProyectil) observarProyectil(EventoProyectil::Lanzamiento, *spell, nullptr);
         if (!primeraCarta) primeraCarta = &t.definition;
         ++lanzados;
