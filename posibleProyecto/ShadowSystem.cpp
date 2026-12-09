@@ -24,6 +24,12 @@ uniform mat4 uLightViewProjection;
 out vec3 vWorldPos;
 
 void main() {
+    // Los billboards VFX (iModel[0][3] > 0.5) son particulas planas emisivas: no proyectan sombra en el cubemap
+    if (iModel[0][3] > 0.5) {
+        vWorldPos = vec3(0.0);
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
     vec4 worldPos = iModel * vec4(aPos, 1.0);
 
     vWorldPos = worldPos.xyz;

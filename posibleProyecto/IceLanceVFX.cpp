@@ -30,6 +30,25 @@ constexpr int KIND_WIND_DECAL     = 14;
 constexpr int KIND_WATER_ORB      = 15;
 constexpr int KIND_WATER_DROP     = 16;
 constexpr int KIND_WATER_MIST     = 17;
+constexpr int KIND_BOMB_RING       = 18;
+constexpr int KIND_BOMB_SCORCH     = 19;
+constexpr int KIND_FIRE_WALL_FLAME = 20;
+constexpr int KIND_FIRE_WALL_BASE  = 21;
+constexpr int KIND_TORNADO_BODY    = 22;
+constexpr int KIND_TORNADO_RIBBON  = 23;
+constexpr int KIND_TORNADO_BASE    = 24;
+constexpr int KIND_METEOR_ROCK     = 25;
+constexpr int KIND_METEOR_FLAME    = 26;
+constexpr int KIND_METEOR_WARNING  = 27;
+constexpr int KIND_METEOR_CRATER   = 28;
+constexpr int KIND_THUNDER_CLOUD   = 29;
+constexpr int KIND_THUNDER_GROUND  = 30;
+constexpr int KIND_DRAGON_CONE     = 31;
+constexpr int KIND_DRAGON_TONGUE   = 32;
+constexpr int KIND_ARCANE_CIRCLE   = 33;
+constexpr int KIND_ARCANE_DOME     = 34;
+constexpr int KIND_ARCANE_RING     = 35;
+constexpr int KIND_ARCANE_GLOW     = 36;
 
 // Paleta original de GlaciluxEffect3D
 const glm::vec4 ICE_TINT(0.75f, 0.90f, 1.0f, 1.0f);
@@ -361,6 +380,7 @@ MeshId buildEarthRockMesh(MeshLibrary& meshes) {
     return meshes.add("lowpoly_earth_rock", b.verts, b.idx);
 }
 
+// Billboard libre orientado en GPU hacia la camara activa de cada render pass (iModel[0][3] = 1.0)
 glm::mat4 makeBillboardMatrix(
     const glm::vec3& pos,
     const glm::vec3& camRight,
@@ -369,14 +389,14 @@ glm::mat4 makeBillboardMatrix(
     float size)
 {
     glm::mat4 m(1.0f);
-    m[0] = glm::vec4(camRight * size, 0.0f);
-    m[1] = glm::vec4(camUp * size, 0.0f);
-    m[2] = glm::vec4(camForward * size, 0.0f);
+    m[0] = glm::vec4(camRight * size, 1.0f);   // w = 1.0 -> modo billboard libre/rotado en vertex shader
+    m[1] = glm::vec4(camUp * size, size);      // w = cos(0) * size
+    m[2] = glm::vec4(camForward * size, 0.0f); // w = sin(0) * size
     m[3] = glm::vec4(pos, 1.0f);
     return m;
 }
 
-// Billboard rotado en el plano de camara (facing == 0 en sp_particle.gdshaderinc)
+// Billboard rotado en el plano de la camara activa en GPU (facing == 0 en sp_particle.gdshaderinc)
 glm::mat4 makeRotatedBillboardMatrix(
     const glm::vec3& pos,
     const glm::vec3& camRight,
@@ -390,14 +410,14 @@ glm::mat4 makeRotatedBillboardMatrix(
     const glm::vec3 r = (camRight * c + camUp * s) * size;
     const glm::vec3 u = (-camRight * s + camUp * c) * size;
     glm::mat4 m(1.0f);
-    m[0] = glm::vec4(r, 0.0f);
-    m[1] = glm::vec4(u, 0.0f);
-    m[2] = glm::vec4(camForward * size, 0.0f);
+    m[0] = glm::vec4(r, 1.0f);                 // w = 1.0 -> modo billboard libre/rotado en vertex shader
+    m[1] = glm::vec4(u, c * size);             // w = cos(angle) * size
+    m[2] = glm::vec4(camForward * size, s * size); // w = sin(angle) * size
     m[3] = glm::vec4(pos, 1.0f);
     return m;
 }
 
-// Billboard estirado a lo largo de un eje 3D (facing == 1 en sp_particle.gdshaderinc)
+// Billboard estirado a lo largo de un eje 3D y orientado hacia cada camara en GPU (iModel[0][3] = 2.0)
 glm::mat4 makeAlignedBillboardMatrix(
     const glm::vec3& pos,
     const glm::vec3& axisDir,
@@ -416,9 +436,9 @@ glm::mat4 makeAlignedBillboardMatrix(
     side = sideLen > 0.0001f ? (side / sideLen) : camRight;
     const glm::vec3 fwd = glm::cross(side, axis);
     glm::mat4 m(1.0f);
-    m[0] = glm::vec4(side * width, 0.0f);
-    m[1] = glm::vec4(axis * length, 0.0f);
-    m[2] = glm::vec4(fwd * width, 0.0f);
+    m[0] = glm::vec4(side * width, 2.0f);      // w = 2.0 -> modo billboard alineado a eje 3D en vertex shader
+    m[1] = glm::vec4(axis, length);            // xyz = eje 3D normalizado, w = length
+    m[2] = glm::vec4(fwd * width, width);      // w = width
     m[3] = glm::vec4(pos, 1.0f);
     return m;
 }
@@ -476,6 +496,32 @@ glm::mat4 makeAxisAlignedMatrix(const glm::vec3& pos, const glm::vec3& axis, flo
     return m;
 }
 
+// Calcula la posicion y orientacion para decals planos de impacto (escarcha, quemaduras, anillos, crateres).
+// Si el impacto ocurre sobre el suelo (normal +Y), mantiene la superficie real; si impacta contra un personaje
+// (normal horizontal), proyecta el decal sobre el suelo debajo del impacto para evitar planos verticales flotando en el aire.
+bool resolveImpactDecalSurface(
+    const glm::vec3& impactPos,
+    const glm::vec3& impactNormal,
+    float lift,
+    glm::vec3& outPos,
+    glm::mat3& outBasis,
+    glm::vec3& outNormal)
+{
+    if (impactNormal.y >= 0.65f) {
+        outNormal = impactNormal;
+        outBasis = gx_basis_from_normal(impactNormal);
+        outPos = impactPos + impactNormal * lift;
+        return true;
+    }
+    if (impactPos.y > 2.6f) {
+        return false;
+    }
+    outNormal = glm::vec3(0.0f, 1.0f, 0.0f);
+    outBasis = glm::mat3(1.0f);
+    outPos = glm::vec3(impactPos.x, lift, impactPos.z);
+    return true;
+}
+
 } // namespace
 
 void IceLanceVFX::init(MeshLibrary& meshes, const TextureLibrary& textures, MaterialLibrary& matLib) {
@@ -528,6 +574,347 @@ void IceLanceVFX::init(MeshLibrary& meshes, const TextureLibrary& textures, Mate
 
     m_daggerMaterial = matLib.add(daggerMat, "vfx/dagger");
 
+    Material bombMat;
+    bombMat.name = "vfx_bomb";
+    bombMat.albedoTexture = m_whiteTexture;
+    bombMat.albedoColor = glm::vec4(0.14f, 0.15f, 0.18f, 1.0f);
+    bombMat.emissive = glm::vec3(0.0f);
+    bombMat.roughness = 0.35f;
+    bombMat.metallic = 0.78f;
+    bombMat.opacity = 1.0f;
+    m_bombMaterial = matLib.add(bombMat, "vfx/bomb");
+
+    // Geometria procedural del cuello y mecha de la bomba clasica (cartoon/fantasia)
+    auto addCylinderSegment = [](std::vector<float>& v, std::vector<uint32_t>& idx,
+        const glm::vec3& p0, const glm::vec3& p1, float r0, float r1, int segs) {
+        glm::vec3 axis = p1 - p0;
+        float len = glm::length(axis);
+        if (len < 1e-5f) return;
+        glm::vec3 up = axis / len;
+        glm::vec3 ref = (std::abs(up.y) > 0.9f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+        glm::vec3 right = glm::normalize(glm::cross(ref, up));
+        glm::vec3 fwd = glm::normalize(glm::cross(up, right));
+        uint32_t base = static_cast<uint32_t>(v.size() / 8);
+        for (int i = 0; i <= segs; ++i) {
+            float a = GX_TAU * static_cast<float>(i) / static_cast<float>(segs);
+            glm::vec3 n = std::cos(a) * right + std::sin(a) * fwd;
+            glm::vec3 b0 = p0 + n * r0;
+            glm::vec3 b1 = p1 + n * r1;
+            float u = static_cast<float>(i) / static_cast<float>(segs);
+            v.insert(v.end(), { b0.x, b0.y, b0.z, n.x, n.y, n.z, u, 0.0f });
+            v.insert(v.end(), { b1.x, b1.y, b1.z, n.x, n.y, n.z, u, 1.0f });
+        }
+        for (int i = 0; i < segs; ++i) {
+            uint32_t i0 = base + i * 2;
+            idx.insert(idx.end(), { i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2 });
+        }
+    };
+    {
+        std::vector<float> v; std::vector<uint32_t> idx;
+        addCylinderSegment(v, idx, glm::vec3(0.0f, 0.86f, 0.0f), glm::vec3(0.0f, 1.12f, 0.0f), 0.30f, 0.28f, 14);
+        m_bombNeckMesh = meshes.add("bomb_neck_procedural", v, idx);
+    }
+    {
+        std::vector<float> v; std::vector<uint32_t> idx;
+        addCylinderSegment(v, idx, glm::vec3(0.0f, 1.10f, 0.0f), glm::vec3(0.0f, 1.32f, 0.08f), 0.065f, 0.055f, 10);
+        addCylinderSegment(v, idx, glm::vec3(0.0f, 1.32f, 0.08f), glm::vec3(0.0f, 1.48f, 0.22f), 0.055f, 0.042f, 10);
+        m_bombFuseMesh = meshes.add("bomb_fuse_procedural", v, idx);
+    }
+
+    // Malla 3D multicapa para fire_wall: 3 laminas longitudinales en Z + 5 laminas cruzadas en X
+    // dentro de [-0.5, +0.5] x [0, 1] x [-0.5, +0.5] para visibilidad desde cualquier angulo y camara.
+    {
+        std::vector<float> v; std::vector<uint32_t> idx;
+        auto addWallQuad = [&](const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3, const glm::vec3& n) {
+            uint32_t base = static_cast<uint32_t>(v.size() / 8);
+            v.insert(v.end(), { p0.x, p0.y, p0.z, n.x, n.y, n.z, 0.0f, 0.0f });
+            v.insert(v.end(), { p1.x, p1.y, p1.z, n.x, n.y, n.z, 1.0f, 0.0f });
+            v.insert(v.end(), { p2.x, p2.y, p2.z, n.x, n.y, n.z, 1.0f, 1.0f });
+            v.insert(v.end(), { p3.x, p3.y, p3.z, n.x, n.y, n.z, 0.0f, 1.0f });
+            idx.insert(idx.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
+        };
+        const float zLayers[] = { -0.34f, 0.0f, 0.34f };
+        for (float z : zLayers) {
+            addWallQuad({ -0.5f, 0.0f, z }, { 0.5f, 0.0f, z }, { 0.5f, 1.0f, z }, { -0.5f, 1.0f, z }, { 0.0f, 0.0f, 1.0f });
+        }
+        const float xCross[] = { -0.36f, -0.18f, 0.0f, 0.18f, 0.36f };
+        for (float x : xCross) {
+            addWallQuad({ x - 0.06f, 0.0f, -0.45f }, { x + 0.06f, 0.0f, 0.45f }, { x + 0.06f, 1.0f, 0.45f }, { x - 0.06f, 1.0f, -0.45f }, { 1.0f, 0.0f, 0.0f });
+        }
+        m_fireWallMesh = meshes.add("fire_wall_3d_multilayer", v, idx);
+    }
+
+    // Malla 3D procedural de embudo para tornado (r(y) = rBase + (rTop - rBase) * pow(y, 1.38))
+    // Altura normalizada y in [0, 1], radio superior normalizado = 1.0, doble cara para cualquier camara.
+    {
+        constexpr int RINGS = 18;
+        constexpr int SEGS  = 28;
+        constexpr float R_BASE = 0.14f;
+        constexpr float R_TOP  = 1.00f;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((RINGS + 1) * (SEGS + 1) * 8);
+        idx.reserve(RINGS * SEGS * 12);
+
+        auto funnelRadius = [](float y) -> float {
+            const float baseR = R_BASE + (R_TOP - R_BASE) * std::pow(y, 1.38f);
+            // Variacion organica sutil de anchura a distintas alturas
+            return baseR * (1.0f + 0.055f * std::sin(y * 3.0f * GX_PI));
+        };
+
+        for (int iy = 0; iy <= RINGS; ++iy) {
+            const float y = static_cast<float>(iy) / static_cast<float>(RINGS);
+            const float r = funnelRadius(y);
+            const float dy = 0.01f;
+            const float dr = (funnelRadius(gx_clamp(y + dy, 0.0f, 1.0f)) - funnelRadius(gx_clamp(y - dy, 0.0f, 1.0f))) / (2.0f * dy);
+            for (int is = 0; is <= SEGS; ++is) {
+                const float u = static_cast<float>(is) / static_cast<float>(SEGS);
+                const float theta = u * GX_TAU;
+                const float ct = std::cos(theta);
+                const float st = std::sin(theta);
+                const glm::vec3 n = glm::normalize(glm::vec3(ct, -dr * 0.45f, st));
+                v.insert(v.end(), { r * ct, y, r * st, n.x, n.y, n.z, u, y });
+            }
+        }
+        const uint32_t stride = static_cast<uint32_t>(SEGS + 1);
+        for (int iy = 0; iy < RINGS; ++iy) {
+            for (int is = 0; is < SEGS; ++is) {
+                const uint32_t a = static_cast<uint32_t>(iy) * stride + static_cast<uint32_t>(is);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + stride;
+                const uint32_t d = c + 1;
+                // Cara exterior e interior para visibilidad completa desde cualquier perspectiva
+                idx.insert(idx.end(), { a, b, d, a, d, c });
+                idx.insert(idx.end(), { a, d, b, a, c, d });
+            }
+        }
+        m_tornadoFunnelMesh = meshes.add("tornado_funnel_3d", v, idx);
+    }
+
+    // Malla 3D procedural de corriente/banda helicoidal ascendente alrededor del embudo
+    // theta(y) = 2.2 * TAU * y, r(y) = 0.18 + 0.88 * pow(y, 1.32), doble cara.
+    {
+        constexpr int STEPS = 48;
+        constexpr float TURNS = 2.20f;
+        constexpr float BAND_HALF_H = 0.068f;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((STEPS + 1) * 2 * 8);
+        idx.reserve(STEPS * 12);
+
+        for (int i = 0; i <= STEPS; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(STEPS);
+            const float yCenter = 0.04f + t * 0.92f;
+            const float theta = t * TURNS * GX_TAU;
+            const float r = 0.18f + 0.88f * std::pow(yCenter, 1.32f);
+            // Afinamiento suave en ambos extremos de la banda
+            const float halfH = BAND_HALF_H * std::pow((std::max)(0.0f, std::sin(t * GX_PI)), 0.65f) * (0.65f + 0.55f * yCenter);
+            const float ct = std::cos(theta);
+            const float st = std::sin(theta);
+            const glm::vec3 n = glm::normalize(glm::vec3(ct, 0.18f, st));
+
+            const float yLow  = gx_clamp(yCenter - halfH, 0.0f, 1.0f);
+            const float yHigh = gx_clamp(yCenter + halfH, 0.0f, 1.0f);
+            const float rLow  = r * 0.97f;
+            const float rHigh = r * 1.03f;
+
+            v.insert(v.end(), { rLow  * ct, yLow,  rLow  * st, n.x, n.y, n.z, t, 0.0f });
+            v.insert(v.end(), { rHigh * ct, yHigh, rHigh * st, n.x, n.y, n.z, t, 1.0f });
+        }
+        for (int i = 0; i < STEPS; ++i) {
+            const uint32_t a = static_cast<uint32_t>(i * 2);
+            const uint32_t b = a + 1;
+            const uint32_t c = a + 2;
+            const uint32_t d = a + 3;
+            idx.insert(idx.end(), { a, c, d, a, d, b });
+            idx.insert(idx.end(), { a, d, c, a, b, d });
+        }
+        m_tornadoRibbonMesh = meshes.add("tornado_helix_ribbon_3d", v, idx);
+    }
+
+    // Malla 3D de roca volcanica esculpida con placas tectonicas Voronoi y crateres
+    // (adaptada de createHeroMeteorGeometry en Meteor Strike, 00GameDevs, MIT)
+    {
+        constexpr int LAT = 18;
+        constexpr int LON = 26;
+        constexpr int PLATE_COUNT = 14;
+        glm::vec3 plateDirs[PLATE_COUNT];
+        float plateHeights[PLATE_COUNT];
+        const float goldenAngle = GX_PI * (3.0f - std::sqrt(5.0f));
+        for (int k = 0; k < PLATE_COUNT; ++k) {
+            const float y = 1.0f - (static_cast<float>(k) / 13.0f) * 2.0f;
+            const float r = std::sqrt((std::max)(0.0f, 1.0f - y * y));
+            const float theta = goldenAngle * static_cast<float>(k);
+            const float jx = (gx_hash11(static_cast<float>(k) * 7.13f + 1.0f) - 0.5f) * 0.34f;
+            const float jy = (gx_hash11(static_cast<float>(k) * 11.71f + 2.0f) - 0.5f) * 0.34f;
+            const float jz = (gx_hash11(static_cast<float>(k) * 17.37f + 3.0f) - 0.5f) * 0.34f;
+            plateDirs[k] = glm::normalize(glm::vec3(std::cos(theta) * r + jx, y + jy, std::sin(theta) * r + jz));
+            plateHeights[k] = 0.94f + gx_hash11(static_cast<float>(k) * 23.11f) * 0.18f;
+        }
+
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((LAT + 1) * (LON + 1) * 8);
+        idx.reserve(LAT * LON * 6);
+        for (int il = 0; il <= LAT; ++il) {
+            const float vf = static_cast<float>(il) / static_cast<float>(LAT);
+            const float phi = vf * GX_PI;
+            const float sp = std::sin(phi);
+            const float cp = std::cos(phi);
+            for (int io = 0; io <= LON; ++io) {
+                const float uf = static_cast<float>(io) / static_cast<float>(LON);
+                const float theta = uf * GX_TAU;
+                const glm::vec3 d(sp * std::cos(theta), cp, sp * std::sin(theta));
+
+                float d1 = 99.0f, d2 = 99.0f;
+                int best = 0;
+                for (int k = 0; k < PLATE_COUNT; ++k) {
+                    const float dist = glm::length(d - plateDirs[k]);
+                    if (dist < d1) { d2 = d1; d1 = dist; best = k; }
+                    else if (dist < d2) { d2 = dist; }
+                }
+                const float crevice = gx_clamp(1.0f - (d2 - d1) / 0.16f, 0.0f, 1.0f);
+                const float creviceCurve = crevice * crevice * (3.0f - 2.0f * crevice);
+                const float crag = (std::abs(std::sin(d.x * 4.7f + d.y * 3.1f - d.z * 2.4f)) - 0.5f) * 0.09f
+                                 + (std::abs(std::cos(d.y * 6.3f - d.z * 5.2f + d.x * 3.8f)) - 0.5f) * 0.055f;
+                const float rScale = gx_clamp(plateHeights[best] + crag - creviceCurve * 0.20f, 0.68f, 1.24f);
+                const glm::vec3 p(d.x * rScale * 1.05f, d.y * rScale * 1.08f, d.z * rScale * 0.96f);
+                const glm::vec3 n = glm::normalize(d);
+                v.insert(v.end(), { p.x, p.y, p.z, n.x, n.y, n.z, uf, vf });
+            }
+        }
+        const uint32_t stride = static_cast<uint32_t>(LON + 1);
+        for (int il = 0; il < LAT; ++il) {
+            for (int io = 0; io < LON; ++io) {
+                const uint32_t a = static_cast<uint32_t>(il) * stride + static_cast<uint32_t>(io);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + stride;
+                const uint32_t d = c + 1;
+                idx.insert(idx.end(), { a, c, b, b, c, d });
+            }
+        }
+        m_meteorRockMesh = meshes.add("meteor_hero_rock_3d", v, idx);
+    }
+
+    // Malla 3D de cono de llamas Mach (fluted) orientado a lo largo de -Z (opuesto a direccion de vuelo +Z)
+    // Adaptada de createMachConeGeometry en Meteor Strike (00GameDevs, MIT)
+    {
+        constexpr int RAD_SEGS = 32;
+        constexpr int H_SEGS   = 16;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((H_SEGS + 1) * (RAD_SEGS + 1) * 8);
+        idx.reserve(H_SEGS * RAD_SEGS * 12);
+
+        for (int j = 0; j <= H_SEGS; ++j) {
+            const float t = static_cast<float>(j) / static_cast<float>(H_SEGS);
+            const float z = 0.35f - t * 5.8f; // envuelve la punta (+0.35) y se extiende detras (-5.45)
+            const float env = (1.0f - std::pow(t, 1.25f)) * (0.86f + 0.34f * std::sin((std::min)(1.0f, t * 2.4f) * (GX_PI * 0.5f)));
+            const float baseR = (std::max)(0.05f, 1.15f * env);
+            const float fluteAmp = 0.16f * std::sin(t * GX_PI) * (1.0f - t * 0.3f);
+            for (int i = 0; i <= RAD_SEGS; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(RAD_SEGS);
+                const float theta = u * GX_TAU;
+                const float r = baseR * (1.0f + fluteAmp * std::cos(theta * 6.0f + t * 4.2f));
+                const float ct = std::cos(theta);
+                const float st = std::sin(theta);
+                const glm::vec3 n = glm::normalize(glm::vec3(ct, st, 0.25f));
+                v.insert(v.end(), { r * ct, r * st, z, n.x, n.y, n.z, u, t });
+            }
+        }
+        const uint32_t stride = static_cast<uint32_t>(RAD_SEGS + 1);
+        for (int j = 0; j < H_SEGS; ++j) {
+            for (int i = 0; i < RAD_SEGS; ++i) {
+                const uint32_t a = static_cast<uint32_t>(j) * stride + static_cast<uint32_t>(i);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + stride;
+                const uint32_t d = c + 1;
+                idx.insert(idx.end(), { a, b, c, b, d, c });
+                idx.insert(idx.end(), { a, c, b, b, c, d });
+            }
+        }
+        m_meteorConeMesh = meshes.add("meteor_mach_cone_3d", v, idx);
+    }
+
+    // Malla 3D de cono acanalado/espiral para dragon_breath (EmberForge heat_sheath / vortex_cone_spiral)
+    // Eje +Z en [0, 1] con apertura agresiva tipo llamarada (r = 0.22 + 0.78 * z^0.60), doble cara.
+    {
+        constexpr int RAD_SEGS = 30;
+        constexpr int AX_SEGS  = 18;
+        constexpr float R_THROAT = 0.22f;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((AX_SEGS + 1) * (RAD_SEGS + 1) * 8);
+        idx.reserve(AX_SEGS * RAD_SEGS * 12);
+
+        for (int j = 0; j <= AX_SEGS; ++j) {
+            const float z = static_cast<float>(j) / static_cast<float>(AX_SEGS);
+            const float baseR = R_THROAT + (1.0f - R_THROAT) * std::pow(z, 0.60f);
+            const float flute = 0.16f * std::sin(z * GX_PI);
+            for (int i = 0; i <= RAD_SEGS; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(RAD_SEGS);
+                const float theta = u * GX_TAU;
+                const float r = baseR * (1.0f + flute * std::cos(theta * 7.0f + z * 5.0f));
+                const float ct = std::cos(theta);
+                const float st = std::sin(theta);
+                const glm::vec3 n = glm::normalize(glm::vec3(ct, st, -0.35f));
+                v.insert(v.end(), { r * ct, r * st, z, n.x, n.y, n.z, u, z });
+            }
+        }
+        const uint32_t stride = static_cast<uint32_t>(RAD_SEGS + 1);
+        for (int j = 0; j < AX_SEGS; ++j) {
+            for (int i = 0; i < RAD_SEGS; ++i) {
+                const uint32_t a = static_cast<uint32_t>(j) * stride + static_cast<uint32_t>(i);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + stride;
+                const uint32_t d = c + 1;
+                idx.insert(idx.end(), { a, b, c, b, d, c });
+                idx.insert(idx.end(), { a, c, b, b, c, d });
+            }
+        }
+        m_dragonConeMesh = meshes.add("dragon_breath_cone_3d", v, idx);
+    }
+
+    // Malla 3D de lengua de fuego curva esculpida y ancha (adaptada de flame_tongue_curved en EmberForge)
+    // Eje +Z en [0, 1], perfil cruzado en X/Y con curvatura organica marcada, doble cara.
+    {
+        constexpr int STEPS = 18;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((STEPS + 1) * 4 * 8);
+        idx.reserve(STEPS * 24);
+
+        auto addStrip = [&](bool vertical) {
+            const uint32_t baseV = static_cast<uint32_t>(v.size() / 8);
+            for (int s = 0; s <= STEPS; ++s) {
+                const float t = static_cast<float>(s) / static_cast<float>(STEPS);
+                const float halfW = 0.42f * std::pow((std::max)(0.0f, std::sin(t * GX_PI)), 0.48f) * (1.0f - 0.18f * t);
+                const float curlX = std::sin(t * 4.5f) * 0.22f * t;
+                const float curlY = std::sin(t * 3.4f) * 0.16f * t;
+                const glm::vec3 p0 = vertical
+                    ? glm::vec3(curlX, curlY - halfW, t)
+                    : glm::vec3(curlX - halfW, curlY, t);
+                const glm::vec3 p1 = vertical
+                    ? glm::vec3(curlX, curlY + halfW, t)
+                    : glm::vec3(curlX + halfW, curlY, t);
+                const glm::vec3 n = vertical ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+                v.insert(v.end(), { p0.x, p0.y, p0.z, n.x, n.y, n.z, 0.0f, t });
+                v.insert(v.end(), { p1.x, p1.y, p1.z, n.x, n.y, n.z, 1.0f, t });
+            }
+            for (int s = 0; s < STEPS; ++s) {
+                const uint32_t a = baseV + static_cast<uint32_t>(s * 2);
+                const uint32_t b = a + 1;
+                const uint32_t c = a + 2;
+                const uint32_t d = a + 3;
+                idx.insert(idx.end(), { a, c, d, a, d, b });
+                idx.insert(idx.end(), { a, d, c, a, b, d });
+            }
+        };
+        addStrip(false);
+        addStrip(true);
+        m_dragonTongueMesh = meshes.add("dragon_flame_tongue_3d", v, idx);
+    }
+
     // Cargar throwing-knife.obj una sola vez con tinyobjloader
     {
         tinyobj::ObjReader reader;
@@ -573,6 +960,52 @@ void IceLanceVFX::init(MeshLibrary& meshes, const TextureLibrary& textures, Mate
             m_daggerMesh = m_earthRockMesh;
         }
     }
+
+    // Malla toroidal 3D procedural para ondas expansivas tridimensionales de arcane_nova (radio mayor 1.0, tubo 0.095)
+    {
+        constexpr int MAJOR_SEGS = 32;
+        constexpr int MINOR_SEGS = 14;
+        constexpr float R_MAJOR = 1.0f;
+        constexpr float R_MINOR = 0.095f;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((MAJOR_SEGS + 1) * (MINOR_SEGS + 1) * 8);
+        idx.reserve(MAJOR_SEGS * MINOR_SEGS * 6);
+        for (int i = 0; i <= MAJOR_SEGS; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(MAJOR_SEGS);
+            const float theta = u * GX_TAU;
+            const float ct = std::cos(theta);
+            const float st = std::sin(theta);
+            for (int j = 0; j <= MINOR_SEGS; ++j) {
+                const float w = static_cast<float>(j) / static_cast<float>(MINOR_SEGS);
+                const float phi = w * GX_TAU;
+                const float cp = std::cos(phi);
+                const float sp = std::sin(phi);
+                const float r = R_MAJOR + R_MINOR * cp;
+                const float px = r * ct;
+                const float py = R_MINOR * sp;
+                const float pz = r * st;
+                const float nx = cp * ct;
+                const float ny = sp;
+                const float nz = cp * st;
+                v.push_back(px); v.push_back(py); v.push_back(pz);
+                v.push_back(nx); v.push_back(ny); v.push_back(nz);
+                v.push_back(u);  v.push_back(w);
+            }
+        }
+        const uint32_t stride = static_cast<uint32_t>(MINOR_SEGS + 1);
+        for (int i = 0; i < MAJOR_SEGS; ++i) {
+            for (int j = 0; j < MINOR_SEGS; ++j) {
+                const uint32_t a = static_cast<uint32_t>(i) * stride + static_cast<uint32_t>(j);
+                const uint32_t b = a + stride;
+                const uint32_t c = b + 1;
+                const uint32_t d = a + 1;
+                idx.push_back(a); idx.push_back(b); idx.push_back(c);
+                idx.push_back(a); idx.push_back(c); idx.push_back(d);
+            }
+        }
+        m_arcaneTorusMesh = meshes.add("arcane_nova_torus_3d", v, idx);
+    }
 }
 
 void IceLanceVFX::submitFrame(
@@ -601,7 +1034,14 @@ void IceLanceVFX::submitFrame(
     submitWindCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitWaterCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitDaggerCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
-    submitImpacts(renderer, impacts, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitBombCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitFireWall(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitTornado(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitMeteorCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitThunderStorm(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitDragonBreath(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitArcaneNova(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitImpacts(renderer, combatFrames, impacts, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
 }
 
 void IceLanceVFX::submitFlightAndTrails(
@@ -728,6 +1168,7 @@ void IceLanceVFX::submitFlightAndTrails(
 
 void IceLanceVFX::submitImpacts(
     Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
     const std::vector<ImpactVFX>& impacts,
     int currentFrame,
     const glm::vec3& camPos,
@@ -759,6 +1200,12 @@ void IceLanceVFX::submitImpacts(
         } else if (impact.type == "dagger_barrage" || impact.type == "dagger_barrage_bounce") {
             const bool isBounceOnly = (impact.type == "dagger_barrage_bounce");
             submitDaggerImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward);
+        } else if (impact.type == "bomb" || impact.type == "bomb_bounce") {
+            const bool isBounceOnly = (impact.type == "bomb_bounce");
+            submitBombImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward);
+        } else if (impact.type == "meteor" || impact.type == "meteor_bounce") {
+            const bool isBounceOnly = (impact.type == "meteor_bounce");
+            submitMeteorImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward);
         } else {
             const bool isBounceOnly = (impact.type == "ice_lance_bounce");
             submitSingleImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward, timeSeconds);
@@ -800,17 +1247,21 @@ void IceLanceVFX::submitSingleImpact(
     const float seedSalt = static_cast<float>((impact.startTick * 73) % 997) +
         std::abs(impact.position.x * 13.0f + impact.position.z * 17.0f);
 
-    // 1. Parche de escarcha orientado segun la normal de colision (glacilux_ground.gdshader)
+    // 1. Parche de escarcha sobre la superficie del suelo (evita planos verticales flotando al impactar un personaje)
     const float fill = gx_clamp(age / (std::max)(spreadTime, 0.02f), 0.0f, 1.0f);
     const float fade = 1.0f - gx_clamp((age - spreadTime - holdTime) / (isBounceOnly ? 0.20f : 0.80f), 0.0f, 1.0f);
-    if (fill > 0.01f && fade > 0.01f) {
+    glm::vec3 decalPos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    if (fill > 0.01f && fade > 0.01f &&
+        resolveImpactDecalSurface(impact.position, normal, 0.025f, decalPos, decalBasis, decalNormal))
+    {
         const float patchRad = impactRadius * 0.95f * std::sqrt(fill);
-        const glm::vec3 liftedPos = impact.position + normal * 0.025f;
         glm::mat4 frostModel(1.0f);
-        frostModel[0] = glm::vec4(surfaceBasis[0] * patchRad, 0.0f);
-        frostModel[1] = glm::vec4(surfaceBasis[1] * patchRad, 0.0f);
-        frostModel[2] = glm::vec4(surfaceBasis[2] * patchRad, 0.0f);
-        frostModel[3] = glm::vec4(liftedPos, 1.0f);
+        frostModel[0] = glm::vec4(decalBasis[0] * patchRad, 0.0f);
+        frostModel[1] = glm::vec4(decalBasis[1] * patchRad, 0.0f);
+        frostModel[2] = glm::vec4(decalBasis[2] * patchRad, 0.0f);
+        frostModel[3] = glm::vec4(decalPos, 1.0f);
 
         const float frostRand = gx_hash11(seedSalt + 17.0f);
         renderer.submit(
@@ -1411,8 +1862,13 @@ void IceLanceVFX::submitFireImpact(
         std::abs(impact.position.x * 19.0f + impact.position.z * 23.0f);
     const float randSeed = gx_hash11(seedSalt + 13.0f);
 
-    // 1. Marcas sobre la superficie orientadas con la normal (Scorch, Glow, Ring)
-    if (!isBounceOnly) {
+    // 1. Marcas sobre la superficie proyectadas en el suelo (evita planos verticales flotando al impactar personajes)
+    glm::vec3 decalBasePos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    const bool hasGroundDecal = resolveImpactDecalSurface(impact.position, normal, 0.0f, decalBasePos, decalBasis, decalNormal);
+
+    if (!isBounceOnly && hasGroundDecal) {
         // 1.1 Scorch (lifetime = 3.0 s, PlaneMesh 1.9, grow_time = 0.08, fade_out = 0.3)
         if (age <= 3.0f) {
             const float u = age / 3.0f;
@@ -1420,11 +1876,11 @@ void IceLanceVFX::submitFireImpact(
             const float fade = gx_smoothstep(0.0f, 0.01f, u) * (1.0f - gx_smoothstep(0.70f, 1.0f, u));
             const float hotCore = 1.0f - gx_smoothstep(0.0f, 0.45f, age);
             const float scorchScale = 1.45f * grow;
-            const glm::vec3 scorchPos = impact.position + normal * 0.022f;
+            const glm::vec3 scorchPos = decalBasePos + decalNormal * 0.022f;
             glm::mat4 scorchModel(1.0f);
-            scorchModel[0] = glm::vec4(surfaceBasis[0] * scorchScale, 0.0f);
-            scorchModel[1] = glm::vec4(surfaceBasis[1] * scorchScale, 0.0f);
-            scorchModel[2] = glm::vec4(surfaceBasis[2] * scorchScale, 0.0f);
+            scorchModel[0] = glm::vec4(decalBasis[0] * scorchScale, 0.0f);
+            scorchModel[1] = glm::vec4(decalBasis[1] * scorchScale, 0.0f);
+            scorchModel[2] = glm::vec4(decalBasis[2] * scorchScale, 0.0f);
             scorchModel[3] = glm::vec4(scorchPos, 1.0f);
             renderer.submit(
                 m_fireDecalMesh,
@@ -1441,11 +1897,11 @@ void IceLanceVFX::submitFireImpact(
             const float grow = 1.0f - std::pow(1.0f - gx_smoothstep(0.0f, 0.10f, u), 3.0f);
             const float fade = 1.0f - gx_smoothstep(0.30f, 1.0f, u);
             const float glowScale = 1.55f * grow;
-            const glm::vec3 glowPos = impact.position + normal * 0.030f;
+            const glm::vec3 glowPos = decalBasePos + decalNormal * 0.030f;
             glm::mat4 glowModel(1.0f);
-            glowModel[0] = glm::vec4(surfaceBasis[0] * glowScale, 0.0f);
-            glowModel[1] = glm::vec4(surfaceBasis[1] * glowScale, 0.0f);
-            glowModel[2] = glm::vec4(surfaceBasis[2] * glowScale, 0.0f);
+            glowModel[0] = glm::vec4(decalBasis[0] * glowScale, 0.0f);
+            glowModel[1] = glm::vec4(decalBasis[1] * glowScale, 0.0f);
+            glowModel[2] = glm::vec4(decalBasis[2] * glowScale, 0.0f);
             glowModel[3] = glm::vec4(glowPos, 1.0f);
             renderer.submit(
                 m_fireDecalMesh,
@@ -1459,17 +1915,17 @@ void IceLanceVFX::submitFireImpact(
 
     // 1.3 Ring (lifetime = 0.40 s en impacto completo, 0.22 s en rebote, PlaneMesh 2.6)
     const float ringLife = isBounceOnly ? 0.22f : 0.40f;
-    if (age <= ringLife) {
+    if (hasGroundDecal && age <= ringLife) {
         const float u = age / ringLife;
         const float grow = 1.0f - std::pow(1.0f - gx_smoothstep(0.0f, 0.80f, u), 3.0f);
         const float ringRad = glm::mix(0.12f, 0.92f, grow);
         const float fade = 1.0f - gx_smoothstep(0.35f, 1.0f, u);
         const float ringScale = isBounceOnly ? 0.95f : 1.95f;
-        const glm::vec3 ringPos = impact.position + normal * 0.038f;
+        const glm::vec3 ringPos = decalBasePos + decalNormal * 0.038f;
         glm::mat4 ringModel(1.0f);
-        ringModel[0] = glm::vec4(surfaceBasis[0] * ringScale, 0.0f);
-        ringModel[1] = glm::vec4(surfaceBasis[1] * ringScale, 0.0f);
-        ringModel[2] = glm::vec4(surfaceBasis[2] * ringScale, 0.0f);
+        ringModel[0] = glm::vec4(decalBasis[0] * ringScale, 0.0f);
+        ringModel[1] = glm::vec4(decalBasis[1] * ringScale, 0.0f);
+        ringModel[2] = glm::vec4(decalBasis[2] * ringScale, 0.0f);
         ringModel[3] = glm::vec4(ringPos, 1.0f);
         renderer.submit(
             m_fireDecalMesh,
@@ -1912,8 +2368,13 @@ void IceLanceVFX::submitLightningImpact(
         std::abs(impact.position.x * 17.0f + impact.position.z * 29.0f);
     const float randSeed = gx_hash11(seedSalt + 19.0f);
 
-    // 1. Marcas sobre la superficie orientadas con la normal (Scorch, Burn, Ring)
-    if (!isBounceOnly) {
+    // 1. Marcas sobre la superficie proyectadas en el suelo (evita planos verticales flotando al impactar personajes)
+    glm::vec3 decalBasePos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    const bool hasGroundDecal = resolveImpactDecalSurface(impact.position, normal, 0.0f, decalBasePos, decalBasis, decalNormal);
+
+    if (!isBounceOnly && hasGroundDecal) {
         // Scorch (lifetime = 2.5 s)
         if (age <= 2.5f) {
             const float u = age / 2.5f;
@@ -1921,10 +2382,10 @@ void IceLanceVFX::submitLightningImpact(
             const float fade = 1.0f - gx_smoothstep(0.70f, 1.0f, u);
             const float scScale = 1.35f * grow;
             glm::mat4 scModel(1.0f);
-            scModel[0] = glm::vec4(surfaceBasis[0] * scScale, 0.0f);
-            scModel[1] = glm::vec4(surfaceBasis[1] * scScale, 0.0f);
-            scModel[2] = glm::vec4(surfaceBasis[2] * scScale, 0.0f);
-            scModel[3] = glm::vec4(impact.position + normal * 0.022f, 1.0f);
+            scModel[0] = glm::vec4(decalBasis[0] * scScale, 0.0f);
+            scModel[1] = glm::vec4(decalBasis[1] * scScale, 0.0f);
+            scModel[2] = glm::vec4(decalBasis[2] * scScale, 0.0f);
+            scModel[3] = glm::vec4(decalBasePos + decalNormal * 0.022f, 1.0f);
             renderer.submit(
                 m_fireDecalMesh,
                 m_whiteMaterial,
@@ -1941,10 +2402,10 @@ void IceLanceVFX::submitLightningImpact(
             const float fade = 1.0f - gx_smoothstep(0.30f, 1.0f, u);
             const float burnScale = 1.45f * grow;
             glm::mat4 burnModel(1.0f);
-            burnModel[0] = glm::vec4(surfaceBasis[0] * burnScale, 0.0f);
-            burnModel[1] = glm::vec4(surfaceBasis[1] * burnScale, 0.0f);
-            burnModel[2] = glm::vec4(surfaceBasis[2] * burnScale, 0.0f);
-            burnModel[3] = glm::vec4(impact.position + normal * 0.030f, 1.0f);
+            burnModel[0] = glm::vec4(decalBasis[0] * burnScale, 0.0f);
+            burnModel[1] = glm::vec4(decalBasis[1] * burnScale, 0.0f);
+            burnModel[2] = glm::vec4(decalBasis[2] * burnScale, 0.0f);
+            burnModel[3] = glm::vec4(decalBasePos + decalNormal * 0.030f, 1.0f);
             renderer.submit(
                 m_fireDecalMesh,
                 m_whiteMaterial,
@@ -1957,17 +2418,17 @@ void IceLanceVFX::submitLightningImpact(
 
     // Ring (lifetime = 0.35 s en impacto, 0.20 s en rebote)
     const float ringLife = isBounceOnly ? 0.20f : 0.35f;
-    if (age <= ringLife) {
+    if (hasGroundDecal && age <= ringLife) {
         const float u = age / ringLife;
         const float grow = 1.0f - std::pow(1.0f - gx_smoothstep(0.0f, 0.80f, u), 3.0f);
         const float ringRad = glm::mix(0.12f, 0.92f, grow);
         const float fade = 1.0f - gx_smoothstep(0.35f, 1.0f, u);
         const float ringScale = isBounceOnly ? 0.90f : 1.85f;
         glm::mat4 ringModel(1.0f);
-        ringModel[0] = glm::vec4(surfaceBasis[0] * ringScale, 0.0f);
-        ringModel[1] = glm::vec4(surfaceBasis[1] * ringScale, 0.0f);
-        ringModel[2] = glm::vec4(surfaceBasis[2] * ringScale, 0.0f);
-        ringModel[3] = glm::vec4(impact.position + normal * 0.038f, 1.0f);
+        ringModel[0] = glm::vec4(decalBasis[0] * ringScale, 0.0f);
+        ringModel[1] = glm::vec4(decalBasis[1] * ringScale, 0.0f);
+        ringModel[2] = glm::vec4(decalBasis[2] * ringScale, 0.0f);
+        ringModel[3] = glm::vec4(decalBasePos + decalNormal * 0.038f, 1.0f);
         renderer.submit(
             m_fireDecalMesh,
             m_whiteMaterial,
@@ -2592,21 +3053,26 @@ void IceLanceVFX::submitWindImpact(
     const float alphaMult = isBounceOnly ? 0.65f : 1.0f;
     const float seed = gx_hash11(impact.position.x * 13.7f + impact.position.z * 7.3f) * 100.0f;
 
-    // 1. Onda expansiva / remolino superficial orientado por normal (Himmelblau wind-hit)
+    // 1. Onda expansiva / remolino superficial proyectado sobre el suelo (Himmelblau wind-hit)
     const float ringExpand = 0.45f + gx_smoothstep(0.0f, 0.65f, progress) * 2.45f;
     const float ringFade = 1.0f - gx_smoothstep(0.15f, 1.0f, progress);
-    const glm::mat4 decalMat = glm::rotate(
-        makeAxisAlignedMatrix(impact.position + normal * 0.04f, normal, 1.35f * scaleMult * ringExpand),
-        age * 6.5f + seed,
-        glm::vec3(0.0f, 1.0f, 0.0f)
-    );
-    renderer.submit(
-        m_fireDecalMesh,
-        m_whiteMaterial,
-        decalMat,
-        glm::vec4(0.86f, 0.97f, 0.93f, 0.85f * ringFade * alphaMult),
-        KIND_WIND_DECAL
-    );
+    glm::vec3 decalPos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    if (resolveImpactDecalSurface(impact.position, normal, 0.04f, decalPos, decalBasis, decalNormal)) {
+        const glm::mat4 decalMat = glm::rotate(
+            makeAxisAlignedMatrix(decalPos, decalNormal, 1.35f * scaleMult * ringExpand),
+            age * 6.5f + seed,
+            glm::vec3(0.0f, 1.0f, 0.0f)
+        );
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            decalMat,
+            glm::vec4(0.15f + progress * 0.78f, gx_fract(seed * 0.13f), 0.0f, 0.85f * ringFade * alphaMult),
+            KIND_WIND_DECAL
+        );
+    }
 
     // 2. Esfera de aire comprimido que se expande y disipa rápidamente
     if (progress < 0.55f) {
@@ -2883,21 +3349,26 @@ void IceLanceVFX::submitWaterImpact(
     const float alphaMult = isBounceOnly ? 0.65f : 1.0f;
     const float seed = gx_hash11(impact.position.x * 11.3f + impact.position.z * 19.7f) * 100.0f;
 
-    // 1. Onda expansiva superficial de agua
+    // 1. Onda expansiva superficial de agua proyectada sobre el suelo
     const float ringExpand = 0.40f + gx_smoothstep(0.0f, 0.60f, progress) * 2.25f;
     const float ringFade = 1.0f - gx_smoothstep(0.15f, 1.0f, progress);
-    const glm::mat4 decalMat = glm::rotate(
-        makeAxisAlignedMatrix(impact.position + normal * 0.04f, normal, 1.25f * scaleMult * ringExpand),
-        age * 4.5f + seed,
-        glm::vec3(0.0f, 1.0f, 0.0f)
-    );
-    renderer.submit(
-        m_fireDecalMesh,
-        m_whiteMaterial,
-        decalMat,
-        glm::vec4(0.68f, 0.92f, 0.98f, 0.75f * ringFade * alphaMult),
-        KIND_WATER_MIST
-    );
+    glm::vec3 decalPos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    if (resolveImpactDecalSurface(impact.position, normal, 0.04f, decalPos, decalBasis, decalNormal)) {
+        const glm::mat4 decalMat = glm::rotate(
+            makeAxisAlignedMatrix(decalPos, decalNormal, 1.25f * scaleMult * ringExpand),
+            age * 4.5f + seed,
+            glm::vec3(0.0f, 1.0f, 0.0f)
+        );
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            decalMat,
+            glm::vec4(0.68f, 0.92f, 0.98f, 0.75f * ringFade * alphaMult),
+            KIND_WATER_MIST
+        );
+    }
 
     const glm::vec3 upHint = (std::abs(normal.y) > 0.9f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
     const glm::vec3 tangent = glm::normalize(glm::cross(upHint, normal));
@@ -3145,21 +3616,26 @@ void IceLanceVFX::submitDaggerImpact(
         );
     }
 
-    // 2. Onda expansiva superficial orientada por normal
+    // 2. Onda expansiva superficial proyectada sobre el suelo
     const float ringExpand = 0.40f + gx_smoothstep(0.0f, 0.55f, progress) * 2.10f;
     const float ringFade = 1.0f - gx_smoothstep(0.12f, 0.90f, progress);
-    const glm::mat4 decalMat = glm::rotate(
-        makeAxisAlignedMatrix(impact.position + normal * 0.04f, normal, 1.15f * scaleMult * ringExpand),
-        age * 5.0f + seed,
-        glm::vec3(0.0f, 1.0f, 0.0f)
-    );
-    renderer.submit(
-        m_fireDecalMesh,
-        m_whiteMaterial,
-        decalMat,
-        glm::vec4(0.88f, 0.92f, 0.98f, 0.72f * ringFade * alphaMult),
-        KIND_WIND_DECAL
-    );
+    glm::vec3 decalPos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    if (resolveImpactDecalSurface(impact.position, normal, 0.04f, decalPos, decalBasis, decalNormal)) {
+        const glm::mat4 decalMat = glm::rotate(
+            makeAxisAlignedMatrix(decalPos, decalNormal, 1.15f * scaleMult * ringExpand),
+            age * 5.0f + seed,
+            glm::vec3(0.0f, 1.0f, 0.0f)
+        );
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            decalMat,
+            glm::vec4(0.15f + progress * 0.78f, gx_fract(seed * 0.13f), 0.0f, 0.72f * ringFade * alphaMult),
+            KIND_WIND_DECAL
+        );
+    }
 
     // 3. Chispas metálicas y líneas cortantes
     const glm::vec3 upHint = (std::abs(normal.y) > 0.9f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
@@ -3222,6 +3698,2195 @@ void IceLanceVFX::submitDaggerImpact(
             isBounceOnly ? 2.8f : 4.8f,
             DAGGER_LIGHT_COLOR,
             (isBounceOnly ? 1.5f : 3.2f) * lFade * lFade
+        });
+    }
+}
+
+void IceLanceVFX::submitBombCastAndFlight(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (currentFrame < 0 || currentFrame >= static_cast<int>(combatFrames.size())) return;
+    if (!m_fireOrbMesh || m_bombNeckMesh == INVALID_MESH || m_bombFuseMesh == INVALID_MESH ||
+        !m_fireFlameMesh || !m_fireFlashMesh || !m_fireSmokeMesh) return;
+    (void)camPos;
+
+    const glm::vec3 BOMB_LIGHT_COLOR(1.0f, 0.65f, 0.28f);
+    const glm::vec3 FUSE_TIP_LOCAL(0.0f, 1.48f, 0.22f);
+    const auto& frameEntities = combatFrames[currentFrame];
+
+    for (size_t eIdx = 0; eIdx < frameEntities.size(); ++eIdx) {
+        const Entidad& e = frameEntities[eIdx];
+        if (!e.isBomb) continue;
+
+        const glm::vec3 pos = e.transform.pos;
+        const float baseScale = (std::max)(0.42f, e.transform.scale.x * 0.95f);
+        const float t = (e.animationAge >= 0.0) ? static_cast<float>(e.animationAge) : static_cast<float>(timeSeconds);
+        const float seed = static_cast<float>(e.poolIndex >= 0 ? e.poolIndex * 73 : static_cast<int>(eIdx) * 43) * 0.37f;
+
+        // Rotacion dinamica de la bomba durante el vuelo
+        const glm::vec3 spinAxis = glm::normalize(glm::vec3(0.75f, 0.40f, 0.52f));
+        glm::mat4 bombModel = glm::translate(glm::mat4(1.0f), pos);
+        bombModel = glm::rotate(bombModel, t * 4.2f + seed, spinAxis);
+        bombModel = glm::scale(bombModel, glm::vec3(baseScale));
+
+        // 1. Cuerpo esferico oscuro metalico + cuello + mecha
+        renderer.submit(m_fireOrbMesh, m_bombMaterial, bombModel, glm::vec4(0.16f, 0.17f, 0.20f, 1.0f), 0);
+        renderer.submit(m_bombNeckMesh, m_bombMaterial, bombModel, glm::vec4(0.22f, 0.23f, 0.27f, 1.0f), 0);
+        renderer.submit(m_bombFuseMesh, m_whiteMaterial, bombModel, glm::vec4(0.76f, 0.62f, 0.42f, 1.0f), 0);
+
+        // 2. Posicion real de la punta de la mecha rotada en mundo
+        const glm::vec3 fuseTipWorld = glm::vec3(bombModel * glm::vec4(FUSE_TIP_LOCAL, 1.0f));
+
+        // Nucleo luminoso en la mecha
+        const float pulse = 0.85f + 0.25f * std::sin(t * 28.0f + seed);
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(fuseTipWorld, camRight, camUp, camForward, baseScale * 0.45f * pulse, t * 9.0f),
+            glm::vec4(1.0f, 0.92f, 0.55f, 0.95f),
+            KIND_FIRE_FLASH
+        );
+
+        // Pequena llama animada mediante ruido procedural
+        renderer.submit(
+            m_fireFlameMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(fuseTipWorld + glm::vec3(0.0f, baseScale * 0.08f, 0.0f), camRight, camUp, camForward, baseScale * 0.52f, t * 5.0f + seed),
+            glm::vec4(1.0f, 0.58f, 0.16f, 0.90f),
+            KIND_FIRE_FLAME
+        );
+
+        // Chispas deterministicas saliendo de la mecha
+        for (int s = 0; s < 4; ++s) {
+            const float phase = gx_fract(t * 2.8f + static_cast<float>(s) * 0.25f + seed);
+            const float h1 = gx_hash11(static_cast<float>(s) * 13.7f + std::floor(t * 2.8f + seed));
+            const float h2 = gx_hash11(static_cast<float>(s) * 29.3f + std::floor(t * 2.8f + seed));
+            const float ang = h1 * GX_TAU;
+            const glm::vec3 sparkVel(std::cos(ang) * 0.9f, 0.7f + h2 * 0.9f, std::sin(ang) * 0.9f);
+            const glm::vec3 sparkPos = fuseTipWorld + sparkVel * (phase * 0.45f * baseScale) - glm::vec3(0.0f, 0.5f * 3.5f * phase * phase * baseScale, 0.0f);
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(sparkPos, camRight, camUp, camForward, baseScale * 0.20f * (1.0f - phase), ang),
+                glm::vec4(1.0f, 0.80f, 0.28f, (1.0f - phase) * 0.95f),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        // 3. Estela de humo gris oscuro siguiendo posiciones historicas reales
+        constexpr int BOMB_SMOKE_TICKS = 22;
+        const int trailStart = (std::max)(0, currentFrame - BOMB_SMOKE_TICKS);
+        for (int f = currentFrame - 1; f >= trailStart; --f) {
+            const int back = currentFrame - f;
+            if (back % 2 != 0) continue;
+            const float ratio = 1.0f - static_cast<float>(back) / static_cast<float>(BOMB_SMOKE_TICKS + 1);
+            for (size_t pIdx = 0; pIdx < combatFrames[f].size(); ++pIdx) {
+                const Entidad& prevE = combatFrames[f][pIdx];
+                if (!prevE.isBomb) continue;
+                if (e.poolIndex >= 0 && prevE.poolIndex != e.poolIndex) continue;
+
+                const float h = gx_hash11(static_cast<float>(f) * 3.17f + seed);
+                const glm::vec3 drift((h - 0.5f) * 0.22f, 0.025f * static_cast<float>(back), (gx_hash11(static_cast<float>(f) * 7.13f + seed) - 0.5f) * 0.22f);
+                renderer.submit(
+                    m_fireSmokeMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(prevE.transform.pos + drift, camRight, camUp, camForward, baseScale * (0.45f + (1.0f - ratio) * 0.85f), h * GX_TAU + t * 0.6f),
+                    glm::vec4(0.28f, 0.28f, 0.30f, 0.42f * ratio),
+                    KIND_FIRE_SMOKE
+                );
+                break;
+            }
+        }
+
+        // 4. Luz puntual calida moderada
+        renderer.submitLight({
+            fuseTipWorld,
+            baseScale * 4.5f,
+            BOMB_LIGHT_COLOR,
+            1.45f
+        });
+    }
+}
+
+void IceLanceVFX::submitBombImpact(
+    Renderer& renderer,
+    const ImpactVFX& impact,
+    float age,
+    bool isBounceOnly,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward) const
+{
+    if (!m_fireOrbMesh || !m_fireFlameMesh || !m_fireFlashMesh || !m_fireSmokeMesh ||
+        !m_fireDecalMesh || m_earthRockMesh == INVALID_MESH) return;
+    (void)camPos;
+
+    const glm::vec3 BOMB_FLASH_COLOR(1.0f, 0.82f, 0.42f);
+    const float duration = isBounceOnly ? 0.40f : 2.20f;
+    const float progress = gx_clamp(age / duration, 0.0f, 1.0f);
+    if (progress >= 1.0f) return;
+
+    const glm::vec3 normal = (glm::length(impact.normal) > 0.001f)
+        ? glm::normalize(impact.normal)
+        : glm::vec3(0.0f, 1.0f, 0.0f);
+
+    const float scaleMult = isBounceOnly ? 0.45f : 1.0f;
+    const float alphaMult = isBounceOnly ? 0.60f : 1.0f;
+    const float seed = static_cast<float>((impact.startTick * 79) % 997) +
+        gx_hash11(impact.position.x * 13.7f + impact.position.z * 29.1f) * 100.0f;
+
+    // 1. Destello inicial blanco-amarillo intenso (0..0.18 s)
+    if (age < 0.18f) {
+        const float fU = age / 0.18f;
+        const float fFade = (1.0f - fU) * (1.0f - fU);
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(impact.position + normal * 0.35f, camRight, camUp, camForward, (1.8f + fU * 2.2f) * scaleMult, seed),
+            glm::vec4(1.0f, 0.96f, 0.78f, 0.98f * fFade * alphaMult),
+            KIND_FIRE_FLASH
+        );
+    }
+
+    // 2. Explosion principal: esferas y llamas expansivas (0..0.85 s)
+    if (age < 0.85f) {
+        const float eU = age / 0.85f;
+        const float grow = gx_smoothstep(0.0f, 0.30f, eU);
+        const float fade = 1.0f - gx_smoothstep(0.35f, 1.0f, eU);
+
+        glm::mat4 coreMat = glm::translate(glm::mat4(1.0f), impact.position + normal * (0.45f * scaleMult));
+        coreMat = glm::rotate(coreMat, age * 2.5f + seed, glm::vec3(0.2f, 1.0f, 0.3f));
+        coreMat = glm::scale(coreMat, glm::vec3((0.65f + grow * 1.95f) * scaleMult));
+        renderer.submit(
+            m_fireOrbMesh,
+            m_whiteMaterial,
+            coreMat,
+            glm::vec4(1.0f, 0.52f * (1.0f - eU * 0.6f), 0.12f, 0.90f * fade * alphaMult),
+            KIND_FIRE_ORB
+        );
+
+        const int flameCount = isBounceOnly ? 3 : 6;
+        for (int i = 0; i < flameCount; ++i) {
+            const float h1 = gx_hash11(seed + static_cast<float>(i) * 4.13f);
+            const float h2 = gx_hash11(seed + static_cast<float>(i) * 9.71f);
+            const float ang = h1 * GX_TAU;
+            const glm::vec3 offset(std::cos(ang) * (0.4f + h2 * 0.8f) * grow, (0.3f + h1 * 0.9f) * grow, std::sin(ang) * (0.4f + h2 * 0.8f) * grow);
+            renderer.submit(
+                m_fireFlameMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(impact.position + normal * 0.25f + offset * scaleMult, camRight, camUp, camForward, (1.2f + grow * 1.8f) * scaleMult, ang + age * 2.0f),
+                glm::vec4(1.0f, 0.65f - eU * 0.35f, 0.14f, 0.85f * fade * alphaMult),
+                KIND_FIRE_FLAME
+            );
+        }
+    }
+
+    // 3. Doble onda expansiva proyectada sobre el suelo (blastlux_ring)
+    glm::vec3 decalBasePos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    const bool hasGroundDecal = resolveImpactDecalSurface(impact.position, normal, 0.0f, decalBasePos, decalBasis, decalNormal);
+
+    if (hasGroundDecal && age < 0.75f) {
+        const float rU = age / 0.75f;
+        const float rFade = 1.0f - gx_smoothstep(0.15f, 1.0f, rU);
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.05f, decalNormal, (1.2f + rU * 5.2f) * scaleMult),
+            glm::vec4(0.75f, 0.6f, 0.3f, 0.88f * rFade * alphaMult),
+            KIND_BOMB_RING
+        );
+    }
+    if (hasGroundDecal && !isBounceOnly && age > 0.08f && age < 0.90f) {
+        const float r2U = (age - 0.08f) / 0.82f;
+        const float r2Fade = 1.0f - gx_smoothstep(0.10f, 1.0f, r2U);
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.07f, decalNormal, (0.9f + r2U * 4.4f) * scaleMult),
+            glm::vec4(0.65f, 0.4f, 0.2f, 0.48f * r2Fade * alphaMult),
+            KIND_BOMB_RING
+        );
+    }
+
+    // 4. Marca oscura de quemadura sobre la superficie del suelo
+    if (hasGroundDecal && !isBounceOnly) {
+        const float sFade = 1.0f - gx_smoothstep(0.55f, 1.0f, progress);
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.02f, decalNormal, 3.4f * scaleMult),
+            glm::vec4(1.0f, gx_fract(seed * 0.13f), gx_fract(seed * 0.37f), 0.82f * sFade),
+            KIND_BOMB_SCORCH
+        );
+    }
+
+    // 5. Nubes de humo gris oscuro ascendiendo y expandiendose
+    const int smokeCount = isBounceOnly ? 3 : 8;
+    for (int i = 0; i < smokeCount; ++i) {
+        const float h1 = gx_hash11(seed + static_cast<float>(i) * 5.17f);
+        const float h2 = gx_hash11(seed + static_cast<float>(i) * 11.41f);
+        const float ang = h1 * GX_TAU;
+        const float rad = dampedDistance(age, 2.2f + h2 * 1.8f, 2.4f) * scaleMult;
+        const glm::vec3 sPos = impact.position + normal * (0.25f + age * (0.85f + h1 * 0.55f)) + glm::vec3(std::cos(ang) * rad, 0.0f, std::sin(ang) * rad);
+        const float sFade = 1.0f - gx_smoothstep(0.25f, 1.0f, progress);
+        if (sFade <= 0.01f) continue;
+
+        renderer.submit(
+            m_fireSmokeMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(sPos, camRight, camUp, camForward, (1.1f + progress * 2.3f) * scaleMult, ang + age * 0.6f),
+            glm::vec4(0.22f + h2 * 0.10f, 0.22f + h2 * 0.10f, 0.24f + h2 * 0.10f, 0.65f * sFade * alphaMult),
+            KIND_FIRE_SMOKE
+        );
+    }
+
+    // 6. Chispas radiales y fragmentos metalicos oscuros con parabola y rebote en suelo
+    const glm::vec3 upHint = (std::abs(normal.y) > 0.9f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+    const glm::vec3 tangent = glm::normalize(glm::cross(upHint, normal));
+    const glm::vec3 bitangent = glm::normalize(glm::cross(normal, tangent));
+
+    const int fragCount = isBounceOnly ? 5 : 12;
+    constexpr float FRAG_GRAV = 9.8f;
+    for (int i = 0; i < fragCount; ++i) {
+        const float h1 = gx_hash11(seed + static_cast<float>(i) * 2.71f);
+        const float h2 = gx_hash11(seed + static_cast<float>(i) * 6.19f);
+        const float ang = h1 * GX_TAU;
+        const float spd = (3.5f + h2 * 4.5f) * scaleMult;
+        const glm::vec3 dir = glm::normalize(normal * (0.55f + h1 * 0.45f) + (std::cos(ang) * tangent + std::sin(ang) * bitangent) * 0.85f);
+        const glm::vec3 v0 = dir * spd;
+        glm::vec3 fPos = impact.position + normal * 0.12f + v0 * age;
+        fPos.y -= 0.5f * FRAG_GRAV * age * age;
+        // Rebote visual determinista contra el suelo y=0
+        if (fPos.y < 0.05f) {
+            fPos.y = std::abs(fPos.y - 0.05f) * 0.55f + 0.05f;
+        }
+        const float pFade = 1.0f - gx_smoothstep(0.20f, 0.90f, progress);
+        if (pFade <= 0.01f) continue;
+
+        // Chispa brillante
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(fPos, camRight, camUp, camForward, (0.28f + h2 * 0.22f) * pFade * scaleMult, ang + age * 8.0f),
+            glm::vec4(1.0f, 0.78f, 0.28f, 0.95f * pFade * alphaMult),
+            KIND_FIRE_FLASH
+        );
+
+        // Fragmento metalico oscuro (en la mitad de los indices)
+        if (!isBounceOnly && (i % 2 == 0)) {
+            Transform ft;
+            ft.pos = fPos;
+            ft.rot = glm::vec3(age * 9.0f + h1 * 6.0f, age * 7.0f, h2 * 6.0f);
+            ft.scale = glm::vec3((0.12f + h1 * 0.08f) * (1.0f - 0.5f * progress));
+            renderer.submit(m_earthRockMesh, m_bombMaterial, ft.toMatrix(), glm::vec4(0.18f, 0.19f, 0.22f, 1.0f), 0);
+        }
+    }
+
+    // 7. Luz puntual intensa de la explosion
+    const float lightDur = isBounceOnly ? 0.18f : 0.65f;
+    if (age < lightDur) {
+        const float lFade = 1.0f - age / lightDur;
+        renderer.submitLight({
+            impact.position + normal * 0.60f,
+            isBounceOnly ? 4.5f : 11.0f,
+            BOMB_FLASH_COLOR,
+            (isBounceOnly ? 2.5f : 7.5f) * lFade * lFade
+        });
+    }
+}
+
+void IceLanceVFX::submitFireWall(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (currentFrame < 0 || currentFrame >= static_cast<int>(combatFrames.size())) return;
+    if (m_fireWallMesh == INVALID_MESH || !m_fireDecalMesh || !m_fireFlashMesh || !m_fireSmokeMesh) return;
+    (void)camPos;
+
+    constexpr float FIRE_WALL_DURATION = 5.0f;
+    const auto& frameEntities = combatFrames[currentFrame];
+
+    for (size_t eIdx = 0; eIdx < frameEntities.size(); ++eIdx) {
+        const Entidad& e = frameEntities[eIdx];
+        if (!e.isFireWall) continue;
+
+        const float age = (e.animationAge >= 0.0) ? static_cast<float>(e.animationAge) : static_cast<float>(timeSeconds);
+        const float seed = static_cast<float>(e.poolIndex >= 0 ? e.poolIndex * 53 : static_cast<int>(eIdx) * 37) * 0.19f;
+
+        // Tres fases diferenciadas: aparicion (0..0.35s), activa (0.35..4.40s), desaparicion (4.40..5.0s)
+        const float appear = gx_smoothstep(0.0f, 0.35f, age);
+        const float disappear = 1.0f - gx_smoothstep(FIRE_WALL_DURATION - 0.60f, FIRE_WALL_DURATION, age);
+        const float heightFactor = appear * disappear;
+        const float fadeAlpha = appear * disappear;
+        if (fadeAlpha <= 0.01f) continue;
+
+        const glm::vec3 size = e.transform.scale; // [6.0, 2.0, 0.5] acorde al collider BoxZoneCollider
+        const float yaw = e.transform.rot.y;
+        const glm::vec3 rightDir(std::cos(yaw), 0.0f, -std::sin(yaw));
+        const glm::vec3 groundCenter(e.transform.pos.x, 0.02f, e.transform.pos.z);
+
+        // 1. Destello inicial al aparecer (0..0.25s)
+        if (age < 0.25f) {
+            const float fU = age / 0.25f;
+            const float fFade = 1.0f - fU;
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(groundCenter + glm::vec3(0.0f, 0.45f, 0.0f), camRight, camUp, camForward, size.x * 0.55f * (0.7f + 0.5f * fU), seed),
+                glm::vec4(1.0f, 0.85f, 0.42f, 0.85f * fFade),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        // 2. Base incandescente en contacto con el suelo ajustada a [size.x, size.z] (m_fireDecalMesh ya es XZ)
+        glm::mat4 baseMat = glm::translate(glm::mat4(1.0f), groundCenter);
+        baseMat = glm::rotate(baseMat, yaw, glm::vec3(0.0f, 1.0f, 0.0f));
+        baseMat = glm::scale(baseMat, glm::vec3(size.x, 1.0f, size.z * 1.6f));
+        const float pulse = 0.85f + 0.15f * std::sin(age * 6.5f + seed);
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            baseMat,
+            glm::vec4(gx_fract(age * 0.25f), 0.0f, pulse, 0.88f * fadeAlpha),
+            KIND_FIRE_WALL_BASE
+        );
+
+        // 3. Cuerpo principal 3D de llamas (superficies cruzadas y en profundidad)
+        glm::mat4 wallMat = glm::translate(glm::mat4(1.0f), glm::vec3(e.transform.pos.x, 0.0f, e.transform.pos.z));
+        wallMat = glm::rotate(wallMat, yaw, glm::vec3(0.0f, 1.0f, 0.0f));
+        wallMat = glm::scale(wallMat, glm::vec3(size.x, size.y * (0.15f + 0.85f * heightFactor), size.z));
+        renderer.submit(
+            m_fireWallMesh,
+            m_whiteMaterial,
+            wallMat,
+            glm::vec4(gx_fract(age * 0.12f), heightFactor, pulse, 0.92f * fadeAlpha),
+            KIND_FIRE_WALL_FLAME
+        );
+
+        // 4. Chispas y brasas deterministas ascendiendo con turbulencia lateral (cesan al desaparecer)
+        if (age < FIRE_WALL_DURATION - 0.45f) {
+            constexpr int EMBER_COUNT = 14;
+            for (int i = 0; i < EMBER_COUNT; ++i) {
+                const float cycle = age * (0.9f + 0.35f * gx_hash11(static_cast<float>(i) * 3.1f + seed)) + static_cast<float>(i) * 0.17f;
+                const float phase = gx_fract(cycle);
+                const float cycleIdx = std::floor(cycle);
+                const float hx = gx_hash11(static_cast<float>(i) * 11.3f + cycleIdx * 7.1f + seed);
+                const float hz = gx_hash11(static_cast<float>(i) * 19.7f + cycleIdx * 5.3f + seed);
+
+                const float localX = (hx - 0.5f) * size.x * 0.92f;
+                const float turb = std::sin(phase * 9.0f + hx * GX_TAU) * 0.32f;
+                const glm::vec3 ePos = groundCenter + rightDir * (localX + turb) + glm::vec3(0.0f, phase * (size.y * 1.35f), (hz - 0.5f) * size.z);
+                const float eFade = (1.0f - gx_smoothstep(0.55f, 1.0f, phase)) * appear;
+                if (eFade <= 0.01f) continue;
+
+                renderer.submit(
+                    m_fireFlashMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(ePos, camRight, camUp, camForward, 0.16f + 0.12f * (1.0f - phase), hx * GX_TAU + age * 4.0f),
+                    glm::vec4(1.0f, 0.78f - 0.35f * phase, 0.22f, 0.95f * eFade),
+                    KIND_FIRE_FLASH
+                );
+            }
+        }
+
+        // 5. Humo gris oscuro ascendente sobre las llamas
+        constexpr int SMOKE_COUNT = 6;
+        for (int i = 0; i < SMOKE_COUNT; ++i) {
+            const float cycle = age * 0.55f + static_cast<float>(i) * (1.0f / static_cast<float>(SMOKE_COUNT));
+            const float phase = gx_fract(cycle);
+            const float cycleIdx = std::floor(cycle);
+            const float hx = gx_hash11(static_cast<float>(i) * 17.3f + cycleIdx * 13.1f + seed);
+            const float localX = (hx - 0.5f) * size.x * 0.85f;
+            const glm::vec3 sPos = groundCenter + rightDir * localX + glm::vec3(0.0f, size.y * (0.65f + phase * 0.85f), 0.0f);
+            const float sFade = gx_smoothstep(0.0f, 0.20f, phase) * (1.0f - gx_smoothstep(0.45f, 1.0f, phase)) * appear;
+            if (sFade <= 0.01f) continue;
+
+            renderer.submit(
+                m_fireSmokeMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(sPos, camRight, camUp, camForward, 0.95f + phase * 1.25f, hx * GX_TAU + age * 0.5f),
+                glm::vec4(0.24f, 0.24f, 0.26f, 0.36f * sFade),
+                KIND_FIRE_SMOKE
+            );
+        }
+
+        // 6. Luces calidas distribuidas a lo largo del muro (respetando limite de luces)
+        const float lightOffsets[] = { -size.x * 0.32f, 0.0f, size.x * 0.32f };
+        for (int l = 0; l < 3; ++l) {
+            renderer.submitLight({
+                groundCenter + rightDir * lightOffsets[l] + glm::vec3(0.0f, size.y * 0.45f, 0.0f),
+                5.5f,
+                glm::vec3(1.0f, 0.56f, 0.18f),
+                2.2f * pulse * fadeAlpha
+            });
+        }
+    }
+}
+
+void IceLanceVFX::submitTornado(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (currentFrame < 0 || currentFrame >= static_cast<int>(combatFrames.size())) return;
+    if (m_tornadoFunnelMesh == INVALID_MESH || m_tornadoRibbonMesh == INVALID_MESH ||
+        !m_fireDecalMesh || !m_fireSmokeMesh || m_earthRockMesh == INVALID_MESH) return;
+    (void)camPos;
+
+    const auto& frameEntities = combatFrames[currentFrame];
+
+    for (size_t eIdx = 0; eIdx < frameEntities.size(); ++eIdx) {
+        const Entidad& e = frameEntities[eIdx];
+        if (!e.isTornado) continue;
+
+        // Duracion real observada en el replay (se adapta a modificadores de duracion; fallback 5.0 s de spells_zone.json)
+        const float duration = (e.zoneDuration > 0.25) ? static_cast<float>(e.zoneDuration) : 5.0f;
+        const float age = (e.animationAge >= 0.0) ? static_cast<float>(e.animationAge) : static_cast<float>(timeSeconds);
+        const float seed = static_cast<float>(e.poolIndex >= 0 ? (e.poolIndex % 10007) * 37 : static_cast<int>(eIdx) * 53) * 0.17f;
+
+        // Correspondencia exacta con el collider Tornado (radioArriba = 2.0, altura = 4.0, punta en z.posicion)
+        // En entidadDeZona() se guarda pos.y = z.posicion.y + altura * 0.5 y scale = [2, 2, 2].
+        // Anclamos la base al suelo (y = 0) cuando el lanzamiento parte a la altura del mago (~1.0 m).
+        const float radiusTop = (e.transform.scale.x > 0.1f) ? e.transform.scale.x : 2.0f;
+        const float height    = (e.transform.scale.y > 0.1f) ? (e.transform.scale.y * 2.0f) : 4.0f;
+        const float rawBaseY  = e.transform.pos.y - height * 0.5f;
+        const glm::vec3 basePos(
+            e.transform.pos.x,
+            (rawBaseY <= 1.25f) ? 0.02f : rawBaseY,
+            e.transform.pos.z
+        );
+
+        // Tres fases visuales adaptadas a la duracion logica real
+        const float spawnDur   = (std::min)(0.55f, duration * 0.18f);
+        const float despawnDur = (std::min)(0.75f, duration * 0.22f);
+        const float appear     = gx_smoothstep(0.0f, spawnDur, age);
+        const float disappear  = 1.0f - gx_smoothstep(duration - despawnDur, duration, age);
+        const float lifeAlpha  = appear * disappear;
+        if (lifeAlpha <= 0.008f) continue;
+
+        const float growH = 0.16f + 0.84f * gx_smoothstep(0.0f, spawnDur * 1.05f, age) * (0.28f + 0.72f * disappear);
+        const float growR = 0.28f + 0.72f * appear * (0.35f + 0.65f * disappear);
+        const float curHeight = height * growH;
+        const float curRadius = radiusTop * growR;
+        const float tAnim = age + seed * 0.35f;
+
+        // ---------------------------------------------------------------------
+        // 1. Base de contacto con el terreno: remolino de polvo y anillos de viento
+        // ---------------------------------------------------------------------
+        {
+            const float baseRadius = curRadius * (1.28f + 0.10f * std::sin(tAnim * 5.0f));
+            glm::mat4 baseMat = glm::translate(glm::mat4(1.0f), glm::vec3(basePos.x, basePos.y + 0.04f, basePos.z));
+            baseMat = glm::rotate(baseMat, tAnim * 2.6f, glm::vec3(0.0f, 1.0f, 0.0f));
+            baseMat = glm::scale(baseMat, glm::vec3(baseRadius * 2.0f, 1.0f, baseRadius * 2.0f));
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                baseMat,
+                glm::vec4(tAnim, 0.0f, 0.0f, 0.86f * lifeAlpha),
+                KIND_TORNADO_BASE
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. Cuerpo principal 3D en 3 capas concentricas (tecnica de tornado Blue / node_3d.tscn)
+        //    - Capa 0 (nucleo interior): azul pizarra profundo, wobble moderado -> silueta y profundidad
+        //    - Capa 1 (cuerpo medio): turquesa/azul cielo estilizado -> volumen principal
+        //    - Capa 2 (envoltura exterior): franjas blancas luminosas -> contraste cartoon
+        // ---------------------------------------------------------------------
+        struct ShellSpec {
+            float radiusMult;
+            float heightMult;
+            float spinSpeed;
+            float wobbleAmp;
+            float layerVal;
+            float alpha;
+        };
+        const ShellSpec shells[3] = {
+            { 0.56f, 0.94f,  4.4f, 0.11f, 0.00f, 0.80f },
+            { 0.86f, 1.00f,  5.6f, 0.16f, 0.50f, 0.74f },
+            { 1.05f, 1.05f,  6.8f, 0.20f, 1.00f, 0.68f }
+        };
+        for (int s = 0; s < 3; ++s) {
+            const ShellSpec& sh = shells[s];
+            glm::mat4 m = glm::translate(glm::mat4(1.0f), basePos);
+            m = glm::rotate(m, tAnim * sh.spinSpeed + static_cast<float>(s) * 2.094f, glm::vec3(0.0f, 1.0f, 0.0f));
+            m = glm::scale(m, glm::vec3(curRadius * sh.radiusMult, curHeight * sh.heightMult, curRadius * sh.radiusMult));
+            renderer.submit(
+                m_tornadoFunnelMesh,
+                m_whiteMaterial,
+                m,
+                glm::vec4(tAnim + static_cast<float>(s) * 0.7f, sh.wobbleAmp * appear, sh.layerVal, sh.alpha * lifeAlpha),
+                KIND_TORNADO_BODY
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. Corrientes helicoidales 3D independientes (componente visual protagonista)
+        //    5 bandas en espiral ascendente con distintas anchuras, velocidades y fases
+        // ---------------------------------------------------------------------
+        constexpr int RIBBON_COUNT = 5;
+        for (int i = 0; i < RIBBON_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + fi * 4.13f + 1.7f);
+            const float h2 = gx_hash11(seed + fi * 9.27f + 3.1f);
+
+            const float angVel   = 5.2f + 3.2f * h1;
+            const float rScale   = (0.82f + 0.34f * h2) * curRadius;
+            const float hScale   = (0.86f + 0.24f * h1) * curHeight;
+            const float yOffset  = gx_fract(age * (0.35f + 0.18f * h2) + fi / static_cast<float>(RIBBON_COUNT)) * 0.12f * curHeight;
+            const float phase    = (fi / static_cast<float>(RIBBON_COUNT)) * GX_TAU + tAnim * angVel;
+            const float tiltX    = (h1 - 0.5f) * 0.14f;
+            const float tiltZ    = (h2 - 0.5f) * 0.14f;
+
+            glm::mat4 rMat = glm::translate(glm::mat4(1.0f), basePos + glm::vec3(0.0f, yOffset, 0.0f));
+            rMat = glm::rotate(rMat, phase, glm::vec3(0.0f, 1.0f, 0.0f));
+            rMat = glm::rotate(rMat, tiltX, glm::vec3(1.0f, 0.0f, 0.0f));
+            rMat = glm::rotate(rMat, tiltZ, glm::vec3(0.0f, 0.0f, 1.0f));
+            rMat = glm::scale(rMat, glm::vec3(rScale, hScale, rScale));
+
+            const float ribbonTint = 0.35f + 0.65f * h2; // mezcla entre turquesa y blanco brillante
+            renderer.submit(
+                m_tornadoRibbonMesh,
+                m_whiteMaterial,
+                rMat,
+                glm::vec4(tAnim * (0.9f + 0.3f * h1), 0.16f * appear, ribbonTint, 0.88f * lifeAlpha),
+                KIND_TORNADO_RIBBON
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. Pequenas piedras/fragmentos 3D orbitando en trayectoria helicoidal ascendente
+        // ---------------------------------------------------------------------
+        constexpr int ROCK_COUNT = 8;
+        for (int i = 0; i < ROCK_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 31.0f + fi * 5.71f);
+            const float h2 = gx_hash11(seed + 67.0f + fi * 8.33f);
+            const float cycle = gx_fract(age * (0.42f + 0.25f * h1) + fi / static_cast<float>(ROCK_COUNT));
+            const float rockFade = gx_smoothstep(0.0f, 0.15f, cycle) * (1.0f - gx_smoothstep(0.78f, 1.0f, cycle)) * lifeAlpha;
+            if (rockFade <= 0.02f) continue;
+
+            const float yNorm = 0.06f + cycle * 0.90f;
+            const float orbitR = (0.28f + 0.92f * std::pow(yNorm, 1.25f)) * curRadius * (0.95f + 0.28f * h2);
+            const float theta = h2 * GX_TAU + 8.5f * yNorm + tAnim * (4.6f + 2.4f * h1);
+            const glm::vec3 rPos = basePos + glm::vec3(std::cos(theta) * orbitR, yNorm * curHeight, std::sin(theta) * orbitR);
+            const float rockScale = (0.075f + 0.075f * h1) * (0.65f + 0.35f * appear) * rockFade;
+
+            glm::mat4 dMat = glm::translate(glm::mat4(1.0f), rPos);
+            dMat = glm::rotate(dMat, tAnim * (4.0f + 3.0f * h2) + fi, glm::vec3(0.6f, 1.0f, 0.3f));
+            dMat = glm::scale(dMat, glm::vec3(rockScale * 1.15f, rockScale * 0.85f, rockScale));
+            renderer.submit(
+                m_earthRockMesh,
+                m_whiteMaterial,
+                dMat,
+                glm::vec4(0.56f + 0.14f * h1, 0.54f + 0.12f * h2, 0.50f + 0.10f * h1, 0.92f * rockFade),
+                0
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. Polvo giratorio en la base y remolinos secundarios en suspension
+        // ---------------------------------------------------------------------
+        constexpr int DUST_COUNT = 8;
+        for (int i = 0; i < DUST_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 113.0f + fi * 6.19f);
+            const float h2 = gx_hash11(seed + 149.0f + fi * 11.41f);
+            const float cycle = gx_fract(age * (0.62f + 0.28f * h1) + fi / static_cast<float>(DUST_COUNT));
+            const float dFade = gx_smoothstep(0.0f, 0.18f, cycle) * (1.0f - gx_smoothstep(0.52f, 1.0f, cycle)) * lifeAlpha;
+            if (dFade <= 0.015f) continue;
+
+            // Polvo que sale radialmente en la base y sube ligeramente girando
+            const float ang = h2 * GX_TAU + tAnim * (3.2f + 1.8f * h1);
+            const float rad = (0.35f + cycle * 0.95f) * curRadius;
+            const float yP  = (0.12f + cycle * 0.85f * (0.5f + 0.5f * h1)) * (curHeight * 0.38f);
+            const glm::vec3 dPos = basePos + glm::vec3(std::cos(ang) * rad, yP, std::sin(ang) * rad);
+            const float dSize = (0.55f + 0.75f * cycle) * (0.75f + 0.35f * h2);
+
+            renderer.submit(
+                m_fireSmokeMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(dPos, camRight, camUp, camForward, dSize, ang * 0.7f),
+                glm::vec4(0.76f, 0.82f, 0.86f, 0.34f * dFade),
+                KIND_FIRE_SMOKE
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. Trazos de viento rapidos y pequenos remolinos secundarios en el borde
+        // ---------------------------------------------------------------------
+        constexpr int STREAK_COUNT = 6;
+        for (int i = 0; i < STREAK_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 211.0f + fi * 7.87f);
+            const float h2 = gx_hash11(seed + 257.0f + fi * 13.03f);
+            const float cycle = gx_fract(age * (0.78f + 0.32f * h2) + fi / static_cast<float>(STREAK_COUNT));
+            const float sFade = gx_smoothstep(0.0f, 0.16f, cycle) * (1.0f - gx_smoothstep(0.65f, 1.0f, cycle)) * lifeAlpha;
+            if (sFade <= 0.015f) continue;
+
+            const float yNorm = 0.15f + cycle * 0.82f;
+            const float rad   = (0.30f + 0.95f * std::pow(yNorm, 1.3f)) * curRadius * 1.14f;
+            const float ang   = h1 * GX_TAU + tAnim * (6.4f + 2.5f * h2);
+            const glm::vec3 sPos = basePos + glm::vec3(std::cos(ang) * rad, yNorm * curHeight, std::sin(ang) * rad);
+
+            // Quad inclinado tangente a la orbita (m_fireFlashMesh vive en plano XY -> estiramos en X)
+            glm::mat4 sMat = glm::translate(glm::mat4(1.0f), sPos);
+            sMat = glm::rotate(sMat, -ang + 1.5707963f, glm::vec3(0.0f, 1.0f, 0.0f));
+            sMat = glm::rotate(sMat, 0.28f, glm::vec3(0.0f, 0.0f, 1.0f));
+            sMat = glm::scale(sMat, glm::vec3(0.95f + 0.45f * h1, 0.18f + 0.06f * h2, 1.0f));
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                sMat,
+                glm::vec4(tAnim, 0.0f, 0.85f, 0.62f * sFade),
+                KIND_TORNADO_RIBBON
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. Luz ambiental turquesa suave acompañando al tornado
+        // ---------------------------------------------------------------------
+        const float pulse = 0.88f + 0.12f * std::sin(tAnim * 7.0f);
+        renderer.submitLight({
+            basePos + glm::vec3(0.0f, curHeight * 0.45f, 0.0f),
+            curRadius * 3.0f,
+            glm::vec3(0.42f, 0.82f, 1.0f),
+            1.35f * pulse * lifeAlpha
+        });
+    }
+}
+
+void IceLanceVFX::submitMeteorWarning(
+    Renderer& renderer,
+    const glm::vec3& impactPos,
+    float radius,
+    float proximity,
+    float age,
+    float seed,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward) const
+{
+    if (!m_fireDecalMesh || !m_fireFlashMesh) return;
+
+    const float appear = gx_smoothstep(0.0f, 0.14f, age);
+    const float prox = gx_clamp(proximity, 0.0f, 1.0f);
+    const float scale = radius * 2.0f * (0.78f + 0.22f * appear);
+
+    // Anillo runico naranja-rojizo en el suelo (m_fireDecalMesh ya esta en el plano horizontal XZ)
+    glm::mat4 warnMat = glm::translate(glm::mat4(1.0f), glm::vec3(impactPos.x, 0.05f, impactPos.z));
+    warnMat = glm::rotate(warnMat, age * (0.45f + 0.65f * prox) + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+    warnMat = glm::scale(warnMat, glm::vec3(scale, 1.0f, scale));
+    renderer.submit(
+        m_fireDecalMesh,
+        m_whiteMaterial,
+        warnMat,
+        glm::vec4(age, prox, 0.0f, (0.68f + 0.28f * prox) * appear),
+        KIND_METEOR_WARNING
+    );
+
+    // Pequenas particulas / brasas ascendentes alrededor del perimetro del indicador
+    constexpr int WARN_SPARKS = 10;
+    for (int i = 0; i < WARN_SPARKS; ++i) {
+        const float fi = static_cast<float>(i);
+        const float h1 = gx_hash11(seed + fi * 4.37f + 7.0f);
+        const float h2 = gx_hash11(seed + fi * 8.91f + 13.0f);
+        const float cycle = gx_fract(age * (1.15f + 0.75f * prox + 0.35f * h1) + fi / static_cast<float>(WARN_SPARKS));
+        const float sFade = gx_smoothstep(0.0f, 0.18f, cycle) * (1.0f - gx_smoothstep(0.62f, 1.0f, cycle)) * appear;
+        if (sFade <= 0.02f) continue;
+
+        const float ang = h2 * GX_TAU + age * 1.4f;
+        const float r = radius * (0.55f + 0.42f * h1);
+        const glm::vec3 sPos(impactPos.x + std::cos(ang) * r, 0.12f + cycle * (1.45f + 1.1f * prox), impactPos.z + std::sin(ang) * r);
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(sPos, camRight, camUp, camForward, 0.20f + 0.16f * prox, ang),
+            glm::vec4(1.0f, 0.65f + 0.30f * prox, 0.22f, 0.90f * sFade),
+            KIND_FIRE_FLASH
+        );
+    }
+}
+
+void IceLanceVFX::submitMeteorCastAndFlight(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (currentFrame < 0 || currentFrame >= static_cast<int>(combatFrames.size())) return;
+    if (m_meteorRockMesh == INVALID_MESH || m_meteorConeMesh == INVALID_MESH ||
+        !m_fireOrbMesh || !m_fireFlameMesh || !m_fireSmokeMesh || !m_fireFlashMesh) return;
+    (void)camPos;
+
+    constexpr float METEOR_AOE_RADIUS = 5.0f; // radio logico en db/spells.json ("zone": {"radius": 5.0})
+    const auto& frameEntities = combatFrames[currentFrame];
+
+    for (size_t eIdx = 0; eIdx < frameEntities.size(); ++eIdx) {
+        const Entidad& e = frameEntities[eIdx];
+        if (!e.isMeteor) continue;
+
+        const float age = (e.animationAge >= 0.0) ? static_cast<float>(e.animationAge) : static_cast<float>(timeSeconds);
+        const float seed = static_cast<float>(e.poolIndex >= 0 ? (e.poolIndex % 10007) * 41 : static_cast<int>(eIdx) * 61) * 0.13f;
+        const glm::vec3 pos = e.transform.pos;
+
+        // Direccion real de desplazamiento a partir del frame anterior (o rotacion del replay)
+        glm::vec3 flightDir(0.0f, -1.0f, 0.0f);
+        if (currentFrame > 0 && e.poolIndex >= 0) {
+            for (const Entidad& prev : combatFrames[currentFrame - 1]) {
+                if (prev.isMeteor && prev.poolIndex == e.poolIndex) {
+                    const glm::vec3 d = pos - prev.transform.pos;
+                    if (glm::length(d) > 1e-4f) flightDir = glm::normalize(d);
+                    break;
+                }
+            }
+        } else {
+            const float cp = std::cos(e.transform.rot.x);
+            const glm::vec3 d(std::sin(e.transform.rot.y) * cp, -std::sin(e.transform.rot.x), std::cos(e.transform.rot.y) * cp);
+            if (glm::length(d) > 1e-4f) flightDir = glm::normalize(d);
+        }
+
+        // Proyeccion determinista del punto de impacto y proximidad (0..1) mirando adelante en el replay
+        glm::vec3 landingPos(pos.x, 0.0f, pos.z);
+        float proximity = 0.5f;
+        if (e.poolIndex >= 0) {
+            int lastSeenFrame = currentFrame;
+            glm::vec3 lastSeenPos = pos;
+            const int maxLookahead = (std::min)(static_cast<int>(combatFrames.size()) - 1, currentFrame + 180);
+            for (int f = currentFrame + 1; f <= maxLookahead; ++f) {
+                bool found = false;
+                for (const Entidad& fut : combatFrames[f]) {
+                    if (fut.isMeteor && fut.poolIndex == e.poolIndex) {
+                        lastSeenFrame = f;
+                        lastSeenPos = fut.transform.pos;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) break;
+            }
+            landingPos = glm::vec3(lastSeenPos.x, 0.0f, lastSeenPos.z);
+            const float remainSec = static_cast<float>(lastSeenFrame - currentFrame) * CombatSimulation::SECONDS_PER_TICK;
+            const float totalSec = (std::max)(0.25f, age + remainSec);
+            proximity = gx_clamp(age / totalSec, 0.0f, 1.0f);
+        }
+
+        // 1. Indicador previo al impacto en el suelo (desaparece automaticamente al impactar)
+        submitMeteorWarning(renderer, landingPos, METEOR_AOE_RADIUS, proximity, age, seed, camRight, camUp, camForward);
+
+        // 2. Cuerpo del meteorito: roca volcanica 3D con grietas Voronoi incandescentes y rotacion dinamica
+        const float rockRadius = 1.05f; // acorde al collider esferico de vuelo (radious = 1.0)
+        const glm::vec3 spinAxis = glm::normalize(glm::vec3(0.45f, 0.72f, 0.53f));
+        glm::mat4 rockMat = glm::translate(glm::mat4(1.0f), pos);
+        rockMat = glm::rotate(rockMat, age * 5.2f + seed, spinAxis);
+        rockMat = glm::scale(rockMat, glm::vec3(rockRadius));
+        renderer.submit(
+            m_meteorRockMesh,
+            m_whiteMaterial,
+            rockMat,
+            glm::vec4(age, 1.15f, seed, 1.0f),
+            KIND_METEOR_ROCK
+        );
+
+        // 3. Envoltura de fuego 3D (cono Mach orientado en sentido contrario al desplazamiento)
+        glm::vec3 upRef = (std::abs(flightDir.y) > 0.95f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 sideX = glm::normalize(glm::cross(upRef, flightDir));
+        const glm::vec3 sideY = glm::normalize(glm::cross(flightDir, sideX));
+        glm::mat4 coneOrient(1.0f);
+        coneOrient[0] = glm::vec4(sideX, 0.0f);
+        coneOrient[1] = glm::vec4(sideY, 0.0f);
+        coneOrient[2] = glm::vec4(flightDir, 0.0f);
+        coneOrient[3] = glm::vec4(pos, 1.0f);
+
+        glm::mat4 coneMat = glm::scale(coneOrient, glm::vec3(1.18f, 1.18f, 1.15f));
+        renderer.submit(
+            m_meteorConeMesh,
+            m_whiteMaterial,
+            coneMat,
+            glm::vec4(age, 0.0f, 0.0f, 0.94f),
+            KIND_METEOR_FLAME
+        );
+
+        // Nucleo incandescente rodeando el frente del meteorito
+        glm::mat4 coreMat = glm::translate(glm::mat4(1.0f), pos + flightDir * 0.25f);
+        coreMat = glm::scale(coreMat, glm::vec3(1.28f));
+        renderer.submit(
+            m_fireOrbMesh,
+            m_whiteMaterial,
+            coreMat,
+            glm::vec4(1.0f, 0.72f, 0.25f, 0.42f),
+            KIND_FIRE_ORB
+        );
+
+        // 4. Estela larga y dinamica siguiendo el historial REAL del replay (fuego, humo, brasas y fragmentos)
+        constexpr int METEOR_TRAIL_TICKS = 28;
+        const int trailStart = (std::max)(0, currentFrame - METEOR_TRAIL_TICKS);
+        for (int f = currentFrame - 1; f >= trailStart; --f) {
+            const int back = currentFrame - f;
+            const float ratio = 1.0f - static_cast<float>(back) / static_cast<float>(METEOR_TRAIL_TICKS + 1);
+            for (const Entidad& prevE : combatFrames[f]) {
+                if (!prevE.isMeteor || prevE.poolIndex != e.poolIndex) continue;
+                const glm::vec3 p = prevE.transform.pos;
+                const float h1 = gx_hash11(static_cast<float>(f) * 3.17f + seed);
+                const float h2 = gx_hash11(static_cast<float>(f) * 7.83f + seed);
+                const glm::vec3 jitter = (sideX * (h1 - 0.5f) + sideY * (h2 - 0.5f)) * (0.85f * (1.0f - ratio));
+
+                // Llamas de estela en los primeros 16 ticks
+                if (back <= 16 && (back % 2 == 0)) {
+                    const float fRatio = 1.0f - static_cast<float>(back) / 17.0f;
+                    renderer.submit(
+                        m_fireFlameMesh,
+                        m_whiteMaterial,
+                        makeRotatedBillboardMatrix(p + jitter * 0.5f, camRight, camUp, camForward, 1.55f * (0.45f + 0.75f * fRatio), h1 * GX_TAU + age * 6.0f),
+                        glm::vec4(1.0f, 0.35f + 0.50f * fRatio, 0.12f, 0.72f * fRatio),
+                        KIND_FIRE_FLAME
+                    );
+                }
+                // Humo oscuro volcánico a lo largo de toda la estela
+                if (back % 3 == 0) {
+                    const float sSize = 1.20f + (1.0f - ratio) * 1.95f;
+                    renderer.submit(
+                        m_fireSmokeMesh,
+                        m_whiteMaterial,
+                        makeRotatedBillboardMatrix(p + jitter, camRight, camUp, camForward, sSize, h2 * GX_TAU + age * 0.8f),
+                        glm::vec4(0.18f, 0.14f, 0.20f, 0.44f * ratio),
+                        KIND_FIRE_SMOKE
+                    );
+                }
+                // Brasas incandescentes
+                if (back % 2 == 1) {
+                    const glm::vec3 emberPos = p + jitter * 1.6f;
+                    renderer.submit(
+                        m_fireFlashMesh,
+                        m_whiteMaterial,
+                        makeRotatedBillboardMatrix(emberPos, camRight, camUp, camForward, 0.26f * ratio + 0.08f, h1 * GX_TAU),
+                        glm::vec4(1.0f, 0.82f, 0.32f, 0.92f * ratio),
+                        KIND_FIRE_FLASH
+                    );
+                }
+                // Pequenos fragmentos de roca desprendidos
+                if (back % 7 == 0 && m_earthRockMesh != INVALID_MESH) {
+                    glm::mat4 shardMat = glm::translate(glm::mat4(1.0f), p + jitter * 1.4f);
+                    shardMat = glm::rotate(shardMat, age * 6.0f + h1 * GX_TAU, spinAxis);
+                    shardMat = glm::scale(shardMat, glm::vec3((0.14f + 0.12f * h2) * ratio));
+                    renderer.submit(
+                        m_earthRockMesh,
+                        m_whiteMaterial,
+                        shardMat,
+                        glm::vec4(age, 0.75f * ratio, h1, 0.95f * ratio),
+                        KIND_METEOR_ROCK
+                    );
+                }
+                break;
+            }
+        }
+
+        // 5. Luz puntual calida acompañando la caida del meteorito
+        renderer.submitLight({
+            pos,
+            9.5f,
+            glm::vec3(1.0f, 0.58f, 0.18f),
+            3.2f
+        });
+    }
+}
+
+void IceLanceVFX::submitMeteorImpact(
+    Renderer& renderer,
+    const ImpactVFX& impact,
+    float age,
+    bool isBounceOnly,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward) const
+{
+    if (!m_fireDecalMesh || !m_fireOrbMesh || !m_fireFlameMesh || !m_fireSmokeMesh || !m_fireFlashMesh) return;
+    (void)camPos;
+
+    const float duration = (impact.duration > 0.2f) ? impact.duration : 3.80f;
+    const float progress = gx_clamp(age / duration, 0.0f, 1.0f);
+    if (progress >= 1.0f) return;
+
+    const glm::vec3 center = impact.position;
+    const glm::vec3 groundCenter(center.x, 0.04f, center.z);
+    const glm::vec3 normal = (glm::length(impact.normal) > 0.001f) ? glm::normalize(impact.normal) : glm::vec3(0.0f, 1.0f, 0.0f);
+    const float seed = static_cast<float>((impact.startTick * 79) % 997) * 0.17f;
+    constexpr float AOE_R = 5.0f; // corresponde al radio logico AoE de meteor
+
+    // Orientacion siempre horizontal sobre el suelo para crater y ondas expansivas (evita planos verticales si golpea a un mago)
+    const glm::vec3 groundNormal = (normal.y >= 0.65f) ? normal : glm::vec3(0.0f, 1.0f, 0.0f);
+    glm::vec3 upRef = (std::abs(groundNormal.y) > 0.95f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+    const glm::vec3 tanX = glm::normalize(glm::cross(upRef, groundNormal));
+    const glm::vec3 tanZ = glm::normalize(glm::cross(tanX, groundNormal));
+    glm::mat4 surfBasis(1.0f);
+    surfBasis[0] = glm::vec4(tanX, 0.0f);
+    surfBasis[1] = glm::vec4(groundNormal, 0.0f);
+    surfBasis[2] = glm::vec4(tanZ, 0.0f);
+
+    // -------------------------------------------------------------------------
+    // 1. Destello inicial masivo blanco-amarillo + pilar vertical de plasma (0..0.42 s)
+    // -------------------------------------------------------------------------
+    if (age < 0.42f) {
+        const float fU = age / 0.42f;
+        const float fFade = 1.0f - gx_smoothstep(0.15f, 1.0f, fU);
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(center + glm::vec3(0.0f, 1.2f, 0.0f), camRight, camUp, camForward, (3.8f + 5.2f * fU), seed),
+            glm::vec4(1.0f, 0.94f - 0.25f * fU, 0.68f, 0.98f * fFade),
+            KIND_FIRE_FLASH
+        );
+        // Pilar vertical de impacto (como skyPillar en Meteor Strike)
+        if (!isBounceOnly && m_meteorConeMesh != INVALID_MESH) {
+            glm::mat4 pilMat = glm::translate(glm::mat4(1.0f), groundCenter);
+            pilMat = glm::rotate(pilMat, 1.5707963f, glm::vec3(1.0f, 0.0f, 0.0f)); // apunta +Y hacia arriba
+            pilMat = glm::scale(pilMat, glm::vec3(1.8f * (1.0f - 0.55f * fU), 1.8f * (1.0f - 0.55f * fU), 2.1f * (0.4f + 0.8f * fU)));
+            renderer.submit(
+                m_meteorConeMesh,
+                m_whiteMaterial,
+                pilMat,
+                glm::vec4(age, fU * 0.75f, 0.0f, 0.88f * fFade),
+                KIND_METEOR_FLAME
+            );
+        }
+    }
+
+    if (isBounceOnly) {
+        renderer.submitLight({ center, 7.5f, glm::vec3(1.0f, 0.65f, 0.22f), 2.8f * (1.0f - progress) });
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Explosion principal: domo de plasma 3D + multiples capas de llamas turbulentas
+    // -------------------------------------------------------------------------
+    if (age < 1.35f) {
+        const float eU = age / 1.35f;
+        const float domeScale = AOE_R * (0.28f + 0.78f * std::pow(eU, 0.48f));
+        const float domeFade = 1.0f - gx_smoothstep(0.42f, 1.0f, eU);
+        glm::mat4 domeMat = glm::translate(glm::mat4(1.0f), groundCenter + glm::vec3(0.0f, domeScale * 0.24f, 0.0f));
+        domeMat = glm::scale(domeMat, glm::vec3(domeScale, domeScale * 0.82f, domeScale));
+        renderer.submit(
+            m_fireOrbMesh,
+            m_whiteMaterial,
+            domeMat,
+            glm::vec4(age, gx_smoothstep(0.28f, 0.98f, eU), 0.0f, 0.88f * domeFade),
+            KIND_METEOR_FLAME
+        );
+
+        // Capas de llamas turbulentas expandiendose dentro del radio AoE
+        constexpr int FIRE_PLUMES = 12;
+        for (int i = 0; i < FIRE_PLUMES; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + fi * 5.13f);
+            const float h2 = gx_hash11(seed + fi * 11.73f);
+            const float ang = (fi / static_cast<float>(FIRE_PLUMES)) * GX_TAU + h1 * 0.45f;
+            const float dist = AOE_R * (0.18f + 0.68f * std::pow(eU, 0.55f)) * (0.75f + 0.35f * h2);
+            const float yP = 0.55f + eU * (2.6f + 1.8f * h1);
+            const glm::vec3 fPos = groundCenter + glm::vec3(std::cos(ang) * dist, yP, std::sin(ang) * dist);
+            const float fSize = (2.1f + 1.6f * h2) * (0.65f + 0.65f * eU);
+            const float fAlpha = (1.0f - gx_smoothstep(0.38f, 1.0f, eU)) * 0.82f;
+            if (fAlpha <= 0.02f) continue;
+
+            renderer.submit(
+                m_fireFlameMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(fPos, camRight, camUp, camForward, fSize, ang + age * 2.5f),
+                glm::vec4(1.0f, 0.45f + 0.45f * (1.0f - eU), 0.14f, fAlpha),
+                KIND_FIRE_FLAME
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Doble onda expansiva sobre la superficie de impacto
+    // -------------------------------------------------------------------------
+    if (age < 1.15f) {
+        const float w1 = age / 1.15f;
+        const float r1 = AOE_R * (0.35f + 1.15f * std::pow(w1, 0.62f));
+        glm::mat4 m1 = glm::translate(glm::mat4(1.0f), groundCenter + groundNormal * 0.08f) * surfBasis;
+        m1 = glm::scale(m1, glm::vec3(r1 * 2.0f));
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            m1,
+            glm::vec4(1.0f, 0.76f, 0.30f, 0.92f * (1.0f - gx_smoothstep(0.35f, 1.0f, w1))),
+            KIND_BOMB_RING
+        );
+    }
+    if (age >= 0.14f && age < 1.35f) {
+        const float w2 = (age - 0.14f) / 1.21f;
+        const float r2 = AOE_R * (0.28f + 1.40f * std::pow(w2, 0.68f));
+        glm::mat4 m2 = glm::translate(glm::mat4(1.0f), groundCenter + groundNormal * 0.14f) * surfBasis;
+        m2 = glm::scale(m2, glm::vec3(r2 * 2.0f));
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            m2,
+            glm::vec4(1.0f, 0.48f, 0.16f, 0.72f * (1.0f - gx_smoothstep(0.28f, 1.0f, w2))),
+            KIND_BOMB_RING
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Fragmentos de roca volcanica con fisica parabolica y rebotes visuales
+    // -------------------------------------------------------------------------
+    if (age < 2.60f && m_earthRockMesh != INVALID_MESH) {
+        constexpr int FRAG_COUNT = 18;
+        constexpr float GRAV = 18.0f;
+        for (int i = 0; i < FRAG_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 19.0f + fi * 4.71f);
+            const float h2 = gx_hash11(seed + 53.0f + fi * 9.13f);
+            const float h3 = gx_hash11(seed + 89.0f + fi * 13.37f);
+
+            const float ang = (fi / static_cast<float>(FRAG_COUNT)) * GX_TAU + (h1 - 0.5f) * 0.4f;
+            const float vHoriz = 3.2f + 5.8f * h2;
+            const float vVert0 = 5.5f + 6.5f * h3;
+            const float tHit1  = (2.0f * vVert0) / GRAV;
+            const float bounceE = 0.42f;
+
+            float yPos = 0.0f;
+            float rDist = vHoriz * age;
+            if (age <= tHit1) {
+                yPos = vVert0 * age - 0.5f * GRAV * age * age;
+            } else {
+                // Primer rebote contra el suelo con restitucion y friccion horizontal
+                const float dt1 = age - tHit1;
+                const float vVert1 = vVert0 * bounceE;
+                const float tHit2 = (2.0f * vVert1) / GRAV;
+                rDist = vHoriz * tHit1 + (vHoriz * 0.58f) * (std::min)(dt1, tHit2 + 0.25f);
+                if (dt1 <= tHit2) {
+                    yPos = vVert1 * dt1 - 0.5f * GRAV * dt1 * dt1;
+                } else {
+                    yPos = 0.08f;
+                }
+            }
+            const float fragAlpha = 1.0f - gx_smoothstep(1.75f, 2.55f, age);
+            if (fragAlpha <= 0.02f) continue;
+
+            const float fScale = (0.18f + 0.24f * h1) * (0.45f + 0.55f * fragAlpha);
+            const glm::vec3 fPos = groundCenter + glm::vec3(std::cos(ang) * rDist, (std::max)(0.08f, yPos + fScale * 0.5f), std::sin(ang) * rDist);
+            const float rockHeat = (1.0f - gx_smoothstep(0.0f, 1.55f, age)) * 0.95f;
+
+            glm::mat4 rMat = glm::translate(glm::mat4(1.0f), fPos);
+            rMat = glm::rotate(rMat, age * (4.5f + 5.0f * h2) + fi, glm::normalize(glm::vec3(h1 + 0.1f, h2 + 0.1f, h3 + 0.1f)));
+            rMat = glm::scale(rMat, glm::vec3(fScale * 1.15f, fScale * 0.85f, fScale));
+            renderer.submit(
+                m_earthRockMesh,
+                m_whiteMaterial,
+                rMat,
+                glm::vec4(age, rockHeat, h1, fragAlpha),
+                KIND_METEOR_ROCK
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Nubes de humo volcanico ascendente y polvo radial
+    // -------------------------------------------------------------------------
+    if (age < 3.10f) {
+        const float sU = age / 3.10f;
+        constexpr int SMOKE_CLOUDS = 14;
+        for (int i = 0; i < SMOKE_CLOUDS; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 131.0f + fi * 6.31f);
+            const float h2 = gx_hash11(seed + 173.0f + fi * 10.17f);
+            const float ang = (fi / static_cast<float>(SMOKE_CLOUDS)) * GX_TAU + h1 * 0.5f;
+            const float rad = AOE_R * (0.22f + 0.88f * std::pow(sU, 0.55f)) * (0.65f + 0.50f * h2);
+            const float yP  = (0.45f + sU * (3.6f + 2.2f * h1));
+            const float sAlpha = gx_smoothstep(0.02f, 0.16f, sU) * (1.0f - gx_smoothstep(0.52f, 1.0f, sU)) * 0.52f;
+            if (sAlpha <= 0.015f) continue;
+
+            const glm::vec3 sPos = groundCenter + glm::vec3(std::cos(ang) * rad, yP, std::sin(ang) * rad);
+            const float sSize = (1.8f + 2.4f * sU) * (0.75f + 0.45f * h1);
+            renderer.submit(
+                m_fireSmokeMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(sPos, camRight, camUp, camForward, sSize, ang + age * 0.45f),
+                glm::vec4(0.20f + 0.12f * h2, 0.16f + 0.10f * h2, 0.22f + 0.10f * h1, sAlpha),
+                KIND_FIRE_SMOKE
+            );
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Crater de impacto temporal con grietas radiales de lava y brasas residuales
+    // -------------------------------------------------------------------------
+    {
+        const float craterAppear = gx_smoothstep(0.0f, 0.12f, age);
+        const float craterHeat = 1.0f - gx_smoothstep(0.18f, 0.88f, progress);
+        const float craterDissolve = gx_smoothstep(0.68f, 1.0f, progress);
+        const float craterSize = AOE_R * 2.15f * (0.65f + 0.35f * craterAppear);
+
+        glm::mat4 crMat = glm::translate(glm::mat4(1.0f), groundCenter + groundNormal * 0.02f) * surfBasis;
+        crMat = glm::scale(crMat, glm::vec3(craterSize));
+        renderer.submit(
+            m_fireDecalMesh,
+            m_whiteMaterial,
+            crMat,
+            glm::vec4(age, craterHeat, craterDissolve, 0.96f * craterAppear),
+            KIND_METEOR_CRATER
+        );
+
+        // Brasas residuales ascendiendo lentamente del crater
+        constexpr int CRATER_EMBERS = 12;
+        const float emberEnv = (1.0f - gx_smoothstep(0.65f, 1.0f, progress));
+        if (emberEnv > 0.02f) {
+            for (int i = 0; i < CRATER_EMBERS; ++i) {
+                const float fi = static_cast<float>(i);
+                const float h1 = gx_hash11(seed + 223.0f + fi * 5.87f);
+                const float h2 = gx_hash11(seed + 271.0f + fi * 11.13f);
+                const float cycle = gx_fract(age * (0.48f + 0.25f * h1) + fi / static_cast<float>(CRATER_EMBERS));
+                const float eFade = gx_smoothstep(0.0f, 0.16f, cycle) * (1.0f - gx_smoothstep(0.58f, 1.0f, cycle)) * emberEnv;
+                if (eFade <= 0.02f) continue;
+
+                const float ang = h2 * GX_TAU;
+                const float rad = AOE_R * (0.12f + 0.72f * h1);
+                const glm::vec3 ePos = groundCenter + glm::vec3(std::cos(ang) * rad + std::sin(age * 3.0f + fi) * 0.25f, 0.15f + cycle * 2.8f, std::sin(ang) * rad);
+                renderer.submit(
+                    m_fireFlashMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(ePos, camRight, camUp, camForward, 0.20f + 0.14f * (1.0f - cycle), ang),
+                    glm::vec4(1.0f, 0.62f + 0.30f * (1.0f - cycle), 0.18f, 0.92f * eFade),
+                    KIND_FIRE_FLASH
+                );
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Luz puntual intensa que decae hacia el resplandor de las brasas del crater
+    // -------------------------------------------------------------------------
+    const float flashBoost = (age < 0.40f) ? (1.0f - age / 0.40f) * 5.2f : 0.0f;
+    const float craterGlow = (1.0f - gx_smoothstep(0.25f, 0.95f, progress)) * 2.4f;
+    renderer.submitLight({
+        groundCenter + glm::vec3(0.0f, 1.8f, 0.0f),
+        AOE_R * 2.8f,
+        glm::vec3(1.0f, 0.56f + 0.28f * (age < 0.40f ? 1.0f : 0.0f), 0.18f),
+        flashBoost + craterGlow
+    });
+}
+
+void IceLanceVFX::submitThunderStorm(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (currentFrame < 0 || currentFrame >= static_cast<int>(combatFrames.size())) return;
+    if (!m_fireDecalMesh || !m_fireFlashMesh || !m_fireSmokeMesh) return;
+
+    const auto& frameEntities = combatFrames[currentFrame];
+
+    // Helper para dibujar un rayo electrico quebrado 3D entre p0 y p1 con jitter cuantizado estilo anime (18 Hz)
+    auto submitElectricChain = [&](
+        const glm::vec3& p0,
+        const glm::vec3& p1,
+        int segments,
+        float jitterAmp,
+        float width,
+        float alpha,
+        float chainSeed,
+        float snapStep)
+    {
+        if (alpha <= 0.015f || segments < 1) return;
+        const glm::vec3 delta = p1 - p0;
+        const float totalLen = glm::length(delta);
+        if (totalLen < 0.01f) return;
+        const glm::vec3 dir = delta / totalLen;
+        const glm::vec3 upRef = (std::abs(dir.y) > 0.92f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 perpA = glm::normalize(glm::cross(dir, upRef));
+        const glm::vec3 perpB = glm::normalize(glm::cross(dir, perpA));
+
+        glm::vec3 prev = p0;
+        for (int s = 1; s <= segments; ++s) {
+            const float h = static_cast<float>(s) / static_cast<float>(segments);
+            glm::vec3 cur = glm::mix(p0, p1, h);
+            if (s < segments) {
+                const float env = std::sin(h * GX_PI);
+                const float jA = (gx_hash11(snapStep * 13.7f + chainSeed * 7.3f + static_cast<float>(s) * 5.1f) * 2.0f - 1.0f) * jitterAmp * env;
+                const float jB = (gx_hash11(snapStep * 19.3f + chainSeed * 11.1f + static_cast<float>(s) * 8.9f) * 2.0f - 1.0f) * jitterAmp * env;
+                cur += perpA * jA + perpB * jB;
+            }
+            const glm::vec3 segVec = cur - prev;
+            const float segLen = glm::length(segVec);
+            if (segLen > 0.005f) {
+                const glm::vec3 mid = (prev + cur) * 0.5f;
+                const float segWidth = width * (0.65f + 0.45f * std::sin(h * GX_PI));
+                renderer.submit(
+                    m_fireFlashMesh,
+                    m_whiteMaterial,
+                    makeAlignedBillboardMatrix(mid, segVec / segLen, camPos, camRight, segWidth, segLen * 1.18f),
+                    glm::vec4(0.32f, 0.72f, 1.0f, alpha),
+                    KIND_LIGHTNING_BOLT
+                );
+            }
+            prev = cur;
+        }
+    };
+
+    for (size_t eIdx = 0; eIdx < frameEntities.size(); ++eIdx) {
+        const Entidad& e = frameEntities[eIdx];
+        if (!e.isThunderStorm) continue;
+
+        const float duration = (e.zoneDuration > 0.25) ? static_cast<float>(e.zoneDuration) : 4.5f;
+        const float age = (e.animationAge >= 0.0) ? static_cast<float>(e.animationAge) : static_cast<float>(timeSeconds);
+        const float seed = static_cast<float>(e.poolIndex >= 0 ? (e.poolIndex % 10007) * 43 : static_cast<int>(eIdx) * 59) * 0.19f;
+
+        const float stormRadius = (e.transform.scale.x > 0.8f) ? e.transform.scale.x : 4.5f;
+        const glm::vec3 groundCenter(e.transform.pos.x, 0.05f, e.transform.pos.z);
+        const float cloudHeight = 6.4f;
+        const glm::vec3 cloudCenter(e.transform.pos.x, cloudHeight, e.transform.pos.z);
+
+        // Tres fases visuales adaptadas a la duracion logica real
+        const float appearDur = (std::min)(0.60f, duration * 0.18f);
+        const float fadeDur   = (std::min)(0.75f, duration * 0.22f);
+        const float appear    = gx_smoothstep(0.0f, appearDur, age);
+        const float disappear = 1.0f - gx_smoothstep(duration - fadeDur, duration, age);
+        const float lifeAlpha = appear * disappear;
+        if (lifeAlpha <= 0.01f) continue;
+
+        // Pulsos electricos repetidos sincronizados con tick_interval = 0.75 s
+        constexpr float STRIKE_PERIOD = 0.75f;
+        const float activeAge = age - 0.35f; // breve fase de acumulacion de energia antes del 1er rayo
+        const bool inActiveWindow = (activeAge >= 0.0f) && (age < duration - fadeDur * 0.55f);
+        const int strikeIdx = inActiveWindow ? static_cast<int>(std::floor(activeAge / STRIKE_PERIOD)) : -1;
+        const float strikeLocal = inActiveWindow ? std::fmod(activeAge, STRIKE_PERIOD) : 1.0f;
+
+        // Envolvente del destello del rayo (golpe rapido 0..0.34 s + sobrecarga residual)
+        const float strikePulse = inActiveWindow
+            ? (gx_smoothstep(0.0f, 0.025f, strikeLocal) * (1.0f - gx_smoothstep(0.18f, 0.42f, strikeLocal)))
+            : 0.0f;
+        const float shockProg = inActiveWindow ? gx_clamp(strikeLocal / 0.58f, 0.0f, 1.0f) : 1.0f;
+
+        // Posicion determinista del impacto dentro del area de tormenta para este pulso
+        glm::vec3 strikeGroundPos = groundCenter;
+        if (strikeIdx > 0) {
+            const float hAng = gx_hash11(seed + static_cast<float>(strikeIdx) * 7.13f) * GX_TAU;
+            const float hRad = (0.28f + 0.52f * gx_hash11(seed + static_cast<float>(strikeIdx) * 13.37f)) * stormRadius;
+            strikeGroundPos = groundCenter + glm::vec3(std::cos(hAng) * hRad, 0.0f, std::sin(hAng) * hRad);
+        }
+        const glm::vec3 strikeSkyPos(strikeGroundPos.x, cloudHeight, strikeGroundPos.z);
+
+        // ---------------------------------------------------------------------
+        // 1. Vortice de nubes electricas superior (m_fireDecalMesh ya es horizontal XZ)
+        // ---------------------------------------------------------------------
+        {
+            const float cloudScale = stormRadius * 2.25f * (0.45f + 0.55f * appear) * (0.55f + 0.45f * disappear);
+            glm::mat4 cMat = glm::translate(glm::mat4(1.0f), cloudCenter);
+            cMat = glm::rotate(cMat, age * 0.85f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+            cMat = glm::scale(cMat, glm::vec3(cloudScale, 1.0f, cloudScale));
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                cMat,
+                glm::vec4(age, strikePulse, 0.0f, 0.90f * lifeAlpha),
+                KIND_THUNDER_CLOUD
+            );
+
+            // 6 volutas de nube cargada rodeando el vortice superior
+            constexpr int CLOUD_PUFFS = 6;
+            for (int i = 0; i < CLOUD_PUFFS; ++i) {
+                const float fi = static_cast<float>(i);
+                const float ang = (fi / static_cast<float>(CLOUD_PUFFS)) * GX_TAU + age * 0.65f + seed;
+                const float rad = stormRadius * (0.42f + 0.30f * gx_hash11(seed + fi * 5.7f));
+                const glm::vec3 pPos = cloudCenter + glm::vec3(std::cos(ang) * rad, 0.25f * std::sin(age * 2.0f + fi), std::sin(ang) * rad);
+                const float pSize = (2.1f + 0.9f * gx_hash11(seed + fi * 9.3f)) * (0.5f + 0.5f * appear);
+                renderer.submit(
+                    m_fireSmokeMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(pPos, camRight, camUp, camForward, pSize, ang),
+                    glm::vec4(0.10f + 0.16f * strikePulse, 0.16f + 0.28f * strikePulse, 0.34f + 0.45f * strikePulse, 0.46f * lifeAlpha),
+                    KIND_FIRE_SMOKE
+                );
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. Campo electrico en el suelo (m_fireDecalMesh ya es horizontal XZ)
+        // ---------------------------------------------------------------------
+        {
+            const float gScale = stormRadius * 2.05f * (0.55f + 0.45f * appear);
+            glm::mat4 gMat = glm::translate(glm::mat4(1.0f), groundCenter);
+            gMat = glm::rotate(gMat, -age * 0.55f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+            gMat = glm::scale(gMat, glm::vec3(gScale, 1.0f, gScale));
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                gMat,
+                glm::vec4(age, strikePulse, shockProg, 0.88f * lifeAlpha),
+                KIND_THUNDER_GROUND
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. Rayo principal, rayos gemelos, ramificaciones y arcos en el suelo (SPELL == 3)
+        // ---------------------------------------------------------------------
+        const float snapStep = std::floor(age * 18.0f); // jitter anime a 18 Hz
+        if (strikePulse > 0.02f) {
+            const float pSeed = seed + static_cast<float>(strikeIdx) * 19.7f;
+
+            // Rayo principal cielo -> suelo (thunderMain)
+            submitElectricChain(strikeSkyPos, strikeGroundPos, 10, 0.65f, 0.42f, 0.98f * strikePulse, pSeed + 1.0f, snapStep);
+
+            // 2 rayos gemelos entrelazados alrededor del rayo principal
+            for (int c = 0; c < 2; ++c) {
+                const float ang = static_cast<float>(c) * GX_PI + age * 6.0f + pSeed;
+                const glm::vec3 off(std::cos(ang) * 0.45f, 0.0f, std::sin(ang) * 0.45f);
+                submitElectricChain(strikeSkyPos + off * 0.8f, strikeGroundPos + off * 0.5f, 8, 0.85f, 0.20f, 0.82f * strikePulse, pSeed + 11.0f + static_cast<float>(c) * 7.0f, snapStep);
+            }
+
+            // 4 ramificaciones diagonales en el aire (id = 3..10 en thunder-strike.js)
+            for (int b = 0; b < 4; ++b) {
+                const float fb = static_cast<float>(b);
+                const float hRoot = 0.25f + 0.16f * fb;
+                const glm::vec3 rootPos = glm::mix(strikeSkyPos, strikeGroundPos, hRoot);
+                const float bAng = gx_hash11(pSeed + fb * 5.31f + snapStep * 0.13f) * GX_TAU;
+                const float reach = 1.4f + 1.4f * gx_hash11(pSeed + fb * 9.73f);
+                const glm::vec3 tipPos = rootPos + glm::vec3(std::cos(bAng) * reach, -(1.1f + reach * 0.45f), std::sin(bAng) * reach);
+                submitElectricChain(rootPos, tipPos, 5, 0.38f, 0.15f, 0.78f * strikePulse, pSeed + 31.0f + fb * 4.0f, snapStep);
+            }
+
+            // 6 arcos electricos reptando radialmente por el suelo (thunderGround)
+            for (int g = 0; g < 6; ++g) {
+                const float fg = static_cast<float>(g);
+                const float gAng = (fg / 6.0f) * GX_TAU + gx_hash11(pSeed + fg * 3.7f) * 0.5f;
+                const float gReach = (1.6f + 1.4f * gx_hash11(pSeed + fg * 11.3f)) * (0.45f + 0.55f * gx_smoothstep(0.0f, 0.14f, strikeLocal));
+                const glm::vec3 gTip = strikeGroundPos + glm::vec3(std::cos(gAng) * gReach, 0.18f, std::sin(gAng) * gReach);
+                submitElectricChain(strikeGroundPos + glm::vec3(0.0f, 0.15f, 0.0f), gTip, 5, 0.30f, 0.16f, 0.85f * strikePulse, pSeed + 61.0f + fg * 5.0f, snapStep);
+            }
+
+            // Destello blanco-azul de sobrecarga en el punto de impacto y en el cielo
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(strikeGroundPos + glm::vec3(0.0f, 0.55f, 0.0f), camRight, camUp, camForward, 2.8f + 1.8f * strikePulse, pSeed + age * 8.0f),
+                glm::vec4(0.65f, 0.90f, 1.0f, 0.98f * strikePulse),
+                KIND_FIRE_FLASH
+            );
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(strikeSkyPos, camRight, camUp, camForward, 3.2f * strikePulse, -age * 6.0f),
+                glm::vec4(0.45f, 0.78f, 1.0f, 0.85f * strikePulse),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        // Arcos estaticos ambientales en fase de aparicion y entre rayos
+        if (lifeAlpha > 0.15f) {
+            constexpr int AMBIENT_ARCS = 3;
+            for (int a = 0; a < AMBIENT_ARCS; ++a) {
+                const float fa = static_cast<float>(a);
+                const float aCycle = gx_fract(age * 1.9f + fa * 0.33f + seed);
+                const float aFade = gx_smoothstep(0.0f, 0.12f, aCycle) * (1.0f - gx_smoothstep(0.35f, 0.65f, aCycle)) * lifeAlpha;
+                if (aFade <= 0.02f) continue;
+                const float ang1 = gx_hash11(seed + fa * 17.3f + std::floor(age * 4.0f)) * GX_TAU;
+                const float ang2 = ang1 + 0.9f;
+                const float rad = stormRadius * (0.35f + 0.48f * gx_hash11(seed + fa * 23.1f));
+                const glm::vec3 pA = groundCenter + glm::vec3(std::cos(ang1) * rad, 0.25f + aCycle * 1.4f, std::sin(ang1) * rad);
+                const glm::vec3 pB = groundCenter + glm::vec3(std::cos(ang2) * rad * 0.85f, 0.65f + aCycle * 1.8f, std::sin(ang2) * rad * 0.85f);
+                submitElectricChain(pA, pB, 4, 0.26f, 0.11f, 0.68f * aFade, seed + 120.0f + fa * 9.0f, snapStep);
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. Chispas electricas azules/blancas ascendentes y explosivas
+        // ---------------------------------------------------------------------
+        constexpr int SPARK_COUNT = 14;
+        for (int i = 0; i < SPARK_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 181.0f + fi * 5.47f);
+            const float h2 = gx_hash11(seed + 227.0f + fi * 9.83f);
+            const float cycle = gx_fract(age * (1.35f + 0.65f * h1) + fi / static_cast<float>(SPARK_COUNT));
+            const float sFade = gx_smoothstep(0.0f, 0.14f, cycle) * (1.0f - gx_smoothstep(0.55f, 1.0f, cycle)) * lifeAlpha;
+            if (sFade <= 0.02f) continue;
+
+            const float ang = h2 * GX_TAU + age * 2.2f;
+            const float rad = stormRadius * (0.18f + 0.78f * h1) * (0.65f + 0.45f * cycle);
+            const float yP = 0.20f + cycle * (2.6f + 2.2f * h2);
+            const glm::vec3 sPos = groundCenter + glm::vec3(std::cos(ang) * rad, yP, std::sin(ang) * rad);
+            const float sSize = (0.18f + 0.18f * h2) * (1.0f + 0.45f * strikePulse);
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(sPos, camRight, camUp, camForward, sSize, ang * 2.0f),
+                glm::vec4(0.55f + 0.40f * strikePulse, 0.88f, 1.0f, 0.95f * sFade),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. Luz puntual azul/blanca electrica pulsante
+        // ---------------------------------------------------------------------
+        renderer.submitLight({
+            strikeGroundPos + glm::vec3(0.0f, 2.2f, 0.0f),
+            stormRadius * 2.8f,
+            glm::vec3(0.32f + 0.40f * strikePulse, 0.70f + 0.25f * strikePulse, 1.0f),
+            (1.75f + 4.0f * strikePulse) * lifeAlpha
+        });
+    }
+}
+
+void IceLanceVFX::submitDragonBreath(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (currentFrame < 0 || currentFrame >= static_cast<int>(combatFrames.size())) return;
+    if (m_dragonConeMesh == INVALID_MESH || m_dragonTongueMesh == INVALID_MESH ||
+        !m_fireFlameMesh || !m_fireFlashMesh || !m_fireSmokeMesh) return;
+    (void)camPos;
+
+    const auto& frameEntities = combatFrames[currentFrame];
+
+    for (size_t eIdx = 0; eIdx < frameEntities.size(); ++eIdx) {
+        const Entidad& e = frameEntities[eIdx];
+        if (!e.isDragonBreath) continue;
+
+        // Fuente de verdad: dimensiones dinamicas de la hitbox conica (spells_zone.json / ConeCollider)
+        // En Collision.cpp: halfAngleRad = radians(cone.angle * 0.5) -> angle es la apertura total del cono.
+        const float range    = (e.coneRange > 0.1f) ? e.coneRange : ((e.transform.scale.z > 0.1f) ? e.transform.scale.z * 2.0f : 5.0f);
+        const float angleDeg = (e.coneAngleDeg > 1.0f) ? e.coneAngleDeg : 45.0f;
+        const float height   = (e.coneHeight > 0.1f) ? e.coneHeight : ((e.transform.scale.y > 0.1f) ? e.transform.scale.y * 2.0f : 2.0f);
+        const float halfAngleRad = glm::radians(angleDeg * 0.5f);
+        const float maxHalfWidth = range * std::tan(halfAngleRad);
+        const float maxHalfHeight = height * 0.5f;
+
+        const float duration = (e.zoneDuration > 0.15) ? static_cast<float>(e.zoneDuration) : 1.0f;
+        const float age = (e.animationAge >= 0.0) ? static_cast<float>(e.animationAge) : static_cast<float>(timeSeconds);
+        const float seed = static_cast<float>(e.poolIndex >= 0 ? (e.poolIndex % 10007) * 53 : static_cast<int>(eIdx) * 41) * 0.17f;
+
+        // Direccion y origen real del cono (entidadDeZona desplaza pos medio alcance hacia delante)
+        const float yaw = e.transform.rot.y;
+        const glm::vec3 forward(std::sin(yaw), 0.0f, std::cos(yaw));
+        const glm::vec3 right(std::cos(yaw), 0.0f, -std::sin(yaw));
+        const glm::vec3 up(0.0f, 1.0f, 0.0f);
+        const glm::vec3 origin = e.transform.pos - forward * (range * 0.5f);
+
+        // Tres fases adaptadas a la duracion logica real:
+        // 1. Aparicion explosiva rapida (0..0.11 s)
+        // 2. Activa potente ocupando todo el cono
+        // 3. Desaparicion progresiva (ultimos 0.22 s) dejando humo y llamas residuales
+        const float spawnDur   = (std::min)(0.11f, duration * 0.14f);
+        const float despawnDur = (std::min)(0.22f, duration * 0.24f);
+        const float headExtent = gx_smoothstep(0.0f, spawnDur, age);
+        const float tailCutoff = gx_smoothstep(duration - despawnDur, duration, age);
+        const float activeEmit = gx_smoothstep(0.0f, spawnDur * 0.5f, age) * (1.0f - tailCutoff);
+        const float overallAlpha = gx_smoothstep(0.0f, 0.04f, age) * (1.0f - gx_smoothstep(duration - 0.10f, duration, age));
+        if (overallAlpha <= 0.01f) continue;
+
+        // Base de orientacion del cono (+Z = forward, +X = right, +Y = up)
+        glm::mat4 coneBasis(1.0f);
+        coneBasis[0] = glm::vec4(right, 0.0f);
+        coneBasis[1] = glm::vec4(up, 0.0f);
+        coneBasis[2] = glm::vec4(forward, 0.0f);
+        coneBasis[3] = glm::vec4(origin, 1.0f);
+
+        // ---------------------------------------------------------------------
+        // 1. Origen de la llamarada (throat_glow): destello potente + nucleo de ignicion
+        // ---------------------------------------------------------------------
+        if (activeEmit > 0.02f) {
+            const float throatPulse = 0.88f + 0.12f * std::sin(age * 32.0f + seed);
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(origin + forward * 0.22f, camRight, camUp, camForward, 1.95f * throatPulse * (0.45f + 0.55f * headExtent), age * 12.0f + seed),
+                glm::vec4(1.0f, 0.96f, 0.78f, 0.96f * activeEmit),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. Cuerpo principal 3D en 3 capas concentricas superpuestas (EmberForge Dragon Breath + Flamethrower)
+        //    Ocupan todo el volumen de la hitbox conica (maxHalfWidth, maxHalfHeight, range)
+        // ---------------------------------------------------------------------
+        {
+            // Capa 1 (nucleo interior): chorro blanco-amarillo muy luminoso
+            glm::mat4 coreMat = coneBasis;
+            coreMat = glm::rotate(coreMat, age * 6.5f + seed, glm::vec3(0.0f, 0.0f, 1.0f));
+            coreMat = glm::scale(coreMat, glm::vec3(maxHalfWidth * 0.52f, maxHalfHeight * 0.62f, range * 0.96f));
+            renderer.submit(
+                m_dragonConeMesh,
+                m_whiteMaterial,
+                coreMat,
+                glm::vec4(age * 1.25f + seed * 0.1f, headExtent, tailCutoff, 0.96f * overallAlpha),
+                KIND_DRAGON_CONE
+            );
+
+            // Capa 2 (cuerpo principal): llamas naranjas densas llenando el cono
+            glm::mat4 midMat = coneBasis;
+            midMat = glm::rotate(midMat, -age * 5.2f - seed, glm::vec3(0.0f, 0.0f, 1.0f));
+            midMat = glm::scale(midMat, glm::vec3(maxHalfWidth * 0.88f, maxHalfHeight * 0.96f, range * 1.02f));
+            renderer.submit(
+                m_dragonConeMesh,
+                m_whiteMaterial,
+                midMat,
+                glm::vec4(age * 1.05f + seed * 0.25f, headExtent, tailCutoff, 0.88f * overallAlpha),
+                KIND_DRAGON_CONE
+            );
+
+            // Capa 3 (envoltura exterior heat_sheath): llamas rojizas turbulentas sobresaliendo sutilmente
+            glm::mat4 outerMat = coneBasis;
+            outerMat = glm::rotate(outerMat, age * 4.1f + seed * 1.7f, glm::vec3(0.0f, 0.0f, 1.0f));
+            outerMat = glm::scale(outerMat, glm::vec3(maxHalfWidth * 1.12f, maxHalfHeight * 1.15f, range * 1.06f));
+            renderer.submit(
+                m_dragonConeMesh,
+                m_whiteMaterial,
+                outerMat,
+                glm::vec4(age * 0.92f + seed * 0.45f, headExtent, tailCutoff, 0.72f * overallAlpha),
+                KIND_DRAGON_CONE
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. 10 Lenguas de fuego 3D curvas esculpidas y grandes (forked_tongues)
+        // ---------------------------------------------------------------------
+        constexpr int TONGUE_COUNT = 10;
+        for (int i = 0; i < TONGUE_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + fi * 4.71f + 3.0f);
+            const float h2 = gx_hash11(seed + fi * 9.13f + 7.0f);
+            const float cycle = gx_fract(age * (2.10f + 0.75f * h1) + fi / static_cast<float>(TONGUE_COUNT));
+            const float zStart = cycle * range * 0.34f;
+            const float tLen = range * (0.58f + 0.30f * h2) * (0.45f + 0.55f * headExtent);
+            if (zStart > headExtent * range || zStart + tLen < tailCutoff * range) continue;
+
+            const float spreadYaw   = (h1 - 0.5f) * 2.0f * halfAngleRad * 0.82f;
+            const float spreadPitch = (h2 - 0.5f) * 0.30f;
+            const float tAlpha = gx_smoothstep(0.0f, 0.10f, cycle) * (1.0f - gx_smoothstep(0.72f, 1.0f, cycle)) * overallAlpha;
+            if (tAlpha <= 0.02f) continue;
+
+            glm::mat4 tMat = coneBasis;
+            tMat = glm::translate(tMat, glm::vec3(0.0f, 0.0f, zStart));
+            tMat = glm::rotate(tMat, spreadYaw, glm::vec3(0.0f, 1.0f, 0.0f));
+            tMat = glm::rotate(tMat, spreadPitch, glm::vec3(1.0f, 0.0f, 0.0f));
+            tMat = glm::rotate(tMat, age * (4.2f + 2.8f * h2) + fi * 1.1f, glm::vec3(0.0f, 0.0f, 1.0f));
+            tMat = glm::scale(tMat, glm::vec3(maxHalfWidth * 0.72f, maxHalfHeight * 0.82f, tLen));
+
+            renderer.submit(
+                m_dragonTongueMesh,
+                m_whiteMaterial,
+                tMat,
+                glm::vec4(age, cycle * 0.75f, h1, 0.94f * tAlpha),
+                KIND_DRAGON_TONGUE
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. 26 Penachos densos de llamas turbulentas (bellows_fire) llenando el cono
+        // ---------------------------------------------------------------------
+        constexpr int PLUME_COUNT = 26;
+        for (int i = 0; i < PLUME_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 41.0f + fi * 5.37f);
+            const float h2 = gx_hash11(seed + 83.0f + fi * 8.71f);
+            const float h3 = gx_hash11(seed + 127.0f + fi * 11.19f);
+            const float cycle = gx_fract(age * (2.25f + 0.65f * h1) + fi / static_cast<float>(PLUME_COUNT));
+            if (cycle > headExtent || cycle < tailCutoff) continue;
+
+            const float zDist = cycle * range * 1.02f;
+            const float coneW = (0.20f + zDist * std::tan(halfAngleRad)) * 0.86f;
+            const float coneH = (0.20f + cycle * maxHalfHeight) * 0.85f;
+            const float latX  = (h2 * 2.0f - 1.0f) * coneW + std::sin(age * 11.0f + fi) * 0.18f * cycle;
+            const float latY  = (h3 * 2.0f - 1.0f) * coneH + cycle * 0.22f;
+            const glm::vec3 pPos = origin + forward * zDist + right * latX + up * latY;
+
+            const float pSize = (0.72f + 1.55f * cycle) * (0.80f + 0.45f * h1);
+            const float pAlpha = gx_smoothstep(0.0f, 0.10f, cycle) * (1.0f - gx_smoothstep(0.65f, 1.0f, cycle)) * overallAlpha;
+            if (pAlpha <= 0.02f) continue;
+
+            renderer.submit(
+                m_fireFlameMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(pPos, camRight, camUp, camForward, pSize, h2 * GX_TAU + age * 5.5f),
+                glm::vec4(1.0f, 0.94f - 0.58f * cycle, 0.48f * (1.0f - cycle), 0.88f * pAlpha),
+                KIND_FIRE_FLAME
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. 10 Trazos estirados de alta presion (jet_spit de Flamethrower) + 22 brasas/chispas
+        // ---------------------------------------------------------------------
+        constexpr int JET_STREAKS = 10;
+        for (int i = 0; i < JET_STREAKS; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 353.0f + fi * 4.91f);
+            const float h2 = gx_hash11(seed + 389.0f + fi * 8.23f);
+            const float cycle = gx_fract(age * (2.85f + 0.90f * h1) + fi / static_cast<float>(JET_STREAKS));
+            if (cycle > headExtent + 0.06f || cycle < tailCutoff) continue;
+
+            const float zDist = cycle * range * 1.05f;
+            const float spread = (h2 * 2.0f - 1.0f) * halfAngleRad * 0.85f;
+            const glm::vec3 jetDir = glm::normalize(forward * std::cos(spread) + right * std::sin(spread) + up * ((h1 - 0.5f) * 0.22f));
+            const glm::vec3 jPos = origin + jetDir * zDist;
+            const float jFade = gx_smoothstep(0.0f, 0.10f, cycle) * (1.0f - gx_smoothstep(0.58f, 1.0f, cycle)) * overallAlpha;
+            if (jFade <= 0.02f) continue;
+
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeAlignedBillboardMatrix(jPos, jetDir, camPos, camRight, 0.18f + 0.12f * h1, 0.85f + 0.75f * h2),
+                glm::vec4(1.0f, 0.90f - 0.35f * cycle, 0.35f, 0.95f * jFade),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        constexpr int SPARK_COUNT = 22;
+        for (int i = 0; i < SPARK_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 163.0f + fi * 6.13f);
+            const float h2 = gx_hash11(seed + 199.0f + fi * 10.47f);
+            const float h3 = gx_hash11(seed + 241.0f + fi * 13.81f);
+            const float cycle = gx_fract(age * (2.55f + 0.95f * h1) + fi / static_cast<float>(SPARK_COUNT));
+            if (cycle > headExtent + 0.10f || cycle < tailCutoff) continue;
+
+            const float zDist = cycle * range * 1.10f;
+            const float coneW = (0.14f + zDist * std::tan(halfAngleRad)) * 0.95f;
+            const float latX  = (h2 * 2.0f - 1.0f) * coneW + std::sin(cycle * 12.0f + fi) * 0.22f;
+            const float latY  = (h3 * 2.0f - 1.0f) * maxHalfHeight * (0.30f + 0.80f * cycle) + cycle * 0.45f;
+            const glm::vec3 sPos = origin + forward * zDist + right * latX + up * latY;
+            const float sFade = gx_smoothstep(0.0f, 0.08f, cycle) * (1.0f - gx_smoothstep(0.55f, 1.0f, cycle)) * overallAlpha;
+            if (sFade <= 0.02f) continue;
+
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(sPos, camRight, camUp, camForward, 0.18f + 0.18f * (1.0f - cycle), h1 * GX_TAU + age * 9.0f),
+                glm::vec4(1.0f, 0.86f - 0.32f * cycle, 0.30f, 0.96f * sFade),
+                KIND_FIRE_FLASH
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. Pequenas llamas residuales en el suelo dentro de la zona afectada
+        // ---------------------------------------------------------------------
+        constexpr int GROUND_FLAMES = 8;
+        for (int i = 0; i < GROUND_FLAMES; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 421.0f + fi * 5.77f);
+            const float h2 = gx_hash11(seed + 467.0f + fi * 9.31f);
+            const float zNorm = 0.22f + 0.72f * h1;
+            if (zNorm > headExtent) continue;
+            const float zDist = zNorm * range;
+            const float coneW = zDist * std::tan(halfAngleRad) * 0.78f;
+            const float latX  = (h2 * 2.0f - 1.0f) * coneW;
+            const glm::vec3 gfPos(origin.x + forward.x * zDist + right.x * latX, 0.32f, origin.z + forward.z * zDist + right.z * latX);
+            const float flicker = 0.80f + 0.20f * std::sin(age * 18.0f + fi * 2.3f);
+            const float gfAlpha = gx_smoothstep(0.08f, 0.24f, age) * (1.0f - gx_smoothstep(duration - 0.18f, duration, age));
+            if (gfAlpha <= 0.02f) continue;
+
+            renderer.submit(
+                m_fireFlameMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(gfPos, camRight, camUp, camForward, (0.65f + 0.45f * h2) * flicker, h1 * 0.4f),
+                glm::vec4(1.0f, 0.58f + 0.25f * h2, 0.14f, 0.78f * gfAlpha),
+                KIND_FIRE_FLAME
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. 14 Volutas de humo oscuro ascendente en el extremo del cono (smoke_lobes)
+        // ---------------------------------------------------------------------
+        constexpr int SMOKE_COUNT = 14;
+        for (int i = 0; i < SMOKE_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 283.0f + fi * 7.29f);
+            const float h2 = gx_hash11(seed + 317.0f + fi * 12.11f);
+            const float cycle = gx_fract(age * (1.25f + 0.50f * h1) + fi / static_cast<float>(SMOKE_COUNT));
+            const float zNorm = 0.48f + cycle * 0.65f;
+            if (zNorm > headExtent + 0.18f) continue;
+
+            const float zDist = zNorm * range;
+            const float coneW = zDist * std::tan(halfAngleRad) * 1.02f;
+            const float latX  = (h2 * 2.0f - 1.0f) * coneW;
+            const float latY  = 0.28f + cycle * (maxHalfHeight * 1.45f);
+            const glm::vec3 smPos = origin + forward * zDist + right * latX + up * latY;
+            const float smAlpha = gx_smoothstep(0.0f, 0.20f, cycle) * (1.0f - gx_smoothstep(0.55f, 1.0f, cycle)) * (0.50f + 0.50f * overallAlpha);
+            if (smAlpha <= 0.015f) continue;
+
+            renderer.submit(
+                m_fireSmokeMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(smPos, camRight, camUp, camForward, 1.15f + cycle * 1.75f, h1 * GX_TAU + age * 1.3f),
+                glm::vec4(0.24f - 0.07f * cycle, 0.19f - 0.05f * cycle, 0.20f, 0.44f * smAlpha),
+                KIND_FIRE_SMOKE
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 8. 3 Luces dinamicas calidas potentes a lo largo de la llamarada
+        // ---------------------------------------------------------------------
+        const float lightPulse = 0.88f + 0.12f * std::sin(age * 20.0f + seed);
+        renderer.submitLight({
+            origin + forward * (range * 0.18f),
+            range * 1.6f,
+            glm::vec3(1.0f, 0.76f, 0.28f),
+            3.6f * lightPulse * activeEmit
+        });
+        renderer.submitLight({
+            origin + forward * (range * 0.55f),
+            range * 1.8f,
+            glm::vec3(1.0f, 0.52f, 0.14f),
+            3.4f * lightPulse * overallAlpha
+        });
+        renderer.submitLight({
+            origin + forward * (range * 0.92f),
+            range * 1.6f,
+            glm::vec3(1.0f, 0.36f, 0.08f),
+            2.6f * lightPulse * overallAlpha
+        });
+    }
+}
+
+void IceLanceVFX::submitArcaneNova(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (m_fireOrbMesh == INVALID_MESH || m_fireDecalMesh == INVALID_MESH ||
+        m_fireFlashMesh == INVALID_MESH || m_arcaneTorusMesh == INVALID_MESH)
+        return;
+
+    for (const Entidad& e : combatFrames[currentFrame]) {
+        if (!e.isArcaneNova)
+            continue;
+
+        const float age = static_cast<float>(e.animationAge >= 0.0 ? e.animationAge : timeSeconds);
+        const float duration = static_cast<float>(e.zoneDuration > 0.25 ? e.zoneDuration : 1.65);
+        const float progress = gx_clamp(age / duration, 0.0f, 1.0f);
+        if (progress >= 1.0f)
+            continue;
+
+        // Radio dinamico leido de la hitbox esferica real (db/spells.json -> Entidad::zoneRadius)
+        const float radius = (e.zoneRadius > 0.1f)
+            ? e.zoneRadius
+            : ((e.transform.scale.x > 0.1f) ? e.transform.scale.x : 5.0f);
+        const float seed = static_cast<float>((e.poolIndex >= 0 ? e.poolIndex * 53 : 29) % 997)
+            + gx_hash11(e.transform.pos.x * 11.3f + e.transform.pos.z * 17.9f) * 37.0f;
+
+        const glm::vec3 groundCenter(e.transform.pos.x, 0.035f, e.transform.pos.z);
+        const glm::vec3 burstCenter(e.transform.pos.x, (std::max)(e.transform.pos.y, 0.95f), e.transform.pos.z);
+
+        // Tiempos de las 5 fases sincronizadas con la duracion real de la zona:
+        // 1) Carga/circulo rapido (0..chargeEnd) -> 2) Liberacion y domos 3D -> 3) Ondas -> 4) Particulas -> 5) Disipacion
+        const float chargeEnd = (std::min)(0.16f, duration * 0.12f);
+        const float burstAge  = age - chargeEnd;
+
+        // ---------------------------------------------------------------------
+        // 1. Circulo magico procedural con anillos contrarrotantes, hexagrama y runas
+        //    Orientado siempre sobre el terreno (XZ), ajustado al radio logico real
+        // ---------------------------------------------------------------------
+        {
+            const float circleGrow = 1.0f - std::pow(1.0f - gx_smoothstep(0.0f, chargeEnd * 1.15f, age), 3.0f);
+            const float circleFade = (1.0f - gx_smoothstep(0.68f, 1.0f, progress));
+            const float circlePulse = (burstAge < 0.0f)
+                ? gx_smoothstep(0.0f, chargeEnd, age)
+                : (1.0f - gx_smoothstep(0.0f, 0.35f, burstAge)) * 1.25f + 0.25f * (0.5f + 0.5f * std::sin(age * 9.0f));
+            const float circleDiameter = radius * 2.04f * (0.35f + 0.65f * circleGrow);
+
+            glm::mat4 circleMat = glm::translate(glm::mat4(1.0f), groundCenter);
+            circleMat = glm::scale(circleMat, glm::vec3(circleDiameter));
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                circleMat,
+                glm::vec4(age, circlePulse, gx_fract(seed * 0.17f), 0.94f * circleFade),
+                KIND_ARCANE_CIRCLE
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. Fase de acumulacion rapida (convergencia de energia hacia el nucleo)
+        // ---------------------------------------------------------------------
+        if (age < chargeEnd + 0.08f) {
+            const float cU = gx_clamp(age / (std::max)(chargeEnd, 0.02f), 0.0f, 1.0f);
+            const float cAlpha = gx_smoothstep(0.0f, 0.25f, cU) * (1.0f - gx_smoothstep(chargeEnd, chargeEnd + 0.08f, age));
+            if (cAlpha > 0.01f) {
+                // Nucleo violeta-blanco acumulando energia
+                glm::mat4 coreMat = glm::translate(glm::mat4(1.0f), burstCenter);
+                coreMat = glm::scale(coreMat, glm::vec3((0.35f + 0.95f * cU)));
+                renderer.submit(
+                    m_fireOrbMesh,
+                    m_whiteMaterial,
+                    coreMat,
+                    glm::vec4(age, 0.0f, 0.0f, 0.90f * cAlpha),
+                    KIND_ARCANE_DOME
+                );
+
+                // 16 motas espirales convergiendo hacia el centro
+                constexpr int CONVERGE_COUNT = 16;
+                for (int i = 0; i < CONVERGE_COUNT; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float h1 = gx_hash11(seed + fi * 3.17f);
+                    const float h2 = gx_hash11(seed + fi * 7.41f);
+                    const float ang = (fi / static_cast<float>(CONVERGE_COUNT)) * GX_TAU + cU * 4.2f + h1 * 1.4f;
+                    const float dist = radius * (0.78f - 0.72f * cU) * (0.65f + 0.35f * h2);
+                    const float yOff = (h2 - 0.35f) * 1.6f * (1.0f - cU);
+                    const glm::vec3 mPos = burstCenter + glm::vec3(std::cos(ang) * dist, yOff, std::sin(ang) * dist);
+                    renderer.submit(
+                        m_fireFlashMesh,
+                        m_whiteMaterial,
+                        makeRotatedBillboardMatrix(mPos, camRight, camUp, camForward, 0.42f + 0.30f * cU, ang),
+                        glm::vec4(0.82f, 0.52f, 1.00f, 0.92f * cAlpha),
+                        KIND_ARCANE_GLOW
+                    );
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. Liberacion principal: Destello estelar + 3 domos/esferas 3D concentricas
+        // ---------------------------------------------------------------------
+        if (burstAge >= 0.0f) {
+            const float burstDur = (std::max)(duration - chargeEnd, 0.45f);
+            const float bProg = gx_clamp(burstAge / burstDur, 0.0f, 1.0f);
+
+            // 3.1 Destello estelar blanco-violeta (adaptado de Flash en magic_arcane_burst.tscn)
+            const float flashLife = 0.42f;
+            if (burstAge < flashLife) {
+                const float fU = burstAge / flashLife;
+                const float fCurve = (fU < 0.25f)
+                    ? glm::mix(0.45f, 1.0f, fU / 0.25f)
+                    : glm::mix(1.0f, 0.65f, (fU - 0.25f) / 0.75f);
+                const float fAlpha = (1.0f - gx_smoothstep(0.28f, 1.0f, fU));
+                renderer.submit(
+                    m_fireFlashMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(burstCenter, camRight, camUp, camForward, radius * 1.45f * fCurve, seed + burstAge * 1.8f),
+                    glm::vec4(0.88f, 0.66f, 1.00f, 0.98f * fAlpha),
+                    KIND_ARCANE_GLOW
+                );
+            }
+
+            // 3.2 Tres capas 3D concentricas de energia arcana llenando el volumen real de la hitbox
+            const float domeLife = (std::min)(burstDur * 0.78f, 1.05f);
+            if (burstAge < domeLife) {
+                const float dU = burstAge / domeLife;
+                const float easeOut = 1.0f - std::pow(1.0f - gx_clamp(dU * 1.45f, 0.0f, 1.0f), 3.0f);
+                const float dFade = 1.0f - gx_smoothstep(0.32f, 1.0f, dU);
+
+                // Capa 1: Nucleo interno blanco-lavanda muy luminoso
+                if (dU < 0.68f) {
+                    const float innerFade = 1.0f - gx_smoothstep(0.18f, 0.68f, dU);
+                    const float rIn = radius * (0.14f + 0.46f * easeOut);
+                    glm::mat4 mIn = glm::translate(glm::mat4(1.0f), burstCenter);
+                    mIn = glm::rotate(mIn, burstAge * 3.8f + seed, glm::vec3(0.2f, 1.0f, 0.1f));
+                    mIn = glm::scale(mIn, glm::vec3(rIn, rIn * 0.85f, rIn));
+                    renderer.submit(
+                        m_fireOrbMesh,
+                        m_whiteMaterial,
+                        mIn,
+                        glm::vec4(age, 0.0f, dU * 0.85f, 0.90f * innerFade),
+                        KIND_ARCANE_DOME
+                    );
+                }
+
+                // Capa 2: Esfera principal violeta-magenta expansiva
+                {
+                    const float rMid = radius * (0.18f + 0.74f * easeOut);
+                    glm::mat4 mMid = glm::translate(glm::mat4(1.0f), burstCenter);
+                    mMid = glm::rotate(mMid, -burstAge * 2.4f + seed * 1.7f, glm::vec3(0.0f, 1.0f, 0.25f));
+                    mMid = glm::scale(mMid, glm::vec3(rMid, rMid * 0.82f, rMid));
+                    renderer.submit(
+                        m_fireOrbMesh,
+                        m_whiteMaterial,
+                        mMid,
+                        glm::vec4(age, 0.5f, dU, 0.84f * dFade),
+                        KIND_ARCANE_DOME
+                    );
+                }
+
+                // Capa 3: Envoltura exterior azul electrico-violeta cubriendo todo el radio de dano
+                {
+                    const float rOut = radius * (0.22f + 0.80f * std::pow(dU, 0.52f));
+                    glm::mat4 mOut = glm::translate(glm::mat4(1.0f), burstCenter);
+                    mOut = glm::rotate(mOut, burstAge * 1.9f + seed * 2.3f, glm::vec3(0.15f, 1.0f, -0.2f));
+                    mOut = glm::scale(mOut, glm::vec3(rOut, rOut * 0.76f, rOut));
+                    renderer.submit(
+                        m_fireOrbMesh,
+                        m_whiteMaterial,
+                        mOut,
+                        glm::vec4(age, 1.0f, dU, 0.68f * dFade),
+                        KIND_ARCANE_DOME
+                    );
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 4. Ondas expansivas: 2 anillos en el suelo + 2 ondas toroidales 3D
+            // -----------------------------------------------------------------
+            // 4.1 Onda horizontal principal sobre el terreno (GroundRing de magic_arcane_burst.tscn)
+            const float gRing1Life = 0.85f;
+            if (burstAge < gRing1Life) {
+                const float w1 = burstAge / gRing1Life;
+                const float exp1 = 0.14f + 0.94f * std::pow(w1, 0.55f);
+                const float fade1 = (1.0f - gx_smoothstep(0.45f, 1.0f, w1));
+                glm::mat4 rm1 = glm::translate(glm::mat4(1.0f), groundCenter + glm::vec3(0.0f, 0.025f, 0.0f));
+                rm1 = glm::rotate(rm1, burstAge * 1.2f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+                rm1 = glm::scale(rm1, glm::vec3(radius * 2.15f * exp1));
+                renderer.submit(
+                    m_fireDecalMesh,
+                    m_whiteMaterial,
+                    rm1,
+                    glm::vec4(w1, gx_fract(seed * 0.31f), 0.0f, 0.94f * fade1),
+                    KIND_ARCANE_RING
+                );
+            }
+
+            // 4.2 Segunda onda horizontal escalonada en azul electrico
+            if (burstAge >= 0.11f && burstAge < 1.08f) {
+                const float w2 = (burstAge - 0.11f) / 0.97f;
+                const float exp2 = 0.12f + 1.04f * std::pow(w2, 0.62f);
+                const float fade2 = (1.0f - gx_smoothstep(0.40f, 1.0f, w2));
+                glm::mat4 rm2 = glm::translate(glm::mat4(1.0f), groundCenter + glm::vec3(0.0f, 0.055f, 0.0f));
+                rm2 = glm::rotate(rm2, -burstAge * 1.5f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+                rm2 = glm::scale(rm2, glm::vec3(radius * 2.25f * exp2));
+                renderer.submit(
+                    m_fireDecalMesh,
+                    m_whiteMaterial,
+                    rm2,
+                    glm::vec4(w2, gx_fract(seed * 0.73f), 1.0f, 0.78f * fade2),
+                    KIND_ARCANE_RING
+                );
+            }
+
+            // 4.3 Ondas energeticas tridimensionales (toros 3D visibles desde cualquier angulo de camara)
+            const float torusLife = 0.82f;
+            if (burstAge < torusLife) {
+                const float tU = burstAge / torusLife;
+                const float tRad = radius * (0.16f + 0.88f * std::pow(tU, 0.56f));
+                const float tThick = (1.15f - 0.55f * tU);
+                const float tFade = 1.0f - gx_smoothstep(0.35f, 1.0f, tU);
+
+                // Toro horizontal 3D a altura media
+                glm::mat4 tm1 = glm::translate(glm::mat4(1.0f), burstCenter);
+                tm1 = glm::rotate(tm1, burstAge * 2.6f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+                tm1 = glm::scale(tm1, glm::vec3(tRad, tRad * 0.55f * tThick, tRad));
+                renderer.submit(
+                    m_arcaneTorusMesh,
+                    m_whiteMaterial,
+                    tm1,
+                    glm::vec4(age, 0.5f, tU, 0.90f * tFade),
+                    KIND_ARCANE_DOME
+                );
+
+                // Segundo toro 3D inclinado (equivalente 3D real al UprightRing de magic_arcane_burst.tscn)
+                glm::mat4 tm2 = glm::translate(glm::mat4(1.0f), burstCenter + glm::vec3(0.0f, 0.15f, 0.0f));
+                tm2 = glm::rotate(tm2, 0.55f, glm::vec3(std::cos(seed), 0.0f, std::sin(seed)));
+                tm2 = glm::rotate(tm2, -burstAge * 3.1f, glm::vec3(0.0f, 1.0f, 0.0f));
+                tm2 = glm::scale(tm2, glm::vec3(tRad * 0.88f, tRad * 0.48f * tThick, tRad * 0.88f));
+                renderer.submit(
+                    m_arcaneTorusMesh,
+                    m_whiteMaterial,
+                    tm2,
+                    glm::vec4(age, 1.0f, tU, 0.78f * tFade),
+                    KIND_ARCANE_DOME
+                );
+            }
+
+            // -----------------------------------------------------------------
+            // 5. Arcos y corrientes de energia alrededor de la explosion
+            // -----------------------------------------------------------------
+            if (burstAge < 0.72f) {
+                const float arcFade = 1.0f - gx_smoothstep(0.25f, 0.72f, burstAge);
+                const float arcSpread = radius * (0.28f + 0.66f * std::pow(burstAge / 0.72f, 0.55f));
+                constexpr int ARC_COUNT = 8;
+                for (int i = 0; i < ARC_COUNT; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float h1 = gx_hash11(seed + fi * 4.31f + std::floor(burstAge * 14.0f) * 0.37f);
+                    const float h2 = gx_hash11(seed + fi * 9.17f);
+                    const float a1 = (fi / static_cast<float>(ARC_COUNT)) * GX_TAU + burstAge * 1.4f;
+                    const float a2 = a1 + 0.65f + 0.55f * h1;
+                    const glm::vec3 pA = burstCenter + glm::vec3(std::cos(a1) * arcSpread, (h2 - 0.35f) * 1.6f, std::sin(a1) * arcSpread);
+                    const glm::vec3 pB = burstCenter + glm::vec3(std::cos(a2) * arcSpread, (0.5f - h1) * 1.8f, std::sin(a2) * arcSpread);
+                    const glm::vec3 seg = pB - pA;
+                    const float segLen = glm::length(seg);
+                    if (segLen < 0.08f) continue;
+                    renderer.submit(
+                        m_fireFlashMesh,
+                        m_whiteMaterial,
+                        makeAlignedBillboardMatrix((pA + pB) * 0.5f, seg / segLen, camPos, camRight, 0.38f + 0.16f * h1, segLen * 1.12f),
+                        glm::vec4(seed + fi * 13.7f + std::floor(burstAge * 18.0f), 0.30f, 0.55f, 0.88f * arcFade),
+                        KIND_LIGHTNING_BOLT
+                    );
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 6. Particulas magicas: trazos radiales, cristales 3D y orbes estelares
+            // -----------------------------------------------------------------
+            // 6.1 16 trazos energeticos expulsados radialmente
+            if (burstAge < 0.85f) {
+                const float stU = burstAge / 0.85f;
+                const float stFade = 1.0f - gx_smoothstep(0.32f, 1.0f, stU);
+                constexpr int STREAK_COUNT = 16;
+                for (int i = 0; i < STREAK_COUNT; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float h1 = gx_hash11(seed + 101.0f + fi * 5.23f);
+                    const float h2 = gx_hash11(seed + 137.0f + fi * 8.71f);
+                    const float az = (fi / static_cast<float>(STREAK_COUNT)) * GX_TAU + h1 * 0.45f;
+                    const float el = (h2 - 0.20f) * 0.95f;
+                    const glm::vec3 dir = glm::normalize(glm::vec3(std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)));
+                    const float dist = radius * (0.20f + 0.95f * std::pow(stU, 0.60f)) * (0.70f + 0.35f * h1);
+                    const glm::vec3 sPos = burstCenter + dir * dist;
+                    if (sPos.y < 0.10f) continue;
+                    const glm::vec3 col = (i % 3 == 0)
+                        ? glm::vec3(0.42f, 0.72f, 1.00f)
+                        : glm::vec3(0.86f, 0.48f, 1.00f);
+                    renderer.submit(
+                        m_fireFlashMesh,
+                        m_whiteMaterial,
+                        makeAlignedBillboardMatrix(sPos, dir, camPos, camRight, 0.24f + 0.14f * h2, (0.95f + 0.75f * h1) * (1.0f - 0.35f * stU)),
+                        glm::vec4(col, 0.92f * stFade),
+                        KIND_ARCANE_GLOW
+                    );
+                }
+            }
+
+            // 6.2 14 cristales magicos 3D luminosos expulsados radialmente
+            if (m_shardWedgeMesh != INVALID_MESH && burstAge < 1.25f) {
+                const float crU = burstAge / 1.25f;
+                const float crFade = 1.0f - gx_smoothstep(0.45f, 1.0f, crU);
+                constexpr int CRYSTAL_COUNT = 14;
+                for (int i = 0; i < CRYSTAL_COUNT; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float h1 = gx_hash11(seed + 211.0f + fi * 6.13f);
+                    const float h2 = gx_hash11(seed + 257.0f + fi * 11.37f);
+                    const float az = (fi / static_cast<float>(CRYSTAL_COUNT)) * GX_TAU + h1 * 0.50f;
+                    const float el = 0.10f + h2 * 0.85f;
+                    const glm::vec3 dir = glm::normalize(glm::vec3(std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)));
+                    const float dist = radius * (0.18f + 0.88f * (1.0f - std::exp(-burstAge * (2.2f + h1 * 1.4f))));
+                    const glm::vec3 cPos = burstCenter + dir * dist + glm::vec3(0.0f, burstAge * 0.45f, 0.0f);
+                    const float cScale = (0.28f + 0.22f * h2) * (1.0f - 0.45f * crU);
+
+                    glm::mat4 cMat = glm::translate(glm::mat4(1.0f), cPos);
+                    cMat = glm::rotate(cMat, burstAge * (3.5f + 2.5f * h1) + az, glm::vec3(0.3f, 1.0f, 0.4f));
+                    cMat = glm::scale(cMat, glm::vec3(cScale * 0.65f, cScale * 1.65f, cScale * 0.65f));
+                    renderer.submit(
+                        m_shardWedgeMesh,
+                        m_whiteMaterial,
+                        cMat,
+                        glm::vec4(age, (i % 2 == 0) ? 0.5f : 1.0f, crU * 0.65f, 0.92f * crFade),
+                        KIND_ARCANE_DOME
+                    );
+                }
+            }
+
+            // 6.3 24 orbes estelares y chispas magicas (adaptado de Orbs en magic_arcane_burst.tscn)
+            if (burstAge < burstDur) {
+                constexpr int ORB_COUNT = 24;
+                for (int i = 0; i < ORB_COUNT; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float h1 = gx_hash11(seed + 307.0f + fi * 4.87f);
+                    const float h2 = gx_hash11(seed + 353.0f + fi * 9.29f);
+                    const float h3 = gx_hash11(seed + 401.0f + fi * 13.11f);
+                    const float oLife = (std::min)(burstDur, 1.35f) * (0.72f + 0.28f * h1);
+                    if (burstAge > oLife) continue;
+                    const float oU = burstAge / oLife;
+                    const float oFade = 1.0f - gx_smoothstep(0.38f, 1.0f, oU);
+                    const float az = h1 * GX_TAU;
+                    const float el = (h2 - 0.25f) * 1.35f;
+                    const glm::vec3 dir = glm::normalize(glm::vec3(std::cos(az) * std::cos(el), std::sin(el), std::sin(az) * std::cos(el)));
+                    // Velocidad amortiguada + ligera flotacion ascendente (gravity = (0, 0.4, 0))
+                    const float spd = (2.4f + 4.4f * h3) * (radius / 5.0f);
+                    const float damp = 1.8f + 1.4f * h2;
+                    const float dist = spd * (1.0f - std::exp(-damp * burstAge)) / damp;
+                    glm::vec3 oPos = burstCenter + dir * dist;
+                    oPos.y += 0.35f * burstAge * burstAge + 0.45f * burstAge;
+                    if (oPos.y < 0.12f) oPos.y = 0.12f;
+
+                    const float oSize = (0.34f + 0.36f * h3) * (0.75f + 0.45f * (1.0f - oU));
+                    const glm::vec3 oCol = (i % 3 == 0)
+                        ? glm::vec3(0.45f, 0.78f, 1.00f)
+                        : ((i % 3 == 1) ? glm::vec3(0.84f, 0.56f, 1.00f) : glm::vec3(1.00f, 0.75f, 0.98f));
+                    renderer.submit(
+                        m_fireFlashMesh,
+                        m_whiteMaterial,
+                        makeRotatedBillboardMatrix(oPos, camRight, camUp, camForward, oSize, az + burstAge * 2.5f),
+                        glm::vec4(oCol, 0.94f * oFade),
+                        KIND_ARCANE_GLOW
+                    );
+                }
+            }
+
+            // 6.4 12 motas ascendentes residuales elevandose desde el circulo arcano durante la disipacion
+            {
+                constexpr int RISE_COUNT = 12;
+                const float riseEnv = gx_smoothstep(0.10f, 0.35f, bProg) * (1.0f - gx_smoothstep(0.75f, 1.0f, progress));
+                if (riseEnv > 0.02f) {
+                    for (int i = 0; i < RISE_COUNT; ++i) {
+                        const float fi = static_cast<float>(i);
+                        const float h1 = gx_hash11(seed + 467.0f + fi * 5.71f);
+                        const float h2 = gx_hash11(seed + 509.0f + fi * 10.13f);
+                        const float ang = h1 * GX_TAU + age * 0.65f;
+                        const float dist = radius * (0.20f + 0.74f * std::sqrt(h2));
+                        const float yRise = 0.15f + burstAge * (1.15f + 0.95f * h1);
+                        const glm::vec3 rPos = groundCenter + glm::vec3(std::cos(ang) * dist, yRise, std::sin(ang) * dist);
+                        renderer.submit(
+                            m_fireFlashMesh,
+                            m_whiteMaterial,
+                            makeRotatedBillboardMatrix(rPos, camRight, camUp, camForward, 0.26f + 0.20f * h2, ang),
+                            glm::vec4(0.76f, 0.48f, 1.00f, 0.85f * riseEnv),
+                            KIND_ARCANE_GLOW
+                        );
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. Iluminacion puntual violeta intensa con destello inicial y decaimiento suave
+        //    (OmniLight3D en magic_arcane_burst.tscn: Color(0.65, 0.4, 1.0), range ~9)
+        // ---------------------------------------------------------------------
+        const float lightIntensity = (burstAge < 0.0f)
+            ? (2.2f * gx_smoothstep(0.0f, chargeEnd, age))
+            : (6.2f * std::exp(-burstAge * 2.8f) + 1.4f * (1.0f - progress));
+        renderer.submitLight({
+            burstCenter + glm::vec3(0.0f, 0.35f, 0.0f),
+            radius * 2.5f,
+            glm::vec3(0.68f, 0.38f, 1.00f),
+            lightIntensity
         });
     }
 }

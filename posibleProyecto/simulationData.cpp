@@ -47,8 +47,10 @@ std::vector<SceneLight> simulationData::setLights() {
 
 void simulationData::init(GLFWwindow* window) {
 	textures.init();
-	skinnedRenderer.initialize();
-	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures, skinnedRenderer.maxBones());
+	if (!g_pruebaHechizosMode) {
+		skinnedRenderer.initialize();
+	}
+	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures, skinnedRenderer.maxBones(), g_pruebaHechizosMode);
 	iceLanceVfx.init(libMesh, textures, libMaterial);
 
 	map.load(dataPath("db/map.json"), libModel);
@@ -185,7 +187,7 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
 	iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, framesInfo.frame,
-		mainCameraView(frameEntities).view, replaySeconds);   // se envian una vez por frame: miran a una sola camara
+		mainCameraView(frameEntities).view, replaySeconds);   // se envian una vez por frame; el vertex shader orienta los billboards por cada camara
 
 	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
 	shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
@@ -245,8 +247,11 @@ void simulationData::drawSceneInViewport(const SceneViewport& viewport, const Ca
 		viewport.aspectRatio(), VIEW_NEAR_PLANE, VIEW_FAR_PLANE);
 	const glm::mat4 viewProjection = projection * cameraView.view;
 
-	const glm::vec3 cameraPosition = glm::vec3(glm::inverse(cameraView.view)[3]);   // la columna 3 de la inversa es donde esta la camara
-	renderer.drawLighting(libMesh, libMaterial, viewProjection, cameraPosition);
+	const glm::mat3 invViewRot = glm::transpose(glm::mat3(cameraView.view));
+	const glm::vec3 cameraRight = glm::normalize(invViewRot[0]);
+	const glm::vec3 cameraUp    = glm::normalize(invViewRot[1]);
+	const glm::vec3 cameraPosition = -(invViewRot * glm::vec3(cameraView.view[3]));
+	renderer.drawLighting(libMesh, libMaterial, viewProjection, cameraPosition, cameraRight, cameraUp);
 	skinnedRenderer.drawLighting(viewProjection, libMaterial, cameraPosition);
 	particleModule.render(cameraView.view, projection);
 }

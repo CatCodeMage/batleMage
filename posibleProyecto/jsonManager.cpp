@@ -244,6 +244,13 @@ static void markSpellEffect(Entidad& entity, const std::string& spellName) {
 	entity.isWindBlade = spellName == "wind_blade";
 	entity.isWaterBolt = spellName == "water_jet";
 	entity.isDaggerBarrage = spellName == "dagger_barrage";
+	entity.isBomb = spellName == "bomb";
+	entity.isFireWall = spellName == "zona_fire_wall";
+	entity.isTornado = spellName == "zona_tornado";
+	entity.isMeteor = spellName == "meteor";
+	entity.isThunderStorm = (spellName == "zona_thunder_storm" || spellName == "thunder_storm");
+	entity.isDragonBreath = (spellName == "zona_dragon_breath" || spellName == "dragon_breath");
+	entity.isArcaneNova = (spellName == "zona_arcane_nova" || spellName == "arcane_nova");
 }
 
 FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile) {
@@ -253,6 +260,39 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 
 	const json replay = json::parse(replayStream);
 	const json catalog = json::parse(entitiesStream);
+
+	// Leer dimensiones reales de la hitbox conica de dragon_breath desde spells_zone.json (fuente de verdad)
+	float dragonConeRange = 5.0f;
+	float dragonConeAngle = 45.0f;
+	float dragonConeHeight = 2.0f;
+	{
+		std::ifstream zoneStream(SPELLS_ZONE_PATH);
+		if (zoneStream) {
+			const json zoneJson = json::parse(zoneStream);
+			if (zoneJson.contains("dragon_breath") && zoneJson["dragon_breath"].contains("zone")) {
+				const auto& dz = zoneJson["dragon_breath"]["zone"];
+				dragonConeRange  = dz.value("range",  dragonConeRange);
+				dragonConeAngle  = dz.value("angle",  dragonConeAngle);
+				dragonConeHeight = dz.value("height", dragonConeHeight);
+			}
+		}
+	}
+	// Leer radio real de la hitbox esferica de arcane_nova desde spells.json (fuente de verdad)
+	float arcaneNovaRadius = 5.0f;
+	{
+		std::ifstream spellsStream(SPELLS_PATH);
+		if (spellsStream) {
+			const json spellsJson = json::parse(spellsStream);
+			if (spellsJson.contains("arcane_nova")) {
+				const auto& an = spellsJson["arcane_nova"];
+				if (an.contains("zone") && an["zone"].contains("radius")) {
+					arcaneNovaRadius = an["zone"].value("radius", arcaneNovaRadius);
+				} else if (an.contains("radious")) {
+					arcaneNovaRadius = an.value("radious", arcaneNovaRadius);
+				}
+			}
+		}
+	}
 	const auto& frames = replay.at("frames");
 	FramesData result;
 	result.ticksPerSecond = replay.value("metadata", json::object())
@@ -270,12 +310,22 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 	}
 
 	result.combat.reserve(frames.size());
-	std::unordered_map<EntityId, size_t> firstFrameOfSpell;   
+	std::unordered_map<EntityId, size_t> firstFrameOfSpell;
+	std::unordered_map<EntityId, size_t> lastFrameOfSpell;
+	struct TrackedMovingZone {
+		EntityId id = INVALID_ENTITY;
+		glm::vec2 xz = glm::vec2(0.0f);
+		bool matched = false;
+	};
+	std::vector<TrackedMovingZone> prevTornados;
+	EntityId nextSyntheticTornadoId = 2000000;
 	for (const auto& frame : frames) {
 		const size_t frameIndex = result.combat.size();
 		std::vector<Entidad> entities;
 		entities.reserve(frame.size());
 		std::unordered_set<EntityId> entityIds;
+		for (auto& pt : prevTornados) pt.matched = false;
+		std::vector<TrackedMovingZone> currTornados;
 		for (const auto& record : frame) {
 			Entidad entity;
 			entity.transform.pos = replayVector(record.at(0));
@@ -314,16 +364,91 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 				entity.model = entityModel(*definition, modelLib);
 			}
 			entity.transform.scale = replayVector(definition->at("scale"));
+			const std::string& recordName = record.at(2).get_ref<const std::string&>();
 			const bool isSpellWithId = extra && !extra->contains("animation") && entity.id != INVALID_ENTITY;
-			if (isSpellWithId) {
-				markSpellEffect(entity, record.at(2).get_ref<const std::string&>());
-				const size_t firstFrame = firstFrameOfSpell.try_emplace(entity.id, frameIndex).first->second;
-				entity.animationAge = double(frameIndex - firstFrame) / result.ticksPerSecond;   // 0 al lanzarse: IceLanceVFX pinta el destello inicial
-				entity.poolIndex = static_cast<int>(entity.id);   // IceLanceVFX solo lo usa de semilla para que cada hechizo varie
+			const bool isZoneVfx = (recordName == "zona_fire_wall" || recordName == "zona_tornado" || recordName == "zona_thunder_storm" || recordName == "zona_dragon_breath" || recordName == "zona_arcane_nova");
+			if (isSpellWithId || isZoneVfx) {
+				markSpellEffect(entity, recordName);
+				if (entity.isDragonBreath) {
+					entity.coneRange    = dragonConeRange;
+					entity.coneAngleDeg = dragonConeAngle;
+					entity.coneHeight   = dragonConeHeight;
+				}
+				if (entity.isArcaneNova) {
+					entity.zoneRadius = arcaneNovaRadius;
+				}
+				EntityId trackId = entity.id;
+				if (trackId == INVALID_ENTITY) {
+					if (entity.isTornado) {
+						// Seguimiento determinista por proximidad XZ para tornados en movimiento sin id explicito
+						const glm::vec2 curXZ(entity.transform.pos.x, entity.transform.pos.z);
+						float bestDist2 = 0.65f * 0.65f;
+						int bestIdx = -1;
+						for (size_t i = 0; i < prevTornados.size(); ++i) {
+							if (prevTornados[i].matched) continue;
+							const glm::vec2 diff = curXZ - prevTornados[i].xz;
+							const float d2 = glm::dot(diff, diff);
+							if (d2 <= bestDist2) {
+								bestDist2 = d2;
+								bestIdx = static_cast<int>(i);
+							}
+						}
+						if (bestIdx >= 0) {
+							prevTornados[bestIdx].matched = true;
+							trackId = prevTornados[bestIdx].id;
+						} else {
+							trackId = nextSyntheticTornadoId++;
+						}
+						currTornados.push_back({ trackId, curXZ, false });
+					} else {
+						// Clave determinista para zonas estaticas sin id en el replay (soporta multiples muros simultaneos)
+						const int qx = static_cast<int>(std::round(entity.transform.pos.x * 10.0f));
+						const int qz = static_cast<int>(std::round(entity.transform.pos.z * 10.0f));
+						trackId = static_cast<EntityId>(1000000 + (qx & 0xFFFF) * 65536 + (qz & 0xFFFF));
+					}
+				}
+				const size_t firstFrame = firstFrameOfSpell.try_emplace(trackId, frameIndex).first->second;
+				lastFrameOfSpell[trackId] = frameIndex;
+				entity.animationAge = double(frameIndex - firstFrame) / result.ticksPerSecond;
+				entity.poolIndex = static_cast<int>(trackId);
 			}
 			entities.push_back(std::move(entity));
 		}
+		prevTornados = std::move(currTornados);
 		result.combat.push_back(std::move(entities));
 	}
+
+	// Asignar duracion real observada en el replay a las zonas VFX (adapta fases a modificadores de duracion)
+	for (auto& frameEntities : result.combat) {
+		for (auto& entity : frameEntities) {
+			if ((entity.isTornado || entity.isFireWall || entity.isThunderStorm || entity.isDragonBreath) && entity.poolIndex >= 0) {
+				const EntityId tid = static_cast<EntityId>(entity.poolIndex);
+				auto itFirst = firstFrameOfSpell.find(tid);
+				auto itLast = lastFrameOfSpell.find(tid);
+				if (itFirst != firstFrameOfSpell.end() && itLast != lastFrameOfSpell.end()) {
+					entity.zoneDuration = double(itLast->second - itFirst->second + 1) / result.ticksPerSecond;
+				}
+			}
+		}
+	}
+
+	if (replay.contains("impacts") && replay["impacts"].is_array()) {
+		for (const auto& item : replay["impacts"]) {
+			ImpactVFX vfx;
+			vfx.type = item.value("type", std::string());
+			if (item.contains("position")) vfx.position = replayVector(item.at("position"));
+			if (item.contains("normal")) {
+				vfx.normal = replayVector(item.at("normal"));
+				if (glm::length(vfx.normal) > 0.0001f)
+					vfx.normal = glm::normalize(vfx.normal);
+				else
+					vfx.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+			}
+			vfx.startTick = item.value("startTick", 0);
+			vfx.duration = item.value("duration", 1.9f);
+			result.impacts.push_back(std::move(vfx));
+		}
+	}
+
 	return result;
 }

@@ -26,6 +26,7 @@ public:
 private:
 
     MaterialId m_whiteMaterial = INVALID_MATERIAL_ID;
+    MaterialId m_bombMaterial  = INVALID_MATERIAL_ID;
     MaterialId m_daggerMaterial = INVALID_MATERIAL_ID;
 
     void submitFlightAndTrails(
@@ -40,6 +41,7 @@ private:
 
     void submitImpacts(
         Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
         const std::vector<ImpactVFX>& impacts,
         int currentFrame,
         const glm::vec3& camPos,
@@ -180,6 +182,107 @@ private:
         const glm::vec3& camUp,
         const glm::vec3& camForward) const;
 
+    void submitBombCastAndFlight(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitBombImpact(
+        Renderer& renderer,
+        const ImpactVFX& impact,
+        float age,
+        bool isBounceOnly,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward) const;
+
+    void submitFireWall(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitTornado(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitMeteorCastAndFlight(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitThunderStorm(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitDragonBreath(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitArcaneNova(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitMeteorWarning(
+        Renderer& renderer,
+        const glm::vec3& impactPos,
+        float radius,
+        float proximity,
+        float age,
+        float seed,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward) const;
+
+    void submitMeteorImpact(
+        Renderer& renderer,
+        const ImpactVFX& impact,
+        float age,
+        bool isBounceOnly,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward) const;
+
     MeshId m_lanceBodyMesh   = INVALID_MESH;
     MeshId m_daggerMesh      = INVALID_MESH;
     GLuint m_daggerTexture   = 0;
@@ -195,5 +298,15 @@ private:
     MeshId m_fireFlameMesh   = INVALID_MESH;
     MeshId m_fireFlashMesh   = INVALID_MESH;
     MeshId m_earthRockMesh   = INVALID_MESH;
-    GLuint m_whiteTexture    = 0;
+    MeshId m_bombNeckMesh    = INVALID_MESH;
+    MeshId m_bombFuseMesh    = INVALID_MESH;
+    MeshId m_fireWallMesh      = INVALID_MESH;
+    MeshId m_tornadoFunnelMesh = INVALID_MESH;
+    MeshId m_tornadoRibbonMesh = INVALID_MESH;
+    MeshId m_meteorRockMesh    = INVALID_MESH;
+    MeshId m_meteorConeMesh    = INVALID_MESH;
+    MeshId m_dragonConeMesh    = INVALID_MESH;
+    MeshId m_dragonTongueMesh  = INVALID_MESH;
+    MeshId m_arcaneTorusMesh   = INVALID_MESH;
+    GLuint m_whiteTexture      = 0;
 };

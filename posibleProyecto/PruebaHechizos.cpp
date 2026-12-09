@@ -9,7 +9,7 @@ using json = nlohmann::json;
 // =====================================================================
 // CONFIGURACIÓN DE LA PRUEBA (cámbiala a tu gusto)
 // =====================================================================
-constexpr float DURACION_PRUEBA_S = 25.0f;   // segundos simulados
+constexpr float DURACION_PRUEBA_S = 54.0f;   // segundos simulados
 constexpr bool  MAGOS_INMORTALES = true;    // los golpes se ven y se cuentan, pero no matan
 constexpr float ALTURA_SUELO = 0.0f;    // map.json: el suelo está en y = 0
 constexpr float DISTANCIA_MAGOS = 10.0f;   // los hechizos alcanzan 12-30 (velocidad x 3 s): en combat.json están a ~56
@@ -60,6 +60,15 @@ static void entidadDeZona(const EfectoZona& z, const HechizosGestor& gestor, glm
         return;
     }
     if (const Esfera* e = std::get_if<Esfera>(&z.datos.forma)) {
+        const std::string& spellName = gestor.getCatalogoHechizos().at(z.carga.idHechizo).definition.name;
+        if (spellName == "thunder_storm") {
+            nombre = "zona_thunder_storm";
+            return;
+        }
+        if (spellName == "arcane_nova") {
+            nombre = "zona_arcane_nova";
+            return;
+        }
         const float r = e->radio * z.escalaActual();
         // Tramos disponibles en entities.json (el replay no guarda escala): se usa el más cercano
         static const std::pair<float, const char*> tramos[] = {
@@ -204,11 +213,17 @@ void PruebaHechizos::crearVaritas() {
         const int lightningBolt = idPorNombre("lightning_bolt");
         const int earthSpike = idPorNombre("earth_spike");
         const int windBlade = idPorNombre("wind_blade");
-        const int iceShard = idPorNombre("ice_shard");
         const int waterJet = idPorNombre("water_jet");
         const int daggerBarrage = idPorNombre("dagger_barrage");
+        const int bomb = idPorNombre("bomb");
+        const int muro = idPorNombre("fire_wall");
+        const int tornado = idPorNombre("tornado");
+        const int meteor = idPorNombre("meteor");
+        const int thunderStorm = idPorNombre("thunder_storm");
+        const int dragonBreath = idPorNombre("dragon_breath");
+        const int arcaneNova = idPorNombre("arcane_nova");
 
-        // Mago 1 (rojo, izquierda): showcase determinista de los 8 proyectiles cada 2.5 s
+        // Mago 1 (rojo, izquierda): showcase determinista de los 14 hechizos con VFX cada 2.5 s
         VaritaPrueba& v1 = m_varitas[0];
         v1.ranuras = {
             fireBall,
@@ -216,12 +231,19 @@ void PruebaHechizos::crearVaritas() {
             lightningBolt,
             earthSpike,
             windBlade,
-            iceShard,
             waterJet,
-            daggerBarrage
+            daggerBarrage,
+            bomb,
+            muro,
+            tornado,
+            meteor,
+            thunderStorm,
+            dragonBreath,
+            arcaneNova
         };
         v1.castDelay = 2.5f;
         v1.recarga = 2.5f;
+        v1.inclinacionY = 0.08f;
 
         // Mago 2 (azul, derecha): quieto como blanco para apreciar claramente cada hechizo
         VaritaPrueba& v2 = m_varitas[1];
@@ -307,13 +329,15 @@ void PruebaHechizos::aplicarSuelo() {
 
             m_spells.procesarChoqueSuperficie(spell.get(), contacto.normal, contacto.penetration);
 
-            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage") {
+            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage" || spellName == "bomb" || spellName == "meteor") {
                 const float fullDuration = (spellName == "fire_ball") ? 3.18f
                     : ((spellName == "lightning_bolt") ? 2.50f
                     : ((spellName == "earth_spike") ? 1.60f
                     : ((spellName == "wind_blade") ? 1.20f
                     : ((spellName == "water_jet") ? 1.15f
-                    : ((spellName == "dagger_barrage") ? 1.10f : 1.90f)))));
+                    : ((spellName == "dagger_barrage") ? 1.10f
+                    : ((spellName == "bomb") ? 2.20f
+                    : ((spellName == "meteor") ? 3.80f : 1.90f)))))));
                 if (!spell->IsActive()) {
                     recordImpactVFX(spellName, hitPos, contacto.normal, fullDuration);
                 } else if (wasApproaching) {
@@ -330,13 +354,14 @@ void PruebaHechizos::recordImpactVFX(
     const glm::vec3& normal,
     float duration)
 {
-    m_replayImpacts.push_back({
+    json item = {
         { "type", type },
         { "position", json::array({ position.x, position.y, position.z }) },
         { "normal", json::array({ normal.x, normal.y, normal.z }) },
         { "startTick", m_tick },
         { "duration", duration }
-    });
+    };
+    m_replayImpacts.push_back(std::move(item));
 }
 
 // Golpes a magos. Usa el daño del propio hechizo (getDefinition), así se ven los modificadores
@@ -361,7 +386,7 @@ void PruebaHechizos::aplicarImpactos() {
             if (!MAGOS_INMORTALES)
                 m_combat.procesarImpacto(esfera, colliderOf(mago), spell->getDefinition(), mago);
 
-            if (spell->getName() == "ice_lance" || spell->getName() == "fire_ball" || spell->getName() == "lightning_bolt" || spell->getName() == "earth_spike" || spell->getName() == "wind_blade" || spell->getName() == "water_jet" || spell->getName() == "dagger_barrage") {
+            if (spell->getName() == "ice_lance" || spell->getName() == "fire_ball" || spell->getName() == "lightning_bolt" || spell->getName() == "earth_spike" || spell->getName() == "wind_blade" || spell->getName() == "water_jet" || spell->getName() == "dagger_barrage" || spell->getName() == "bomb" || spell->getName() == "meteor") {
                 const glm::vec3 delta = spell->getPosition() - mago.getPosicion();
                 const glm::vec3 horiz(delta.x, 0.0f, delta.z);
                 const glm::vec3 dir = spell->getDirection();
@@ -374,7 +399,9 @@ void PruebaHechizos::aplicarImpactos() {
                     : ((spell->getName() == "earth_spike") ? 1.60f
                     : ((spell->getName() == "wind_blade") ? 1.20f
                     : ((spell->getName() == "water_jet") ? 1.15f
-                    : ((spell->getName() == "dagger_barrage") ? 1.10f : 1.90f)))));
+                    : ((spell->getName() == "dagger_barrage") ? 1.10f
+                    : ((spell->getName() == "bomb") ? 2.20f
+                    : ((spell->getName() == "meteor") ? 3.80f : 1.90f)))))));
                 recordImpactVFX(spell->getName(), hitPos, hitNormal, fullDuration);
             }
 
@@ -405,9 +432,10 @@ void PruebaHechizos::informarZonas() {
             }
         }
     }
-    for (const EfectoSobreLanzador& e : m_spells.getEfectosSobreLanzador())
+    for (const EfectoSobreLanzador& e : m_spells.getEfectosSobreLanzador()) {
         std::cout << "[PRUEBA] jugador " << e.idLanzador << " se lanza "
                   << catalogo.at(e.carga.idHechizo).definition.name << " (sin aplicar)\n";
+    }
     m_spells.limpiarEfectosSobreLanzador();
 }
 
@@ -447,22 +475,19 @@ void PruebaHechizos::recordFrame() {
             restart = m_varitas[i].castFrames == CAST_EFFECT_FRAMES;
         }
 
-        json entry = replayEntity(p.getPosicion(), p.getRotacion().y, replayEntityOfPlayer(i));
-        entry.push_back(m_animations[i].record(p.getId(), REPLAY_PLAYER_ENTITIES[i],
-            action, m_replayFrames.size(), restart));
-        frame.push_back(std::move(entry));
+        frame.push_back(replayEntity(p.getPosicion(), p.getRotacion().y, "players"));
     }
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos()) {
         if (!spell->IsActive()) continue;
         const glm::vec3 dir = spell->getDirection();
         json sample = replaySpellEntity(spell->getPosition(), pitchOf(dir), yawOf(dir), spell->getName().c_str());
-        // El primer estado visible se graba despues de actualizar el tick de lanzamiento.
-        const double ageTicks = std::round(static_cast<double>(spell->getCurrentLifeTime()) * TICKS_PER_SECOND);
-        sample.push_back((std::max)(0.0, ageTicks - 1.0) / TICKS_PER_SECOND);
-        sample.push_back(spell->getIndicePool());
+        sample.push_back(json{ { "id", spell->getIdEntidad() } });
         frame.push_back(std::move(sample));
     }
     for (const EfectoZona& z : m_spells.getEfectosZona()) {
+        // El meteorito ya dibuja su propia explosion y crater en IceLanceVFX::submitMeteorImpact;
+        // omitimos el placeholder generico zona_esfera_5 sin alterar la zona logica de colision/dano.
+        if (m_spells.getCatalogoHechizos().at(z.carga.idHechizo).definition.name == "meteor") continue;
         glm::vec3 pos; std::string nombre; float giroX;
         entidadDeZona(z, m_spells, pos, nombre, giroX);
         // Con giro en X el yaw va a 0 (el cono es simétrico) para no depender del orden de giros

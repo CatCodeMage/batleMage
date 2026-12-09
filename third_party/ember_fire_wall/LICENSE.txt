@@ -1,0 +1,6 @@
+Ember VFX 3D Vol. 2 Lite - Licence
+Copyright (c) 2026 Inkharbor Studio. All rights reserved.
+
+Used and adapted in BattleMage (fire_wall.gdshader, fire_wall_glow.gdshader, fire_wall_ember.gdshader)
+under the terms of the Ember VFX 3D Vol. 2 Lite license: free to use, modify, and ship inside games and apps.
+Redistribution as a standalone asset pack is not permitted.
