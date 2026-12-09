@@ -291,3 +291,17 @@ button:disabled { opacity: .4; cursor: not-allowed; }
     font-size: 0.9em;
     margin-right: 2px;
 }
+
+.welcome-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 12px;
+  background: rgba(255,255,255,0.04);
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+.welcome-bar .btn-secondary,
+.welcome-bar .btn-ghost {
+  flex: 0 0 auto;
+}

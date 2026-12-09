@@ -8,6 +8,9 @@ const COMBAT_MODES = [
 function renderStep1() {
   const root = document.getElementById('step-1');
   root.innerHTML = `
+    <div>
+      <button id="btn-load-saved" class="btn-secondary" type="button"> Cargar combate guardado</button>
+    </div>
     <h2>Elige el tipo de combate</h2>
     <div class="mode-grid">
       ${COMBAT_MODES.map(m => `
@@ -20,6 +23,10 @@ function renderStep1() {
     </div>
     <div id="mode-extra"></div>
   `;
+
+  root.querySelector('#btn-load-saved').addEventListener('click', () => {
+    loadSavedCombat();
+  });
 
   root.querySelectorAll('.mode-card').forEach(card => {
     card.addEventListener('click', () => {

@@ -1,6 +1,10 @@
 const MIN_WAND_SLOTS = 4;
 const MAX_WAND_SLOTS = 10;
 const MAX_WANDS_PER_CHAR = 8;
+const VFX_SPELLS = new Set([
+  'ice_lance', 'fire_ball', 'lightning_bolt', 'earth_spike',
+  'wind_blade', 'water_jet', 'dagger_barrage'
+]);
 
 function renderStep3() {
   const root = document.getElementById('step-3');
@@ -34,16 +38,11 @@ function renderAllWands() {
   }
 }
 
-const VFX_SPELLS = new Set([
-  'ice_lance', 'fire_ball', 'lightning_bolt', 'earth_spike',
-  'wind_blade', 'water_jet', 'dagger_barrage'
-]);
-
 function hasVisualEffect(spellId) {
   if (Data.cards && Data.cards[spellId]) return false;
+  if (Data.spellsZone && Data.spellsZone[spellId]) return true;
   return VFX_SPELLS.has(spellId);
 }
-
 function buildCharacterBlock(team, charIdx, char) {
   
   if (!Array.isArray(char.wands)) char.wands = [];
@@ -158,36 +157,35 @@ function buildWand(wand, wandIdx, char) {
     const spellId = wand.spells[i];
 
     if (spellId) {
-      const spellDef = Data.spells[spellId];
-      const cardDef  = Data.cards ? Data.cards[spellId] : null;
-      const def      = spellDef || cardDef;
-      const isCard   = !spellDef && !!cardDef;
+    const spellDef = Data.spells[spellId]
+                  || (Data.spellsZone && Data.spellsZone[spellId]);
+    const cardDef  = Data.cards ? Data.cards[spellId] : null;
+    const def      = spellDef || cardDef;
+    const isCard   = !spellDef && !!cardDef;
 
-      if (!def) {
-        // id desconocido: no reventar
-        slot.classList.add('filled', 'unknown');
-        slot.innerHTML = `
-          <span class="spell-name">${spellId} (?)</span>
-          <button class="btn-remove-spell" title="Quitar">✕</button>`;
-      } else {
-        const hasVfx       = !isCard && hasVisualEffect(spellId);
-        const elementClass = def.element ? `element-${def.element}` : 'element-neutral';
-        const kindClass    = isCard ? 'card-slot' : 'spell-slot';
+    if (!def) {
+      slot.classList.add('filled', 'unknown');
+      slot.innerHTML = `
+        <span class="spell-name">${spellId} (?)</span>
+        <button class="btn-remove-spell" title="Quitar">✕</button>`;
+    } else {
+      const hasVfx       = !isCard && hasVisualEffect(spellId);
+      const elementClass = def.element ? `element-${def.element}` : 'element-neutral';
+      const kindClass    = isCard ? 'card-slot' : 'spell-slot';
 
-        slot.classList.add('filled', elementClass, kindClass);
-        slot.draggable = true;
-        slot.innerHTML = `
-          <span class="spell-name">${spellId}</span>
-          ${hasVfx ? '<span class="vfx-badge">VFX</span>' : ''}
-          ${isCard ? '<span class="card-badge">Carta</span>' : ''}
-          <button class="btn-remove-spell" title="Quitar">✕</button>`;
-      }
-
-      slot.querySelector('.btn-remove-spell')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        wand.spells.splice(i, 1);
-        renderAllWands();
-      });
+      slot.classList.add('filled', elementClass, kindClass);
+      slot.draggable = true;
+      slot.innerHTML = `
+        <span class="spell-name">${spellId}</span>
+        ${hasVfx ? '<span class="vfx-badge">VFX</span>' : ''}
+        ${isCard ? '<span class="card-badge">Carta</span>' : ''}
+        <button class="btn-remove-spell" title="Quitar">✕</button>`;
+    }
+    slot.querySelector('.btn-remove-spell')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      wand.spells.splice(i, 1);
+      renderAllWands();
+    });
     } else {
       slot.classList.add('empty');
       slot.innerHTML = `<span class="slot-number">${i}</span>`;
@@ -203,15 +201,13 @@ function buildWand(wand, wandIdx, char) {
 function buildSpellPool(char) {
   const pool = document.createElement('div');
   pool.className = 'spell-pool';
-  pool.innerHTML = `<h4>Pool de hechizos y cartas (arrastra a una varita)</h4>
-    <div class="spell-pool-list"></div>`;
+  pool.innerHTML = `<h4>Pool de hechizos y cartas (arrastra a una varita)</h4><div class="spell-pool-list"></div>`;
   const list = pool.querySelector('.spell-pool-list');
 
-  // Hechizos
   Object.entries(Data.spells).forEach(([sid, sp]) => {
+    if (!VFX_SPELLS.has(sid)) return;
     const chip = document.createElement('div');
-    const hasVfx = hasVisualEffect(sid);
-    chip.className = `spell-chip element-${sp.element}${hasVfx ? ' has-vfx' : ''}`;
+    chip.className = `spell-chip element-${sp.element} has-vfx`;
     chip.draggable = true;
     chip.dataset.spell = sid;
     chip.dataset.origin = 'pool';
@@ -220,7 +216,18 @@ function buildSpellPool(char) {
     list.appendChild(chip);
   });
 
-  // Cartas (modificadores y multicast)
+  Object.entries(Data.spellsZone || {}).forEach(([sid, sp]) => {
+    const chip = document.createElement('div');
+    chip.className = `spell-chip element-${sp.element || 'neutral'} has-vfx zone-chip`;
+    chip.draggable = true;
+    chip.dataset.spell = sid;
+    chip.dataset.origin = 'pool';
+    chip.dataset.kind = 'zone';
+    chip.title = `Zona: ${sp.zone?.shape || '?'} · ${sp.cast_type || ''}`;
+    chip.innerHTML = `${sid} <small>(${sp.damage} · ${sp.element} · zona)</small>`;
+    list.appendChild(chip);
+  });
+
   Object.entries(Data.cards || {}).forEach(([cid, c]) => {
     const chip = document.createElement('div');
     chip.className = 'spell-chip card-chip';
@@ -284,7 +291,7 @@ function setUpDragAndDrop(blockEl, char) {
         slotIdx: sIdx,
       };
 
-      e.dataTransfer.effectAllowed = 'move'; 
+      e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', dragData.spell);
     }
   });

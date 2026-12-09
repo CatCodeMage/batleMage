@@ -2,22 +2,22 @@ const Data = {
   players: null,
   characters: null,
   spells: null,
+  spellsZone: null,
   cards: null,
   map: null,
-  entities: null,
-  assets: null,
-  hitbox: null,
+  audioConfig: null,
   wands: null,
 };
 
 async function loadAllData() {
   const files = {
-    players:  '/data/players.json',
+    players: '/data/players.json',
     characters: '/data/characters.json',
-    spells:   '/data/spells.json',
-    cards:    '/data/cards.json',
-    map:      '/data/map.json',
-    hitbox:   '/data/hitbox.json',
+    spells: '/data/spells.json',
+    spellsZone: '/data/spells_zone.json',
+    cards: '/data/cards.json',
+    map: '/data/map.json',
+    audioConfig: '/data/audio_config.json',
   };    
 
   try {
@@ -37,11 +37,9 @@ async function loadAllData() {
       Data[key] = val;
     }
 
-    console.log("Dades carregades correctament des de /data/");
     return Data;
 
   } catch (error) {
-    console.error("Error carregant les dades:", error);
     alert("Error carregant les dades. Assegura't que server.py està funcionant i que la carpeta db/ existeix.");
     throw error;
   }

@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 function bindNav() {
   document.getElementById('btn-next').addEventListener('click', () => {
     if (!validateStep(State.currentStep)) return;
-    if (State.currentStep < 5) {
+    if (State.currentStep < 6) {
       State.currentStep++;
       renderStep(State.currentStep);
     }
@@ -36,7 +36,7 @@ function renderStep(n) {
 
   document.getElementById(`step-${n}`).classList.add('active');
   document.getElementById('btn-prev').disabled = (n === 1);
-  document.getElementById('btn-next').textContent = (n === 5) ? 'Revisar →' : 'Siguiente →';
+  document.getElementById('btn-next').textContent = (n === 6) ? 'Revisar' : 'Siguiente';
 
   ({
     1: renderStep1,
@@ -44,6 +44,7 @@ function renderStep(n) {
     3: renderStep3,
     4: renderStep4,
     5: renderStep5,
+    6: renderStep6,
   })[n]();
 }
 
@@ -53,6 +54,7 @@ function validateStep(n) {
     2: () => validateStep2(),
     3: () => validateStep3(),
     4: () => validateStep4(),
-    5: () => true,
+    5: () => validateStep5(),
+    6: () => true
   })[n]();
 }

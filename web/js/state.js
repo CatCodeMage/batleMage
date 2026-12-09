@@ -1,23 +1,23 @@
 const State = {
   currentStep: 1,
-  combat: {
-    combatType: null,
-    teamSizeA: 1,
-    teamSizeB: 1,
-  },
-  teams: {
-    A: [],
-    B: [],
-  },
-  mapId: 'map_arena_01',
+  combat: { combatType: null, teamSizeA: 1, teamSizeB: 1 },
+  teams: { A: [], B: [] },
+  mapId: null,
   spawn: { mode: 'auto', positions: {} },
-  mode: null,
+  music: null,
+  ai: {
+    mode: 'simulate',
+    training: null,
+    wandEvolution: null,
+  },
 };
 
 function resetState() {
   State.currentStep = 1;
   State.combat = { combatType: null, teamSizeA: 1, teamSizeB: 1 };
-  State.players = { player_1: [], player_2: [] };
-  State.mapId = '../db/map.js';
-  State.mode = null;
+  State.teams  = { A: [], B: [] };
+  State.mapId  = null;
+  State.spawn  = { mode: 'auto', positions: {} };
+  State.music  = null;
+  State.ai     = { mode: 'simulate', training: null, wandEvolution: null };
 }

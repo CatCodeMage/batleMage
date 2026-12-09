@@ -1,186 +1,287 @@
 function renderStep5() {
   const root = document.getElementById('step-5');
+  State.ai = State.ai || {};
+  State.ai.mode = State.ai.mode || 'simulate';
+  State.ai.training = State.ai.training || getDefaultTraining();
+  State.ai.wandEvolution = State.ai.wandEvolution || getDefaultWandEvolution();
+
   root.innerHTML = `
-    <h2>Revisión y lanzamiento</h2>
-    <div id="review-summary" class="review-summary"></div>
-    <div class="review-actions">
-      <button id="btn-simulate" class="btn-primary">Simular</button>
-      <button id="btn-play" class="btn-secondary">Jugar</button>
+    <h2>Configuración de IA</h2>
+    <p class="step-hint">
+      Elige qué hace la app al arrancar. <strong>train_model</strong> y
+      <strong>evolve_wands</strong> solo funcionan con combate 1v1.
+    </p>
+
+    <div class="ai-mode-selector">
+      ${renderAiModeRadio('simulate', 'Simular combate')}
+      ${renderAiModeRadio('train_model', 'Entrenar modelo nuevo')}
+      ${renderAiModeRadio('evolve_wands', 'Evolucionar varitas')}
     </div>
-    <div class="review-io">
-      <button id="btn-save" class="btn-ghost">Guardar en Servidor</button>
-      <button id="btn-load" class="btn-ghost">Cargar preset</button>
-      <input type="file" id="file-load" accept=".json" hidden />
-    </div>
-    <details class="review-json">
-      <summary>Ver JSON generado</summary>
-      <pre id="review-json-pre"></pre>
-    </details>
+
+    <h3>Controladores por personaje</h3>
+    <div id="ai-controllers"></div>
+
+    <div id="ai-training-block" style="display:none"></div>
+    <div id="ai-wand-evolution-block" style="display:none"></div>
   `;
 
-  renderSummary();
-  bindActions();
+  root.querySelectorAll('input[name=ai-mode]').forEach(r => {
+    r.addEventListener('change', (e) => {
+      State.ai.mode = e.target.value;
+      renderStep5();
+    });
+  });
+
+  renderAiControllers();
+  renderAiTrainingBlock();
+  renderAiWandEvolutionBlock();
 }
 
-function renderSummary() {
-  const summary = document.getElementById('review-summary');
-
-  const combatLabels = {
-    '1v1': '1 vs 1',
-    '2v2': '2 vs 2',
-    '1vhorde': '1 vs Horda',
-    'hordevshorde': 'Horda vs Horda',
+function getDefaultTraining() {
+  return {
+    outputName: 'web_training',
+    updates: 1000,
+    episodesPerBatch: 64,
+    learningRate: 0.0003,
+    entropyWeight: 0.01,
+    discount: 0.999,
+    hiddenLayers: [128, 128],
+    episodeSeconds: 300,
+    decisionIntervalSeconds: 0.25,
+    rewards: {
+      damageDealt: 1.0,
+      damageReceived: 1.0,
+      win: 1.0,
+      loss: 1.0,
+      timePenaltyPerSecond: 0.002,
+    },
+    seed: 21,
   };
-
-  summary.innerHTML = `
-    <div class="summary-block">
-      <h3>Modo de combate</h3>
-      <p><strong>${combatLabels[State.combat.combatType] || State.combat.combatType}</strong></p>
-      <p>Equipo A: ${State.combat.teamSizeA} · Equipo B: ${State.combat.teamSizeB}</p>
-    </div>
-
-    <div class="summary-block">
-      <h3>Mapa</h3>
-      <p><code>${State.mapId}</code></p>
-    </div>
-
-    <div class="summary-teams">
-      ${renderTeamSummary('A', State.teams.A)}
-      ${renderTeamSummary('B', State.teams.B)}
-    </div>
-  `;
 }
 
-function renderTeamSummary(team, chars) {
+function getDefaultWandEvolution() {
+  return {
+    policyFile: 'models/battle_mage_rl.bin',
+    outputName: 'web_wands',
+    generations: 15,
+    populationSize: 24,
+    episodesPerWand: 96,
+    seed: 9,
+  };
+}
+
+function renderAiModeRadio(value, label) {
   return `
-    <div class="summary-team team-${team}">
-      <h3 style="color:${team === 'A' ? 'var(--accent)' : 'var(--blue)'}">Equipo ${team}</h3>
-      ${chars.length === 0 ? '<em>Vacío</em>' : chars.map((c, i) => {
-        const playerName = team === 'A' ? `player_${i + 1}` : `player_${State.teams.A.length + i + 1}`;
-        
-        return `
-          <div class="summary-char">
-            <strong>${playerName}</strong> (${c.playerType})
-            <ul>
-              ${c.aiWands 
-                ? '<li><em>Varitas generadas por la IA</em></li>'
-                : (c.wands.length === 0 
-                    ? '<li><em>Sin varitas</em></li>'
-                    : c.wands.map(w => `
-                        <li>
-                          <span class="wand-name">Varita (${w.slots} esp.)</span>
-                          <span class="wand-spells">${w.spells.length > 0 ? w.spells.join(' → ') : 'Vacía'}</span>
-                        </li>
-                      `).join('')
-                  )
-              }
-              ${c.basicSpell
-                ? `<li class="basic-spell"><em>Básico:</em> ${c.basicSpell}</li>`
-                : ''}
-            </ul>
-          </div>
-        `;
-      }).join('')}
-    </div>
+    <label class="ai-mode-radio">
+      <input type="radio" name="ai-mode" value="${value}"
+             ${State.ai.mode === value ? 'checked' : ''} />
+      ${label}
+    </label>
   `;
 }
 
-function bindActions() {
-  document.getElementById('btn-simulate').addEventListener('click', () => {
-    if (!validateAllSteps()) return;
-    const cfg = buildCombatConfig('simulate');
-    showJson(cfg);
-    console.log('[SIMULATE]', cfg);
-    alert('Simulación preparada en consola.\n\n1. Haz clic en "Guardar en Servidor".\n2. Abre la aplicación C++ para ver el combate.');
-  });
-
-  document.getElementById('btn-play').addEventListener('click', () => {
-    if (!validateAllSteps()) return;
-    const cfg = buildCombatConfig('play');
-    showJson(cfg);
-    console.log('[PLAY]', cfg);
-    alert('Configuración de juego lista en consola.\n\n1. Haz clic en "Guardar en Servidor".\n2. Abre la aplicación C++ para ver el combate.');
-  });
-
-  document.getElementById('btn-save').addEventListener('click', async () => {
-    if (!validateAllSteps()) return;
-    const cfg = buildCombatConfig('simulate');
-
-    try {
-      const res = await fetch('/save-combat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(cfg),
-      });
-      const data = await res.json();
-
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Error desconocido');
-      
-      alert(`Guardado correctamente en ${data.path}`);
-      
-    } catch (err) {
-      alert('Error al guardar: ' + err.message);
-      console.error(err);
-    }
-  });
-
-  const fileInput = document.getElementById('file-load');
-  document.getElementById('btn-load').addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const cfg = JSON.parse(text);
-      loadPresetIntoState(cfg);
-      renderStep(1);
-      alert('Preset cargado correctamente');
-    } catch (err) {
-      alert('Error al cargar el preset: ' + err.message);
-    }
-  });
-}
-
-function showJson(cfg) {
-  const pre = document.getElementById('review-json-pre');
-  pre.textContent = JSON.stringify(cfg, null, 2);
-}
-
-function loadPresetIntoState(cfg) {
-  if (!cfg || !cfg.teams) throw new Error('Formato de preset inválido');
-
-  State.combat.combatType = cfg.combatType;
-  State.combat.teamSizeA = cfg.teams.A.length;
-  State.combat.teamSizeB = cfg.teams.B.length;
-  State.mapId = cfg.map || './db/map.json';
-
-  const rebuildTeam = (teamKey) => cfg.teams[teamKey].map(c => ({
-  playerType: c.playerType,
-  simType: c.simType || 'fire_mage',
-  model: c.model || (teamKey === 'A' ? 'player_red' : 'player_blue'),
-  entity: c.entity || (teamKey === 'A' ? 'player_red' : 'player_blue'),
-  wands: (c.wands || []).map(w => ({ slots: w.slots || 4, spells: [...w.spells] })),
-  basicSpell: c.basicSpell || null,
-  aiWands: c.aiWands || false
-}));
-
-  State.teams.A = rebuildTeam('A');
-  State.teams.B = rebuildTeam('B');
-  State.mode = cfg.mode || 'simulate';
-}
-
-function validateAllSteps() {
-  const validators = [
-    validateStep1,
-    validateStep2,
-    validateStep3,
-    validateStep4,
+function renderAiControllers() {
+  const cont = document.getElementById('ai-controllers');
+  const allChars = [
+    ...State.teams.A.map((c, i) => ({ ...c, team: 'A', idx: i })),
+    ...State.teams.B.map((c, i) => ({ ...c, team: 'B', idx: i })),
   ];
-  for (const v of validators) {
-    if (!v()) {
-      alert('Hay errores en pasos anteriores. Vuelve a revisarlos.');
-      return false;
+
+  if (allChars.length === 0) {
+    cont.innerHTML = '<em>Primero asigna personajes en el paso 2.</em>';
+    return;
+  }
+
+  cont.innerHTML = allChars.map(c => {
+    const key = `${c.team}${c.idx}`;
+    return `
+      <div class="ai-char-row" data-key="${key}" data-team="${c.team}" data-idx="${c.idx}">
+        <strong>${c.playerType} (${c.team})</strong>
+        <label>Controlador:
+          <select class="ai-controller-select">
+            <option value="fsm" ${c.controller !== 'rl' ? 'selected' : ''}>fsm (máquina de estados)</option>
+            <option value="rl"  ${c.controller === 'rl' ? 'selected' : ''}>rl (red neuronal)</option>
+          </select>
+        </label>
+        <label class="ai-policy-label" style="display:${c.controller === 'rl' ? '' : 'none'}">
+          Modelo (.bin):
+          <input type="text" class="ai-policy-input"
+                 value="${c.policyFile || ''}"
+                 placeholder="models/battle_mage_rl.bin" />
+        </label>
+      </div>
+    `;
+  }).join('');
+
+  cont.querySelectorAll('.ai-char-row').forEach(row => {
+    const team = row.dataset.team;
+    const idx = Number(row.dataset.idx);
+    const ch = State.teams[team][idx];
+
+    const sel = row.querySelector('.ai-controller-select');
+    const pol = row.querySelector('.ai-policy-label');
+    const inp = row.querySelector('.ai-policy-input');
+
+    sel.addEventListener('change', (e) => {
+      ch.controller = e.target.value;
+      pol.style.display = ch.controller === 'rl' ? '' : 'none';
+    });
+    inp.addEventListener('input', (e) => {
+      ch.policyFile = e.target.value.trim() || null;
+    });
+  });
+}
+
+function renderAiTrainingBlock() {
+  const cont = document.getElementById('ai-training-block');
+  if (State.ai.mode !== 'train_model') { cont.style.display = 'none'; return; }
+  cont.style.display = '';
+
+  const t = State.ai.training;
+  cont.innerHTML = `
+    <h3>Parámetros de entrenamiento</h3>
+    <div class="ai-grid">
+      <label>outputName <input id="t-outputName" type="text" value="${t.outputName}" /></label>
+      <label>updates (25–5000, múltiplo 25) <input id="t-updates" type="number" min="25" max="5000" step="25" value="${t.updates}" /></label>
+      <label>episodesPerBatch (16–256) <input id="t-episodesPerBatch" type="number" min="16" max="256" value="${t.episodesPerBatch}" /></label>
+      <label>learningRate (1e-5–1e-3) <input id="t-learningRate" type="number" min="0.00001" max="0.001" step="0.00001" value="${t.learningRate}" /></label>
+      <label>entropyWeight (0–0.1) <input id="t-entropyWeight" type="number" min="0" max="0.1" step="0.001" value="${t.entropyWeight}" /></label>
+      <label>discount (0.9–0.999) <input id="t-discount" type="number" min="0.9" max="0.999" step="0.001" value="${t.discount}" /></label>
+      <label>episodeSeconds (60–600) <input id="t-episodeSeconds" type="number" min="60" max="600" value="${t.episodeSeconds}" /></label>
+      <label>decisionIntervalSeconds (0.1–1.0) <input id="t-decisionIntervalSeconds" type="number" min="0.1" max="1.0" step="0.05" value="${t.decisionIntervalSeconds}" /></label>
+      <label>seed (≥0) <input id="t-seed" type="number" min="0" value="${t.seed}" /></label>
+    </div>
+    <h4>Recompensas</h4>
+    <div class="ai-grid">
+      <label>damageDealt (0–5) <input id="r-damageDealt" type="number" min="0" max="5" step="0.1" value="${t.rewards.damageDealt}" /></label>
+      <label>damageReceived (0–5) <input id="r-damageReceived" type="number" min="0" max="5" step="0.1" value="${t.rewards.damageReceived}" /></label>
+      <label>win (0–5) <input id="r-win" type="number" min="0" max="5" step="0.1" value="${t.rewards.win}" /></label>
+      <label>loss (0–5) <input id="r-loss" type="number" min="0" max="5" step="0.1" value="${t.rewards.loss}" /></label>
+      <label>timePenaltyPerSecond (0–0.01) <input id="r-timePenaltyPerSecond" type="number" min="0" max="0.01" step="0.0001" value="${t.rewards.timePenaltyPerSecond}" /></label>
+    </div>
+  `;
+
+  const bind = (id, path, cast = Number) => {
+    cont.querySelector('#t-' + id)?.addEventListener('input', e => {
+      setDeep(State.ai.training, path, cast(e.target.value));
+    });
+  };
+  bind('outputName', 'outputName', String);
+  bind('updates', 'updates');
+  bind('episodesPerBatch', 'episodesPerBatch');
+  bind('learningRate', 'learningRate');
+  bind('entropyWeight', 'entropyWeight');
+  bind('discount', 'discount');
+  bind('episodeSeconds', 'episodeSeconds');
+  bind('decisionIntervalSeconds', 'decisionIntervalSeconds');
+  bind('seed', 'seed');
+
+  ['damageDealt','damageReceived','win','loss','timePenaltyPerSecond'].forEach(r => {
+    cont.querySelector('#r-' + r).addEventListener('input', e => {
+      State.ai.training.rewards[r] = Number(e.target.value);
+    });
+  });
+}
+
+function renderAiWandEvolutionBlock() {
+  const cont = document.getElementById('ai-wand-evolution-block');
+  if (State.ai.mode !== 'evolve_wands') { cont.style.display = 'none'; return; }
+  cont.style.display = '';
+
+  const w = State.ai.wandEvolution;
+  cont.innerHTML = `
+    <h3>Parámetros de evolución de varitas</h3>
+    <div class="ai-grid">
+      <label>policyFile <input id="w-policyFile" type="text" value="${w.policyFile}" /></label>
+      <label>outputName <input id="w-outputName" type="text" value="${w.outputName}" /></label>
+      <label>generations (1–50) <input id="w-generations" type="number" min="1" max="50" value="${w.generations}" /></label>
+      <label>populationSize (8–64) <input id="w-populationSize" type="number" min="8" max="64" value="${w.populationSize}" /></label>
+      <label>episodesPerWand (16–256) <input id="w-episodesPerWand" type="number" min="16" max="256" value="${w.episodesPerWand}" /></label>
+      <label>seed (≥0) <input id="w-seed" type="number" min="0" value="${w.seed}" /></label>
+    </div>
+  `;
+
+  const bind = (id, field, cast = Number) => {
+    cont.querySelector('#w-' + id).addEventListener('input', e => {
+      State.ai.wandEvolution[field] = cast(e.target.value);
+    });
+  };
+  bind('policyFile', 'policyFile', String);
+  bind('outputName', 'outputName', String);
+  bind('generations', 'generations');
+  bind('populationSize', 'populationSize');
+  bind('episodesPerWand', 'episodesPerWand');
+  bind('seed', 'seed');
+}
+
+function setDeep(obj, path, value) {
+  const parts = path.split('.');
+  let cur = obj;
+  for (let i = 0; i < parts.length - 1; i++) cur = cur[parts[i]];
+  cur[parts[parts.length - 1]] = value;
+}
+
+function validateStep5() {
+  const mode = State.ai?.mode || 'simulate';
+  const is1v1 = State.combat.combatType === '1v1';
+
+  if ((mode === 'train_model' || mode === 'evolve_wands') && !is1v1) {
+    alert('train_model y evolve_wands solo funcionan con combatType "1v1"');
+    return false;
+  }
+
+  for (const team of ['A', 'B']) {
+    for (const c of State.teams[team]) {
+      if (c.controller === 'rl' && !c.policyFile) {
+        alert(`${c.playerType} (${team}) tiene controller "rl" pero sin policyFile`);
+        return false;
+      }
     }
   }
+
+  if (mode === 'train_model') {
+    const t = State.ai.training;
+    if (!/^[a-zA-Z0-9_]+$/.test(t.outputName)) {
+      alert('outputName solo admite letras, números y _'); return false;
+    }
+    if (t.updates < 25 || t.updates > 5000 || t.updates % 25 !== 0) {
+      alert('updates debe estar entre 25 y 5000 y ser múltiplo de 25'); return false;
+    }
+    if (t.episodesPerBatch < 16 || t.episodesPerBatch > 256) {
+      alert('episodesPerBatch debe estar entre 16 y 256'); return false;
+    }
+    if (t.learningRate < 0.00001 || t.learningRate > 0.001) {
+      alert('learningRate debe estar entre 0.00001 y 0.001'); return false;
+    }
+    if (t.entropyWeight < 0 || t.entropyWeight > 0.1) {
+      alert('entropyWeight debe estar entre 0 y 0.1'); return false;
+    }
+    if (t.discount < 0.9 || t.discount > 0.999) {
+      alert('discount debe estar entre 0.9 y 0.999'); return false;
+    }
+    if (t.episodeSeconds < 60 || t.episodeSeconds > 600) {
+      alert('episodeSeconds debe estar entre 60 y 600'); return false;
+    }
+    if (t.decisionIntervalSeconds < 0.1 || t.decisionIntervalSeconds > 1.0) {
+      alert('decisionIntervalSeconds debe estar entre 0.1 y 1.0'); return false;
+    }
+  }
+
+  if (mode === 'evolve_wands') {
+    const w = State.ai.wandEvolution;
+    if (!/^[a-zA-Z0-9_]+$/.test(w.outputName)) {
+      alert('outputName solo admite letras, números y _'); return false;
+    }
+    if (w.generations < 1 || w.generations > 50) {
+      alert('generations debe estar entre 1 y 50'); return false;
+    }
+    if (w.populationSize < 8 || w.populationSize > 64) {
+      alert('populationSize debe estar entre 8 y 64'); return false;
+    }
+    if (w.episodesPerWand < 16 || w.episodesPerWand > 256) {
+      alert('episodesPerWand debe estar entre 16 y 256'); return false;
+    }
+  }
+
   return true;
 }
