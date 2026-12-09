@@ -229,6 +229,8 @@
     <ClCompile Include="skeleton_animation\Skeleton.cpp" />
     <ClCompile Include="skeleton_animation\AnimationClip.cpp" />
     <ClCompile Include="skeleton_animation\Animator.cpp" />
+    <ClCompile Include="skeleton_animation\WandCastPose.cpp" />
+    <ClCompile Include="skeleton_animation\DeathDissolve.cpp" />
     <ClCompile Include="skeleton_animation\SkinnedMesh.cpp" />
     <ClCompile Include="skeleton_animation\SkinnedRenderer.cpp" />
     <ClCompile Include="sistema_particulas\ParticleEffect.cpp" />
@@ -281,6 +283,8 @@
     <ClInclude Include="skeleton_animation\Skeleton.h" />
     <ClInclude Include="skeleton_animation\AnimationClip.h" />
     <ClInclude Include="skeleton_animation\Animator.h" />
+    <ClInclude Include="skeleton_animation\WandCastPose.h" />
+    <ClInclude Include="skeleton_animation\DeathDissolve.h" />
     <ClInclude Include="skeleton_animation\SkinnedMesh.h" />
     <ClInclude Include="skeleton_animation\SkinnedRenderer.h" />
     <ClInclude Include="sistema_particulas\Particle.h" />
@@ -298,6 +302,11 @@
     <ClInclude Include="UserInterface.h" />
     <ClInclude Include="varita.h" />
     <ClInclude Include="webPage.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="sistema_particulas\logica\tests\WandCastTests.cpp" />
+    <None Include="sistema_particulas\logica\tests\DeathAshTests.cpp" />
+    <None Include="sistema_particulas\logica\tests\DamageVFXTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include "FileDialog.h"
 #include "CombatSimulation.h"
+#include "skeleton_animation/DeathDissolve.h"
 #include <utility>
 
 namespace {
@@ -66,7 +67,27 @@ void simulationData::init(GLFWwindow* window) {
 	createDefaultSceneCameras();
 
 	if (!framesInfo.particleFrames.empty()) {
-		particleModule.initialize(std::move(framesInfo.particleStyles));
+		hasFireBallRelease = framesInfo.particleStyles.contains(bm::particles::presets::FireBallReleaseFlash);
+		hasDeathAsh = framesInfo.particleStyles.contains(bm::particles::presets::DeathAshChar);
+		bm::particles::ParticleMaterialTable particleMaterials;
+		const auto loadMaterials = [&](const auto& names) {
+			for (const std::string_view material : names) {
+				const std::string name(material);
+				const bool used = std::any_of(framesInfo.particleStyles.begin(), framesInfo.particleStyles.end(),
+					[&](const auto& entry) { return entry.second.material == name; });
+				if (!used) continue;
+				const auto file = dataPath("posibleProyecto/sistema_particulas/materiales/" + name + ".png");
+				const GLuint texture = textures.load(file);
+				if (!texture || texture == textures.white()) throw std::runtime_error("No se pudo cargar " + file.string());
+				particleMaterials.emplace(name, texture);
+			}
+		};
+		loadMaterials(bm::particles::presets::WandMaterials);
+		loadMaterials(bm::particles::presets::FireBallReleaseMaterials);
+		loadMaterials(bm::particles::presets::FireBallTrailMaterials);
+		loadMaterials(bm::particles::presets::DeathAshMaterials);
+		loadMaterials(bm::particles::presets::DamageMaterials);
+		particleModule.initialize(std::move(framesInfo.particleStyles), std::move(particleMaterials));
 	}
 	particleModule.setFrames(std::move(framesInfo.particleFrames), framesInfo.ticksPerSecond);
 
@@ -134,9 +155,17 @@ const bm::anim::Animator& simulationData::poseFor(const Entidad& entity, const S
 void simulationData::submitEntities(const std::vector<Entidad>& entities) {
 	for (const Entidad& entity : entities) {
 		const Model& model = libModel.get(entity.model);
-		if (model.skinned)
-			submitEntidad(skinnedRenderer, *model.skinned, entity, poseFor(entity, *model.skinned));
-		else
+		if (model.skinned) {
+			float dissolve = 0.0f;
+			if (hasDeathAsh && entity.characterId != 0 && entity.animation == "death") {
+				if (const auto clip = model.skinned->findClip("death")) {
+					const double seconds = double(framesInfo.frame - entity.animationStartFrame) / framesInfo.ticksPerSecond;
+					dissolve = bm::anim::deathDissolveProgress(seconds, clip->durationSeconds());
+				}
+			}
+			if (dissolve < 1.0f)
+				submitEntidad(skinnedRenderer, *model.skinned, entity, poseFor(entity, *model.skinned), dissolve);
+		} else
 			submitEntidad(renderer, model, entity);
 	}
 }
@@ -185,7 +214,7 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
 	iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, framesInfo.frame,
-		mainCameraView(frameEntities).view, replaySeconds);   // se envian una vez por frame: miran a una sola camara
+		mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);   // miran a una sola camara
 
 	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
 	shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
@@ -198,10 +227,6 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	renderer.clearFrame();
 	skinnedRenderer.clear();
-
-	// El tick del combate fija el estado de las particulas, incluso en pausa.
-	particleModule.seek(framesInfo.frame);
-	particleModule.render(viewCamera.get_view(), viewCamera.get_proj());
 
 	// Pintar la UI
 	if (arePanelsVisible) {

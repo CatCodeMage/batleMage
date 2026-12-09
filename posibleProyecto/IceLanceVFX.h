@@ -21,7 +21,8 @@ public:
         const std::vector<ImpactVFX>& impacts,
         int currentFrame,
         const glm::mat4& view,
-        double timeSeconds) const;
+        double timeSeconds,
+        bool hasFireBallRelease) const;
 
 private:
 
@@ -59,7 +60,16 @@ private:
         const glm::vec3& camForward,
         double timeSeconds) const;
 
-    void submitFireCastAndFlight(
+    void submitLegacyFireRelease(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward) const;
+
+    void submitFireFlight(
         Renderer& renderer,
         const std::vector<std::vector<Entidad>>& combatFrames,
         int currentFrame,

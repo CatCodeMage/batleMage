@@ -106,6 +106,8 @@ private:
 
     bm::anim::SkinnedRenderer skinnedRenderer;
     bm::particles::ParticleModule particleModule;
+    bool hasFireBallRelease = false;
+    bool hasDeathAsh = false;
     std::unordered_map<int, ReplayAnimator> animators;
     IceLanceVFX iceLanceVfx;
 };

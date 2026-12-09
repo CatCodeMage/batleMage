@@ -1,4 +1,5 @@
 #include "CombatSimulation.h"
+#include "Transform.h"
 #include "sistema_particulas/logica/ParticleJson.h"
 
 
@@ -42,6 +43,9 @@ CombatSimulation::CombatSimulation() : m_spells(SPELL_POOL_SIZE, m_ids) {
     m_spells.setObservadorZonas([this](EventoZona evento, const EfectoZona& zona) {
         notificarZona(evento, zona);
     });
+    m_spells.setObservadorDisparos([this](EntityId lanzador, const SpellDefinitionComponent& hechizo) {
+        m_efectosParticulas.alDispararVarita(lanzador, hechizo.name, hechizo.element);
+    });
 }
 
 static bm::particles::DatosHechizoParticulas datosParticulas(const Hechizo& hechizo) {
@@ -84,13 +88,14 @@ void CombatSimulation::notificarZona(EventoZona evento, const EfectoZona& zona) 
     }
 }
 
-void CombatSimulation::notificarVida(const Personaje& personaje, float vidaAnterior, EntityId fuente) {
+void CombatSimulation::notificarVida(const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo) {
     const float vidaRestante = personaje.getVida();
     const bm::particles::DatosVidaParticulas cambio{
         personaje.getId(), fuente, personaje.getPosicion(), std::abs(vidaRestante - vidaAnterior), vidaRestante
     };
     if (vidaRestante < vidaAnterior) {
-        m_efectosParticulas.alRecibirDanio(cambio);
+        const float yaw = personaje.getRotacion().y;
+        m_efectosParticulas.alRecibirDanio(cambio, ritmo, {std::sin(yaw), 0.0f, std::cos(yaw)});
         if (vidaAnterior > 0.0f && vidaRestante <= 0.0f) m_efectosParticulas.alMorirPersonaje(cambio);
     } else if (vidaRestante > vidaAnterior) {
         m_efectosParticulas.alCurarPersonaje(cambio);
@@ -219,7 +224,30 @@ void CombatSimulation::setup(
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
     m_playerReplayStates.resize(m_players.size());
+    loadPlayerVisuals();
     recordFrame();
+}
+
+void CombatSimulation::loadPlayerVisuals() {
+    std::ifstream entitiesFile(dataPath("db/entities.json"));
+    std::ifstream assetsFile(dataPath("db/assets.json"));
+    const auto entities = json::parse(entitiesFile);
+    const auto assets = json::parse(assetsFile);
+    for (size_t i = 0; i < m_playerReplayStates.size(); ++i) {
+        auto& state = m_playerReplayStates[i];
+        const auto& entity = entities.at(REPLAY_PLAYER_ENTITIES[i]);
+        const auto& asset = assets.at(entity.at("asset").get<std::string>());
+        if (asset.value("type", "") != "skinned") continue;
+        const auto file = dataPath(asset.at("path").get<std::string>());
+        // El simulador tambien se puede ejecutar sin el paquete de modelos.
+        if (!std::filesystem::exists(file)) continue;
+        const auto model = std::make_shared<const bm::anim::ImportedModel>(bm::anim::AssimpModelLoader::load(file));
+        const auto aliases = asset.value("animations", json::object());
+        state.wand = bm::anim::WandCastPose::find(model, aliases.value("cast", "cast"));
+        state.death = bm::anim::DeathAshPose::find(model, aliases.value("death", "death"));
+        const auto& scale = entity.at("scale");
+        state.scale = {scale.at(0).get<float>(), scale.at(1).get<float>(), scale.at(2).get<float>()};
+    }
 }
 
 
@@ -358,8 +386,8 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
         const std::string playerType = player.value("type", "sphere"); 
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), playerType))
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
-        m_players.back()->setObservadorVida([this](const Personaje& personaje, float vidaAnterior, EntityId fuente) {
-            notificarVida(personaje, vidaAnterior, fuente);
+        m_players.back()->setObservadorVida([this](const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo) {
+            notificarVida(personaje, vidaAnterior, fuente, ritmo);
         });
     }
 
@@ -662,10 +690,24 @@ void CombatSimulation::recordFrame(bool ending) {
         state.position = position;
 
         // Se conserva la entidad visual antigua para los personajes OBJ.
-        json entry = replayEntity(position, player.getRotacion().y, replayEntityOfPlayer(playerIndex));
+        const float yaw = player.getRotacion().y;
+        json entry = replayEntity(position, yaw, replayEntityOfPlayer(playerIndex));
         entry.push_back(state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
             action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES));
         frame.push_back(std::move(entry));
+
+        if (m_efectosParticulas.tieneLanzamiento(player.getId())) {
+            std::optional<bm::anim::WandTipPose> punta;
+            if (state.wand && state.animation.action == "cast") {
+                const double seconds = double(frameIndex - state.animation.startFrame) / TICKS_PER_SECOND;
+                if (seconds < state.wand->durationSeconds()) {
+                    // Misma transformacion y reloj que usa el replay para dibujar la malla.
+                    const Transform model{position, {0.0f, yaw, 0.0f}, state.scale};
+                    punta = state.wand->sample(seconds, model.toMatrix());
+                }
+            }
+            m_efectosParticulas.actualizarLanzamiento(player.getId(), frameIndex, punta);
+        }
     }
 
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos()) {
@@ -676,7 +718,10 @@ void CombatSimulation::recordFrame(bool ending) {
     }
 
     // El indice del replay tambien avanza durante recordEnding(), aunque m_tick no cambie.
+    m_efectosParticulas.registrarDescargas();
     m_efectosParticulas.actualizarEfectosPersistentes(frameIndex);
+    recordDeathAsh(frameIndex);
+    m_efectosParticulas.registrarDanio(frameIndex);
     m_particleFrames.emplace_back();
     try {
         m_replayFrames.push_back(std::move(frame));
@@ -688,6 +733,26 @@ void CombatSimulation::recordFrame(bool ending) {
     }
 }
 
+
+void CombatSimulation::recordDeathAsh(std::size_t frameIndex) {
+    for (std::size_t i = 0; i < m_players.size(); ++i) {
+        const auto& player = *m_players[i];
+        const auto id = player.getId();
+        if (!m_efectosParticulas.tieneDesintegracion(id)) continue;
+        auto& state = m_playerReplayStates[i];
+        if (!state.death || state.animation.action != "death") {
+            m_efectosParticulas.actualizarDesintegracionPersonaje(id, {}, true);
+            continue;
+        }
+
+        const double seconds = double(frameIndex - state.animation.startFrame) / TICKS_PER_SECOND;
+        const Transform model{state.position, {0.0f, player.getRotacion().y, 0.0f}, state.scale};
+        const auto detached = state.death->detach(seconds, model.toMatrix());
+        const bool finished = seconds >= state.death->durationSeconds();
+        m_efectosParticulas.actualizarDesintegracionPersonaje(id, detached, finished);
+        if (finished) state.death.reset();
+    }
+}
 
 void CombatSimulation::countDownHitEffects()
 {

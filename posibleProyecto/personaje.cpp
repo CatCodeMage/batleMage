@@ -73,7 +73,7 @@ void Personaje::update(float deltaTime)
 
     if (yaTieneEstado(EstadoPersonaje::QUEMADO))
     {
-        recibirDano(m_danoQuemadura * deltaTime);
+        recibirDano(m_danoQuemadura * deltaTime, INVALID_ENTITY, RitmoDanio::Periodico);
         m_tiempoQuemado -= deltaTime;
 
         if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
@@ -134,12 +134,12 @@ void Personaje::rotar(const glm::vec3& rotacion)
     m_rotacion  = m_rotacion + rotacion;
 }
 
-void Personaje::notificarVida(float vidaAnterior, EntityId fuente) const
+void Personaje::notificarVida(float vidaAnterior, EntityId fuente, RitmoDanio ritmo) const
 {
-    if (m_observarVida && m_vida != vidaAnterior) m_observarVida(*this, vidaAnterior, fuente);
+    if (m_observarVida && m_vida != vidaAnterior) m_observarVida(*this, vidaAnterior, fuente, ritmo);
 }
 
-void Personaje::recibirDano(float cantidadDano, EntityId fuente)
+void Personaje::recibirDano(float cantidadDano, EntityId fuente, RitmoDanio ritmo)
 {
     if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
     if (cantidadDano < 0.0f)
@@ -160,7 +160,7 @@ void Personaje::recibirDano(float cantidadDano, EntityId fuente)
         anadirEstado(EstadoPersonaje::MUERTO);
         cout << "Personaje " << m_id << " ha muerto." << endl;
     }
-    notificarVida(vidaAnterior, fuente);
+    notificarVida(vidaAnterior, fuente, ritmo);
 }
 
 void Personaje::aumentarVida(float cantidad, EntityId fuente)

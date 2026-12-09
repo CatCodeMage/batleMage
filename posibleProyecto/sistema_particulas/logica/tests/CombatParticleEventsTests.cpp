@@ -113,12 +113,12 @@ void probarZonas() {
 }
 
 void probarVida() {
-    struct Muestra { float anterior; float actual; EntityId fuente; };
+    struct Muestra { float anterior; float actual; EntityId fuente; RitmoDanio ritmo; };
     Personaje mago(1, glm::vec3(0), 1.0f, nullptr);
     CombatManager combate;
     std::vector<Muestra> eventos;
-    mago.setObservadorVida([&](const Personaje& personaje, float vidaAnterior, EntityId fuente) {
-        eventos.push_back({vidaAnterior, personaje.getVida(), fuente});
+    mago.setObservadorVida([&](const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo) {
+        eventos.push_back({vidaAnterior, personaje.getVida(), fuente, ritmo});
     });
     const CylinderCollider magoCollider{glm::vec3(0), 1, 1};
     const SphereCollider cerca{glm::vec3(0), .5f}, lejos{glm::vec3(10, 0, 0), .5f};
@@ -126,11 +126,13 @@ void probarVida() {
         MovementPattern::Linear, 0, 24, 0};
     comprobar(!combate.procesarImpacto(lejos, magoCollider, golpe, mago, 17) && eventos.empty(), "Colision rechazada");
     comprobar(combate.procesarImpacto(cerca, magoCollider, golpe, mago, 17) && eventos.size() == 1 &&
-        eventos.back().actual == 76 && eventos.back().fuente == 17, "Dano confirmado sin duplicarlo");
+        eventos.back().actual == 76 && eventos.back().fuente == 17 &&
+        eventos.back().ritmo == RitmoDanio::Directo, "Dano confirmado sin duplicarlo");
     mago.aplicarEfecto(EffectType::Burn, 5, 1);
     mago.update(.2f);
     comprobar(eventos.size() == 2 && eventos.back().actual == 75 &&
-        eventos.back().fuente == INVALID_ENTITY, "Dano periodico sin proyectil");
+        eventos.back().fuente == INVALID_ENTITY && eventos.back().ritmo == RitmoDanio::Periodico,
+        "Dano periodico sin proyectil");
     golpe.damage = -50;
     combate.procesarImpacto(cerca, magoCollider, golpe, mago, 18);
     mago.aumentarVida(20);
@@ -151,7 +153,6 @@ void probarEsqueletos() {
     const DatosHechizoParticulas hechizo{0, "fire_ball", ElementType::Fire, 4, 1, posicion, glm::vec3(1, 0, 0)};
     const DatosImpactoParticulas impacto{hechizo, posicion, glm::vec3(0, 1, 0), hechizo.direccion, 2};
     const DatosVidaParticulas vida{2, 4, posicion, 10, 0};
-    efectos.alLanzarHechizo(hechizo);
     efectos.actualizarHechizo(hechizo);
     efectos.alImpactarPersonaje(impacto);
     efectos.alImpactarSuelo(impacto);
@@ -160,12 +161,42 @@ void probarEsqueletos() {
     auto nube = hechizo;
     nube.nombre = "poison_cloud";
     efectos.alLanzarHechizo(nube);
-    efectos.alRecibirDanio(vida);
     efectos.alMorirPersonaje(vida);
     efectos.alCurarPersonaje(vida);
     efectos.actualizarEfectosPersistentes(0);
+    efectos.registrarDescargas();
     const auto frame = gestor.registrarFrame(0);
     comprobar(frame.emitters.empty() && frame.bursts.empty(), "Los esqueletos no crean efectos");
+}
+
+void probarDescargaBolaDeFuego() {
+    using namespace bm::particles;
+    GestorParticulasLogica gestor;
+    EfectosParticulasCombate efectos(gestor);
+    const glm::vec3 origen(2, 1, 0), punta(1, 2, 0), eje(1, 0, 0);
+    const DatosHechizoParticulas disparo{0, "fire_ball", ElementType::Fire, INVALID_ENTITY, 1, origen, eje};
+    const DatosHechizoParticulas contrario{0, "fire_ball", ElementType::Fire, INVALID_ENTITY, 2, -origen, -eje};
+
+    comprobar(gestor.registrarFrame(0).bursts.empty(), "El efecto no se anticipa al lanzamiento");
+    efectos.alLanzarHechizo(disparo);
+    efectos.alLanzarHechizo(contrario);
+    comprobar(efectos.tieneLanzamiento(1) && efectos.tieneLanzamiento(2), "Se solicita la pose de ambos lanzadores");
+    efectos.actualizarLanzamiento(1, 1, bm::anim::WandTipPose{punta, {0, 1, 0}});
+    efectos.registrarDescargas();
+    const auto frame = gestor.registrarFrame(1);
+    comprobar(frame.bursts.size() == 10 && frame.emitters.empty(), "Cinco bursts por proyectil en el mismo tick");
+    for (std::size_t i = 0; i < 5; ++i) {
+        const auto& primero = frame.bursts[i];
+        const auto& segundo = frame.bursts[i + 5];
+        comprobar(primero.styleId == presets::FireBallReleaseFlash + i && primero.styleId == segundo.styleId,
+            "Cada capa tiene un ID estable");
+        comprobar(primero.position == punta && primero.direction == eje &&
+            segundo.position == -origen && segundo.direction == -eje, "Punta o nacimiento, con el eje real de cada disparo");
+    }
+
+    efectos.actualizarHechizo(disparo);
+    efectos.registrarDescargas();
+    comprobar(!efectos.tieneLanzamiento(1) && gestor.registrarFrame(2).bursts.empty(), "El vuelo no vuelve a emitir");
 }
 
 }
@@ -176,6 +207,7 @@ int main() {
         probarZonas();
         probarVida();
         probarEsqueletos();
+        probarDescargaBolaDeFuego();
         std::cout << "Combat event tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -182,6 +182,14 @@ const vec3 ICE_GLOW  = vec3(0.55, 0.85, 1.00);
 const vec3 ICE_MIST  = vec3(0.74, 0.83, 0.92);
 
 void main() {
+#ifdef ASH_DISSOLVE
+    float ashEdge = 0.0;
+    if (uDeathDissolve > 0.0) {
+        float distanceToEdge = ashDistance();
+        if (distanceToEdge <= 0.0) discard;
+        ashEdge = 1.0 - smoothstep(0.0, 0.057, distanceToEdge);
+    }
+#endif
     vec4 texColor = texture(uAlbedo, vUV);
     vec3 base;
     if (vKind > 0.5) {
@@ -602,6 +610,9 @@ void main() {
     }
 
     vec3 finalColor = base * lit + uEmissive;
+#ifdef ASH_DISSOLVE
+    finalColor = mix(finalColor, vec3(0.13, 0.12, 0.135), 0.83 * ashEdge);
+#endif
     float finalAlpha = texColor.a * uOpacity * uAlbedoColor.a * vColor.a;
 
     FragColor = vec4(finalColor, finalAlpha);
@@ -614,6 +625,9 @@ uniform vec3 uLightPosition;
 uniform float uFarPlane;
 
 void main() {
+#ifdef ASH_DISSOLVE
+    if (uDeathDissolve > 0.0 && ashDistance() <= 0.0) discard;
+#endif
     float distanceToLight = length(vWorldPos - uLightPosition);
     gl_FragDepth = clamp(distanceToLight / uFarPlane, 0.0, 1.0);
 }

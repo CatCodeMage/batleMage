@@ -163,6 +163,12 @@
     <ClCompile Include="skeleton_animation\Animator.cpp">
       <Filter>Archivos de recursos\Archivos de origen</Filter>
     </ClCompile>
+    <ClCompile Include="skeleton_animation\WandCastPose.cpp">
+      <Filter>Archivos de recursos\Archivos de origen</Filter>
+    </ClCompile>
+    <ClCompile Include="skeleton_animation\DeathDissolve.cpp">
+      <Filter>Archivos de recursos\Archivos de origen</Filter>
+    </ClCompile>
     <ClCompile Include="skeleton_animation\SkinnedMesh.cpp">
       <Filter>Archivos de recursos\Archivos de origen</Filter>
     </ClCompile>
@@ -309,6 +315,12 @@
     <ClInclude Include="skeleton_animation\Animator.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
+    <ClInclude Include="skeleton_animation\WandCastPose.h">
+      <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
+    <ClInclude Include="skeleton_animation\DeathDissolve.h">
+      <Filter>Archivos de encabezado</Filter>
+    </ClInclude>
     <ClInclude Include="skeleton_animation\SkinnedMesh.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
@@ -439,6 +451,17 @@
     <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h">
       <Filter>sistema_particulas\logica</Filter>
     </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="sistema_particulas\logica\tests\WandCastTests.cpp">
+      <Filter>sistema_particulas\logica</Filter>
+    </None>
+    <None Include="sistema_particulas\logica\tests\DeathAshTests.cpp">
+      <Filter>sistema_particulas\logica</Filter>
+    </None>
+    <None Include="sistema_particulas\logica\tests\DamageVFXTests.cpp">
+      <Filter>sistema_particulas\logica</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc">

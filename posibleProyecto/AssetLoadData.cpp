@@ -1,8 +1,10 @@
 #include "AssetLoadData.h"
 #include "Paths.h"
+#include "skeleton_animation/DeathDissolve.h"
 
 #include <algorithm>
 #include <cctype>
+#include <span>
 
 // La implementacion de tinyobjloader se compila aqui y en ningun otro .cpp.
 // fast_float desactivado: la version que trae la libreria no compila en C++20
@@ -260,8 +262,16 @@ static Model loadSkinnedModel(const std::filesystem::path& file, const json& con
                       << (hasIdle && action != "death" ? "idle" : "la pose de reposo") << ")\n";
     }
 
+    std::vector<std::vector<glm::vec3>> deathSurface;
+    if (const auto death = skinned.findClip("death"); death && death->durationSeconds() > 0.0) {
+        Animator firstPose(skinned.skeleton);
+        firstPose.play(death, false);
+        deathSurface = deathSurfaceCoordinates(*imported, firstPose);
+    }
+
     skinned.parts.reserve(imported->meshes.size());
-    for (const ImportedMesh& mesh : imported->meshes) {
+    for (std::size_t i = 0; i < imported->meshes.size(); ++i) {
+        const auto& mesh = imported->meshes[i];
         Material mat;
 
         mat.name = mesh.material.name;
@@ -279,7 +289,9 @@ static Model loadSkinnedModel(const std::filesystem::path& file, const json& con
 
         const MaterialId matId = matLib.add(mat, key);
 
-        skinned.parts.push_back({ SkinnedMesh(mesh), matId});
+        const std::span<const glm::vec3> coordinates = deathSurface.empty()
+            ? std::span<const glm::vec3>{} : std::span<const glm::vec3>{deathSurface[i]};
+        skinned.parts.push_back({ SkinnedMesh(mesh, coordinates), matId});
     }
     return model;
 }

@@ -34,7 +34,7 @@ void GestorParticulasLogica::comprobarEstilo(ParticleStyleId estilo) const {
 }
 
 std::uint64_t GestorParticulasLogica::nuevoId() {
-    if (siguienteId_ == 0) throw std::overflow_error("Se agotaron los IDs de particulas");
+    if (siguienteId_ == PrimerIdReaccion) throw std::overflow_error("Se agotaron los IDs de particulas");
     return siguienteId_++;
 }
 
@@ -71,11 +71,22 @@ std::optional<VinculoEmisor> GestorParticulasLogica::vinculoDe(EmitterId emisor)
 
 BurstId GestorParticulasLogica::generarExplosion(ParticleStyleId estilo, const glm::vec3& posicion,
                                                 std::uint32_t cantidad, const glm::vec3& direccion) {
+    return agregarBurst(siguienteId_, PrimerIdReaccion, estilo, posicion, cantidad, direccion);
+}
+
+BurstId GestorParticulasLogica::generarReaccion(ParticleStyleId estilo, const glm::vec3& posicion,
+                                               std::uint32_t cantidad, const glm::vec3& direccion) {
+    return agregarBurst(siguienteReaccion_, 0, estilo, posicion, cantidad, direccion);
+}
+
+BurstId GestorParticulasLogica::agregarBurst(BurstId& siguiente, BurstId limite, ParticleStyleId estilo, const glm::vec3& posicion,
+                                            std::uint32_t cantidad, const glm::vec3& direccion) {
     comprobarEstilo(estilo);
     comprobarTransformacion(posicion, direccion);
     if (cantidad == 0) throw std::invalid_argument("El burst necesita una cantidad positiva");
+    if (siguiente == limite) throw std::overflow_error("Se agotaron los IDs de particulas");
+    const BurstId id = siguiente++;
 
-    const BurstId id = nuevoId();
     pendientes_.push_back({id, estilo, posicion, direccion, cantidad, semilla(id)});
     return id;
 }
@@ -98,6 +109,7 @@ void GestorParticulasLogica::reset() {
     emisores_.clear();
     pendientes_.clear();
     siguienteId_ = 1;
+    siguienteReaccion_ = PrimerIdReaccion;
     siguienteFrame_ = 0;
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "personaje.h"
 #include "controladorMaquinaEstados.h"
@@ -39,6 +40,8 @@ public:
 
 private:
     void recordFrame(bool ending = false);
+    void recordDeathAsh(std::size_t frameIndex);
+    void loadPlayerVisuals();
     std::string describeWinner() const;
     void createPlayers(const std::filesystem::path& combatConfigFile);
     void connectOpponents();
@@ -50,7 +53,7 @@ private:
     bool tryHitAnyPlayer(Hechizo& spell);
     void notificarProyectil(EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto);
     void notificarZona(EventoZona evento, const EfectoZona& zona);
-    void notificarVida(const Personaje& personaje, float vidaAnterior, EntityId fuente);
+    void notificarVida(const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo);
     void recordImpactVFX(const std::string& type, const glm::vec3& position, const glm::vec3& normal, float duration = 1.9f);
     size_t countAlivePlayers() const;
 
@@ -67,6 +70,9 @@ private:
     struct PlayerReplayState {
         glm::vec3 position{0.0f};
         ReplayAnimationState animation;
+        std::optional<bm::anim::WandCastPose> wand;
+        std::optional<bm::anim::DeathAshPose> death;
+        glm::vec3 scale{1.0f};
     };
     std::vector<PlayerReplayState> m_playerReplayStates;
     GeneradorIds   m_ids;      // dueño de los ids; DEBE ir antes que m_spells
@@ -81,7 +87,7 @@ private:
 
     nlohmann::json m_replayFrames = nlohmann::json::array();   // un frame por tick, en el formato de generateCombat
     nlohmann::json m_replayImpacts = nlohmann::json::array();
-    bm::particles::GestorParticulasLogica m_particulas;
+    bm::particles::GestorParticulasLogica m_particulas{bm::particles::presets::makeCombatCatalog()};
     bm::particles::EfectosParticulasCombate m_efectosParticulas{m_particulas};
     std::vector<bm::particles::ParticleFrame> m_particleFrames;
 

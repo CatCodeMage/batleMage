@@ -40,8 +40,11 @@ public:
     // El contacto solo acompana a ImpactoSuperficie y Rebote.
     using ObservadorProyectil = std::function<void(EventoProyectil, const Hechizo&, const ContactoProyectil*)>;
     using ObservadorZona = std::function<void(EventoZona, const EfectoZona&)>;
+    using ObservadorDisparo = std::function<void(EntityId, const SpellDefinitionComponent&)>;
     void setObservadorProyectiles(ObservadorProyectil observador) { observarProyectil = std::move(observador); }
     void setObservadorZonas(ObservadorZona observador) { observarZona = std::move(observador); }
+    // Un aviso por disparo, con la primera carta que ha salido en el grupo.
+    void setObservadorDisparos(ObservadorDisparo observador) { observarDisparo = std::move(observador); }
 
     // para registrar los datos del un hechizo 
     void registrarHechizo(
@@ -127,4 +130,5 @@ private:
     ZonaId siguienteZona = 1;
     ObservadorProyectil observarProyectil;
     ObservadorZona observarZona;
+    ObservadorDisparo observarDisparo;
 };

@@ -110,6 +110,7 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
     const int n = disparo.numProyectiles;
     const float separacion = SEPARACION_GRADOS + m.dispersionExtra;
     int lanzados = 0;
+    const SpellDefinitionComponent* primeraCarta = nullptr;
 
     for (int i = 0; i < n; ++i) {
         auto it = hechizhosCatalog.find(disparo.proyectiles[i]);
@@ -127,6 +128,7 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         // Sobre uno mismo (curación…): sin proyectil, combate lo aplica al lanzador
         if (t.definition.casteo == CastType::Self) {
             efectosSobreLanzador.push_back({ carga, idLanzador });
+            if (!primeraCarta) primeraCarta = &t.definition;
             ++lanzados;
             continue;
         }
@@ -141,6 +143,7 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
                 if (glm::length(lateral) > 0.0001f) lateral = glm::normalize(lateral);
                 const glm::vec3 origenZona = origen + lateral * (posAbanico * SEPARACION_ZONAS_METROS);
                 crearZona(datos, origenZona, rotarEnXZ(direccion, anguloZona), carga, idLanzador);
+                if (!primeraCarta) primeraCarta = &t.definition;
             }
             ++lanzados;
             continue;
@@ -168,8 +171,10 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         const float angulo = posAbanico * separacion;
         spell->cast(origen, rotarEnXZ(direccion, angulo));      // isActive = true
         if (observarProyectil) observarProyectil(EventoProyectil::Lanzamiento, *spell, nullptr);
+        if (!primeraCarta) primeraCarta = &t.definition;
         ++lanzados;
     }
+    if (observarDisparo && primeraCarta) observarDisparo(idLanzador, *primeraCarta);
     return lanzados;
 }
 

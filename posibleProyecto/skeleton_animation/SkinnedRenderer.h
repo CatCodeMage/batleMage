@@ -22,7 +22,7 @@ public:
 
     // La malla y su paleta se prestan hasta que termine el frame.
     void submit(const SkinnedMesh& mesh, const glm::mat4& model, std::span<const glm::mat4> boneMatrices,
-                MaterialId matId, const glm::vec4& color, int kind);
+                MaterialId matId, const glm::vec4& color, int kind, float deathDissolve = 0.0f);
     bool empty() const { return m_draws.empty(); }
     GLuint lightingProgram() const { return m_lighting.id; }
     void drawLighting(const glm::mat4& viewProj, const MaterialLibrary& matLib, const glm::vec3& cameraPosition) const;
@@ -32,7 +32,7 @@ public:
 private:
     struct Program {
         GLuint id = 0;
-        GLint model = -1, viewProj = -1, bones = -1, boneCount = -1;
+        GLint model = -1, viewProj = -1, bones = -1, boneCount = -1, deathDissolve = -1;
     };
     struct Draw {
         const SkinnedMesh* mesh;
@@ -41,6 +41,7 @@ private:
         MaterialId matId;
         glm::vec4 color;
         float kind;
+        float deathDissolve;
     };
 
     static Program createProgram(const std::string& vertex, const char* fragment);

@@ -581,7 +581,8 @@ void IceLanceVFX::submitFrame(
     const std::vector<ImpactVFX>& impacts,
     int currentFrame,
     const glm::mat4& view,
-    double timeSeconds) const
+    double timeSeconds,
+    bool hasFireBallRelease) const
 {
     if (m_lanceBodyMesh == INVALID_MESH || combatFrames.empty())
         return;
@@ -595,7 +596,9 @@ void IceLanceVFX::submitFrame(
     const glm::vec3 camPos     = -(invViewRot * glm::vec3(view[3]));
 
     submitFlightAndTrails(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
-    submitFireCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    if (!hasFireBallRelease)
+        submitLegacyFireRelease(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward);
+    submitFireFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitLightningCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitEarthCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitWindCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
@@ -1029,15 +1032,14 @@ void IceLanceVFX::submitSingleImpact(
     }
 }
 
-void IceLanceVFX::submitFireCastAndFlight(
+void IceLanceVFX::submitLegacyFireRelease(
     Renderer& renderer,
     const std::vector<std::vector<Entidad>>& combatFrames,
     int currentFrame,
     const glm::vec3& camPos,
     const glm::vec3& camRight,
     const glm::vec3& camUp,
-    const glm::vec3& camForward,
-    double timeSeconds) const
+    const glm::vec3& camForward) const
 {
     // =========================================================================
     // FASE 1 — FIRE CAST (fire_cast.tscn)
@@ -1185,9 +1187,18 @@ void IceLanceVFX::submitFireCastAndFlight(
         }
     }
 
-    // =========================================================================
-    // FASE 2 — FIRE PROJECTILE EN VUELO (fire_projectile.tscn)
-    // =========================================================================
+}
+
+void IceLanceVFX::submitFireFlight(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
     for (size_t eIdx = 0; eIdx < combatFrames[currentFrame].size(); ++eIdx) {
         const Entidad& e = combatFrames[currentFrame][eIdx];
         if (!e.isFireBall)
