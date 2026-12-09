@@ -45,26 +45,24 @@ void EfectosParticulasCombate::alDispararVarita(EntityId lanzador, std::string_v
 }
 
 void EfectosParticulasCombate::actualizarLanzamiento(EntityId lanzador, std::size_t frameIndex,
-                                                   const std::optional<anim::WandTipPose>& punta) {
+    const std::optional<anim::WandTipPose>& punta, bool castOcultoPorHit) {
     const auto it = lanzamientos_.find(lanzador);
-    if (!punta) {
-        if (it != lanzamientos_.end()) {
-            detenerLanzamiento(it->second);
-            lanzamientos_.erase(it);
-        }
-        return;
-    }
-
-    const auto& [posicion, direccion] = *punta;
-    bool descargaEspecifica = false;
     for (auto& descarga : descargasPendientes_) {
         if (descarga.lanzador != lanzador) continue;
-        descarga.origen = posicion;
-        descargaEspecifica = true;
+        if (punta) descarga.origen = punta->position;
+        if (it != lanzamientos_.end()) it->second.descargaEspecifica = true;
     }
 
     if (it == lanzamientos_.end()) return;
     auto& lanzamiento = it->second;
+    if (!punta) {
+        if (lanzamiento.pendiente && castOcultoPorHit) return;
+        detenerLanzamiento(lanzamiento);
+        lanzamientos_.erase(it);
+        return;
+    }
+
+    const auto& [posicion, direccion] = *punta;
     const auto paleta = lanzamiento.paleta;
     const VinculoEmisor vinculo{TipoVinculo::Personaje, lanzador};
     // El motor dispara al comienzo de cast. El barrido visible sucede despues del destello.
@@ -74,7 +72,7 @@ void EfectosParticulasCombate::actualizarLanzamiento(EntityId lanzador, std::siz
         lanzamiento.pendiente = false;
         lanzamiento.inicio = frameIndex;
         lanzamiento.nucleo = gestor_.crearEmisor(wandStyle(paleta, WandLayer::Core), posicion, direccion, vinculo);
-        if (!descargaEspecifica) {
+        if (!lanzamiento.descargaEspecifica) {
             gestor_.generarExplosion(wandStyle(paleta, WandLayer::Flare), posicion, 1, direccion);
             gestor_.generarExplosion(wandStyle(paleta, WandLayer::Sparks), posicion,
                 paleta == WandPalette::Physical ? 8 : 15, direccion);

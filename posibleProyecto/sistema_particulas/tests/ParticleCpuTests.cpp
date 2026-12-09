@@ -253,6 +253,9 @@ void testReplayAndSeeds() {
     playback.setFrames(std::move(frames), 60);
     playback.seek(120);
     require(at120.size() == system.particles().size() && !sameParticles(at120, system.particles()), "different seed changes the burst");
+    playback.setFrames(std::vector<ParticleFrame>(1), 60);
+    playback.seek(0);
+    require(playback.currentTick() == 0 && system.particles().empty(), "switching replays removes earlier particles");
 }
 
 void testExplosionScene() {

@@ -145,7 +145,7 @@ void probarVida() {
         eventos.back().fuente == 19 && mago.yaTieneEstado(EstadoPersonaje::MUERTO), "Muerte unica tras overkill");
 }
 
-void probarEsqueletos() {
+void probarEventosSinEfectoPropio() {
     using namespace bm::particles;
     GestorParticulasLogica gestor;
     EfectosParticulasCombate efectos(gestor);
@@ -161,12 +161,11 @@ void probarEsqueletos() {
     auto nube = hechizo;
     nube.nombre = "poison_cloud";
     efectos.alLanzarHechizo(nube);
-    efectos.alMorirPersonaje(vida);
     efectos.alCurarPersonaje(vida);
     efectos.actualizarEfectosPersistentes(0);
     efectos.registrarDescargas();
     const auto frame = gestor.registrarFrame(0);
-    comprobar(frame.emitters.empty() && frame.bursts.empty(), "Los esqueletos no crean efectos");
+    comprobar(frame.emitters.empty() && frame.bursts.empty(), "Contacto sin dano, curacion y efectos pendientes no emiten");
 }
 
 void probarDescargaBolaDeFuego() {
@@ -206,7 +205,7 @@ int main() {
         probarProyectiles();
         probarZonas();
         probarVida();
-        probarEsqueletos();
+        probarEventosSinEfectoPropio();
         probarDescargaBolaDeFuego();
         std::cout << "Combat event tests passed\n";
     } catch (const std::exception& error) {

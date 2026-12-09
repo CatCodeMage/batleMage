@@ -67,8 +67,15 @@ void simulationData::init(GLFWwindow* window) {
 	createDefaultSceneCameras();
 
 	if (!framesInfo.particleFrames.empty()) {
-		hasFireBallRelease = framesInfo.particleStyles.contains(bm::particles::presets::FireBallReleaseFlash);
-		hasDeathAsh = framesInfo.particleStyles.contains(bm::particles::presets::DeathAshChar);
+		using namespace bm::particles::presets;
+		// Un catalogo puede incluir estilos que nunca se emitieron en el combate.
+		for (const auto& frame : framesInfo.particleFrames) {
+			for (const auto& burst : frame.bursts) {
+				hasFireBallRelease |= burst.styleId == FireBallReleaseFlash;
+				hasDeathAsh |= burst.styleId == DeathAshChar || burst.styleId == DeathAshFlake || burst.styleId == DeathAshDust;
+			}
+			if (hasFireBallRelease && hasDeathAsh) break;
+		}
 		bm::particles::ParticleMaterialTable particleMaterials;
 		const auto loadMaterials = [&](const auto& names) {
 			for (const std::string_view material : names) {

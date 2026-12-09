@@ -56,9 +56,9 @@ public:
     explicit EfectosParticulasCombate(GestorParticulasLogica& gestor) : gestor_(gestor) {}
 
     void alDispararVarita(EntityId lanzador, std::string_view nombre, ElementType elemento);
-    // Una pose nula indica que cast termino, fue interrumpido o no se ve en este tick.
+    // Un disparo pendiente puede esperar a que hit deje paso a cast.
     void actualizarLanzamiento(EntityId lanzador, std::size_t frameIndex,
-                               const std::optional<anim::WandTipPose>& punta);
+                               const std::optional<anim::WandTipPose>& punta, bool castOcultoPorHit = false);
     bool tieneLanzamiento(EntityId lanzador) const;
     void registrarDescargas();
 
@@ -105,6 +105,7 @@ private:
     struct LanzamientoVarita {
         presets::WandPalette paleta;
         bool pendiente = true;
+        bool descargaEspecifica = false;
         std::size_t inicio = 0;
         EmitterId nucleo = 0;
         EmitterId estela = 0;

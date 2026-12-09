@@ -161,6 +161,27 @@ void checkFireBallRelease() {
         std::ranges::none_of(interrupted.emitters, [](const auto& emitter) {
             return emitter.styleId == wandStyle(WandPalette::Fire, WandLayer::Core);
         }), "A real projectile releases from its spawn if the cast pose is unavailable");
+
+    effects.alLanzarHechizo({0, "fire_ball", ElementType::Fire, 7, 1, origin, direction});
+    effects.alDispararVarita(1, "fire_ball", ElementType::Fire);
+    effects.actualizarLanzamiento(1, 2, std::nullopt, true);
+    effects.registrarDescargas();
+    const auto hiddenCast = manager.registrarFrame(2);
+    check(hiddenCast.bursts.size() == 5 && hiddenCast.bursts.front().position == origin &&
+        effects.tieneLanzamiento(1), "Hit hides the pose without delaying the real release or losing the pending wand");
+
+    effects.actualizarLanzamiento(1, 3, WandTipPose{tip, direction});
+    effects.registrarDescargas();
+    const auto visibleCast = manager.registrarFrame(3);
+    const auto core = std::ranges::find(visibleCast.emitters, wandStyle(WandPalette::Fire, WandLayer::Core),
+        &ParticleEmitterState::styleId);
+    check(core != visibleCast.emitters.end() && core->position == tip && core->startTick == 3 &&
+        visibleCast.bursts.empty(), "The first visible cast pose starts the wand without replaying either flash");
+    effects.actualizarLanzamiento(1, 4, std::nullopt, true);
+    const auto interruptedAgain = manager.registrarFrame(4);
+    check(!effects.tieneLanzamiento(1) && std::ranges::none_of(interruptedAgain.emitters, [](const auto& emitter) {
+        return emitter.styleId == wandStyle(WandPalette::Fire, WandLayer::Core);
+    }), "An active wand is removed when its cast is interrupted");
 }
 
 }

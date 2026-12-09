@@ -706,7 +706,9 @@ void CombatSimulation::recordFrame(bool ending) {
                     punta = state.wand->sample(seconds, model.toMatrix());
                 }
             }
-            m_efectosParticulas.actualizarLanzamiento(player.getId(), frameIndex, punta);
+            const bool castOcultoPorHit = state.wand && !ending && state.animation.action == "hit" &&
+                player.yaTieneEstado(EstadoPersonaje::CASTEANDO) && !player.yaTieneEstado(EstadoPersonaje::CONGELADO);
+            m_efectosParticulas.actualizarLanzamiento(player.getId(), frameIndex, punta, castOcultoPorHit);
         }
     }
 
