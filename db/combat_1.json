@@ -13,24 +13,9 @@
       ],
       "type": "tank_mage",
       "model": "demonio",
-      "wands": [
-        {
-          "ranuras": [
-            "ZigZag",
-            "fire_ball",
-            "ZigZag",
-            "ice_lance",
-            "ZigZag",
-            "lightning_bolt",
-            "ZigZag",
-            "earth_spike",
-            "ZigZag",
-            "wind_blade"
-          ]
-        }
-      ],
+      "wands": [],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true
     },
     "player_2": {
       "position": [
@@ -40,24 +25,9 @@
       ],
       "type": "dwarf",
       "model": "maga_kaykit",
-      "wands": [
-        {
-          "ranuras": [
-            "ZigZag",
-            "fire_ball",
-            "ZigZag",
-            "ice_lance",
-            "ZigZag",
-            "lightning_bolt",
-            "ZigZag",
-            "earth_spike",
-            "ZigZag",
-            "wind_blade"
-          ]
-        }
-      ],
+      "wands": [],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true
     }
   },
   "spells": "../db/spells.json"
