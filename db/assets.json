@@ -161,5 +161,137 @@
       "cast": "cast_spell",
       "death": "death_dissolve"
     }
+  },
+  "demonio": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/demonio_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "maga_arcano": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/maga_arcano_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "maga_fuego": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/maga_fuego_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "kaykit": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/maga_kaykit_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "maga_tierra": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/maga_tierra_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "maga_veneno": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/maga_veneno_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "mago_arcano": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/mago_arcano_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "mago_hielo": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/mago_hielo_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "mago_tierra": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/mago_tierra_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "mago_veneno": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/mago_veneno_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "scarlet_mage": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/scarlet_mage_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
+  },
+  "trump": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/trump_varita1.glb",
+    "combatantOnly": true,
+    "animations": {
+      "idle": "circle_combat",
+      "move": "walk_v6",
+      "cast": "cast_spell",
+      "death": "death_dissolve"
+    }
   }
 }

@@ -32,6 +32,9 @@ struct ParticleStyle {
     float endSize = 1.0f;
     glm::vec4 startColor{1.0f};
     glm::vec4 endColor{1.0f, 1.0f, 1.0f, 0.0f};
+    bool randomRotation = true;
+    int textureFrames = 1; // Celdas de igual ancho en una tira horizontal.
+    float sway = 0.0f; // Oscilacion lateral en unidades por segundo.
 };
 
 // La clave del catalogo identifica el estilo en el replay.
@@ -54,6 +57,36 @@ inline constexpr ParticleStyleId DeathAshFlake = 141;
 inline constexpr ParticleStyleId DeathAshDust = 142;
 inline constexpr ParticleStyleId DamageVitalShards = 143;
 inline constexpr ParticleStyleId DamageMagicWisps = 144;
+inline constexpr ParticleStyleId HealingCross = 145;
+inline constexpr ParticleStyleId HealingAura = 146;
+inline constexpr ParticleStyleId GroundImpactDust = 147;
+inline constexpr ParticleStyleId GroundImpactGrit = 148;
+inline constexpr ParticleStyleId GroundResidualFlame = 149;
+inline constexpr ParticleStyleId GroundResidualEmber = 150;
+inline constexpr ParticleStyleId GroundFlameWisp = 151;
+inline constexpr ParticleStyleId GroundCombustionBase = 152;
+inline constexpr ParticleStyleId GroundImpactLift = 153;
+inline constexpr ParticleStyleId GroundReboundDust = 154;
+inline constexpr ParticleStyleId FootstepDust = 155;
+inline constexpr ParticleStyleId AmbientPollen = 156;
+inline constexpr ParticleStyleId AmbientLeaf = 157;
+inline constexpr ParticleStyleId AmbientFirefly = 158;
+inline constexpr ParticleStyleId AmbientMagicMote = 159;
+inline constexpr ParticleStyleId AmbientMist = 160;
+inline constexpr int AmbientMaxLifeTicks = 340;
+inline constexpr std::array<std::string_view, 4> AmbientMaterials{
+    "ambient_pollen", "ambient_leaf", "ambient_glow", "ambient_mist"
+};
+constexpr bool isAmbientStyle(ParticleStyleId id) { return id >= AmbientPollen && id <= AmbientMist; }
+ParticleStyleCatalog makeAmbientCombatCatalog();
+inline constexpr std::array<std::string_view, 9> GroundMaterials{
+    "ground_dust", "ground_grit", "ground_flame",
+    "ground_dust_rolling", "ground_grain", "ground_flame_live",
+    "ground_flame_wisp", "ground_coals", "ground_dust_lift"
+};
+inline constexpr std::array<std::string_view, 2> HealingMaterials{
+    "healing_cross", "healing_aura"
+};
 inline constexpr std::array<std::string_view, 2> DamageMaterials{
     "damage_vital_shard", "damage_magic_wisp"
 };

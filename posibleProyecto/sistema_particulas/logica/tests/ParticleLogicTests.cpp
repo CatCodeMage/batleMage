@@ -1,4 +1,5 @@
 #include "../GestorParticulasLogica.h"
+#include "../EfectosParticulasAmbiente.h"
 #include "../ParticleJson.h"
 #include "../../ParticlePlayback.h"
 #include "../../ParticleSystem.h"
@@ -190,6 +191,122 @@ void probarValidacion() {
         recuperado[0].bursts[0].seed == maxId, "Se conservan los 64 bits de los IDs y semillas");
 }
 
+void probarAmbiente() {
+    using namespace presets;
+    const auto generar = [] {
+        GestorParticulasLogica gestor(makeAmbientCombatCatalog());
+        EfectosParticulasAmbiente ambiente(gestor);
+        const auto polen = ambiente.crearPolen({{0, 0, 0}, {8, 4}, {1, 2}, {0, 1}});
+        const auto hojas = ambiente.crearHojas({{0, 0, 0}, {2, 1}, {2, 2.4f}, {1, 0}});
+        const auto dorado = ambiente.crearGrupoLuciernagas({-6, 0, 0}, 2.5f);
+        const auto verde = ambiente.crearGrupoLuciernagas({6, 0, 0}, 2.0f, 1.0f, ColorLuciernagas::Verde);
+        ambiente.activarNieblaAmbiental({{0, 0, 0}, {12, 8}, {0.08f, 0.13f}}, 0.20f);
+        std::vector<ParticleFrame> frames;
+        int hojasDespues = 0, verdeDespues = 0, doradoAntes = 0, polenAntes = 0;
+        EfectosParticulasAmbiente::ZonaId hojasReactivadas = 0;
+        for (std::size_t tick = 0; tick < 1560; ++tick) {
+            if (tick == 300) {
+                comprobar(ambiente.configurarIntensidad(polen, 0) && ambiente.detener(dorado),
+                          "El polen y un grupo se pueden apagar");
+                ambiente.configurarIntensidadNiebla(0.85f);
+            }
+            if (tick == 600) {
+                comprobar(ambiente.detener(hojas), "Las hojas se pueden detener");
+                ambiente.configurarIntensidadNiebla(0.0f);
+            }
+            if (tick == 900) {
+                comprobar(ambiente.configurarIntensidad(polen, 1.0f), "El polen se puede reactivar");
+                hojasReactivadas = ambiente.crearHojas({{0, 0, 0}, {2, 1}, {2, 2.4f}, {1, 0}});
+            }
+            if (tick == 1200) {
+                ambiente.detener(polen);
+                ambiente.detener(hojasReactivadas);
+                ambiente.detener(verde);
+            }
+            ambiente.actualizar(tick);
+            frames.push_back(gestor.registrarFrame(tick));
+            frames.back().mist = ambiente.niebla();
+            const auto& frame = frames.back();
+            comprobar(frame.emitters.empty(), "El ambiente usa nacimientos discretos");
+            for (const auto& evento : frame.bursts) {
+                switch (evento.styleId) {
+                case AmbientPollen:
+                    polenAntes += tick < 300;
+                    comprobar((tick < 300 || tick >= 900) && evento.position.y >= 1 &&
+                              evento.position.y <= 2 && std::abs(evento.position.x) <= 8 && evento.direction.z > 0,
+                              "Polen distribuido dentro del volumen con su viento");
+                    break;
+                case AmbientLeaf:
+                    comprobar((tick < 600 || tick >= 900) && evento.position.y >= 2 &&
+                              evento.direction.y < 0 && evento.direction.x > 0, "Hojas acotadas con viento y caida");
+                    hojasDespues += tick >= 900;
+                    break;
+                case AmbientFirefly:
+                    ++doradoAntes;
+                    comprobar(tick < 300 && evento.position.x < -4, "Grupo dorado localizado y apagado");
+                    break;
+                case AmbientMagicMote:
+                    comprobar(evento.position.x > 4, "Grupo verde localizado e independiente");
+                    verdeDespues += tick >= 300;
+                    break;
+                case AmbientMist:
+                    throw std::runtime_error("La niebla volumetrica no necesita particulas");
+                }
+            }
+        }
+        comprobar(frames[299].mist->intensity == 0.20f && frames[520].mist->intensity == 0.85f &&
+                  frames[600].mist->intensity > 0.8f && !frames[720].mist,
+                  "La niebla sube y baja de forma gradual");
+        comprobar(verdeDespues > 0 && doradoAntes > 0 && polenAntes > 0 && hojasDespues > 0,
+                  "Los grupos se regulan independientemente");
+        return particleJson::escribirFrames(frames);
+    };
+
+    const auto datos = generar();
+    comprobar(datos == generar(), "El replay ambiental es determinista");
+    const auto estilos = particleJson::leerEstilos(particleJson::escribirEstilos(makeAmbientCombatCatalog()));
+    comprobar(estilos.at(AmbientLeaf).sway > 0 && estilos.at(Fire).sway == 0, "JSON compatible con estilos anteriores");
+    ParticleSystem sistema;
+    sistema.setStyles(estilos);
+    ParticlePlayback replay(sistema);
+    replay.setFrames(particleJson::leerFrames(datos, estilos, datos.size()), 60);
+    replay.seek(520);
+    comprobar(!sistema.particles().empty(), "El ambiente se reproduce");
+    comprobar(replay.mist() && replay.mist()->intensity == 0.85f, "El replay recupera volumen e intensidad");
+    const auto antes = sistema.particles().front();
+    replay.seek(1559);
+    comprobar(sistema.particles().empty() && !replay.mist(), "Los efectos apagados se disipan");
+    replay.seek(520);
+    comprobar(sistema.particles().front().position == antes.position, "El ambiente se reconstruye al retroceder");
+    comprobar(replay.mist() && replay.mist()->intensity == 0.85f, "Retroceso determinista de la niebla");
+    auto invalido = datos;
+    invalido[520]["mist"]["intensity"] = 1.5;
+    debeRechazar([&] { particleJson::leerFrames(invalido, estilos, invalido.size()); });
+
+    GestorParticulasLogica saturado(estilos);
+    EfectosParticulasAmbiente ambiente(saturado);
+    for (int i = 0; i < 20; ++i) ambiente.crearPolen({{float(i), 0, 0}});
+    std::vector<ParticleFrame> prolongado;
+    for (std::size_t i = 0; i < 18000; ++i) {
+        ambiente.actualizar(i);
+        prolongado.push_back(saturado.registrarFrame(i));
+    }
+    replay.setFrames(std::move(prolongado), 60);
+    for (int i = 0; i < 18000; ++i) {
+        replay.seek(i);
+        comprobar(sistema.particles().size() <= EfectosParticulasAmbiente::MaxParticulas, "Presupuesto acotado");
+    }
+
+    ParticleSystem limitado(2);
+    limitado.setStyles(estilos);
+    ParticlePlayback escaso(limitado);
+    escaso.setFrames({{{}, {{1, AmbientPollen, {}, {}, 2, 7}}},
+                      {{}, {{2, AmbientLeaf, {}, {}, 1, 2}, {3, Explosion, {}, {}, 2, 5}}}}, 60);
+    escaso.seek(1);
+    comprobar(limitado.particles().size() == 2 && limitado.particles()[0].styleId == Explosion &&
+              limitado.particles()[1].styleId == Explosion, "El ambiente cede capacidad al combate");
+}
+
 }
 
 int main() {
@@ -198,7 +315,8 @@ int main() {
         probarBursts();
         probarJsonYReproduccion();
         probarValidacion();
-        std::cout << "4 suites de logica, JSON y reproduccion de particulas superadas\n";
+        probarAmbiente();
+        std::cout << "5 suites de logica, JSON y reproduccion de particulas superadas\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

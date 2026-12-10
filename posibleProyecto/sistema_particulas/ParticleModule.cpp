@@ -21,6 +21,8 @@ void ParticleModule::seek(int tick) {
 }
 
 void ParticleModule::render(const glm::mat4& view, const glm::mat4& projection) {
+    if (const auto* mist = playback_.mist())
+        renderer_.renderMist(*mist, playback_.timeSeconds(), view, projection);
     renderer_.render(system_.particles(), system_.styles(), view, projection);
 }
 

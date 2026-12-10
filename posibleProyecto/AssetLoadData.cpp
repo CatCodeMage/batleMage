@@ -297,7 +297,8 @@ static Model loadSkinnedModel(const std::filesystem::path& file, const json& con
 }
 
 int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes, ModelLibrary& models,
-    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels) {
+    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels,
+    const std::unordered_set<std::string>& combatants) {
 
     std::ifstream in(manifest);
     if (!in) throw std::runtime_error("no se puede abrir " + std::filesystem::absolute(manifest).string());
@@ -309,6 +310,7 @@ int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes
         try {
             if (models.has(name)) throw std::runtime_error("nombre repetido");
             const json& config = it.value();
+            if (config.value("combatantOnly", false) && !combatants.contains(name)) continue;
             const auto file = dataPath(config.at("path").get<std::string>());
             std::string extension = file.extension().string();
             std::transform(extension.begin(), extension.end(), extension.begin(),

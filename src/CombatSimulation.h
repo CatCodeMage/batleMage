@@ -15,12 +15,16 @@
 #include "varita.h"
 #include "sistema_particulas/logica/GestorParticulasLogica.h"
 #include "sistema_particulas/logica/EfectosParticulasCombate.h"
+#include "sistema_particulas/logica/EfectosParticulasAmbiente.h"
 
 // Combate sin graficos: los personajes con su IA y los hechizos en vuelo.
 // No toca OpenGL, para poder ejecutarse sin ventana.
 class CombatSimulation {
 public:
-    CombatSimulation();
+    explicit CombatSimulation(bool ambiente = false);
+    bm::particles::EfectosParticulasAmbiente* ambiente() {
+        return m_ambiente ? &*m_ambiente : nullptr;
+    }
     void setup(const std::filesystem::path& combatConfigFile);
     void printState() const;
     void step();
@@ -68,10 +72,12 @@ private:
 
     std::vector<int> m_hitFrames;
     struct PlayerReplayState {
+        std::string model;
         glm::vec3 position{0.0f};
         ReplayAnimationState animation;
         std::optional<bm::anim::WandCastPose> wand;
         std::optional<bm::anim::DeathAshPose> death;
+        std::optional<bm::particles::PisadasAnimadas> pisadas;
         glm::vec3 scale{1.0f};
     };
     std::vector<PlayerReplayState> m_playerReplayStates;
@@ -87,8 +93,9 @@ private:
 
     nlohmann::json m_replayFrames = nlohmann::json::array();   // un frame por tick, en el formato de generateCombat
     nlohmann::json m_replayImpacts = nlohmann::json::array();
-    bm::particles::GestorParticulasLogica m_particulas{bm::particles::presets::makeCombatCatalog()};
+    bm::particles::GestorParticulasLogica m_particulas;
     bm::particles::EfectosParticulasCombate m_efectosParticulas{m_particulas};
+    std::optional<bm::particles::EfectosParticulasAmbiente> m_ambiente;
     std::vector<bm::particles::ParticleFrame> m_particleFrames;
 
     std::vector<Varita> createWands();

@@ -38,3 +38,5 @@ std::vector<std::string> getPlayers();
 void writeCombat();
 
 FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile);
+FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile,
+    const nlohmann::json& replay);

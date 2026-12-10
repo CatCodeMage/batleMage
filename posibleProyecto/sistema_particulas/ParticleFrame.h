@@ -5,6 +5,7 @@
 #include <glm/vec3.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace bm::particles {
@@ -29,11 +30,19 @@ struct ParticleBurst {
     std::uint64_t seed = 0;
 };
 
+struct AmbientMistState {
+    glm::vec3 min;
+    glm::vec3 max;
+    glm::vec3 wind; // Velocidad horizontal, unidades/s.
+    float intensity;
+};
+
 struct ParticleFrame {
     // Conjunto completo. Si hay duplicados, se evalua solo la primera entrada de un ID
     // activo. Para un ID nuevo se acepta la primera entrada valida.
     std::vector<ParticleEmitterState> emitters;
     std::vector<ParticleBurst> bursts; // Cada evento solo figura en su tick de origen.
+    std::optional<AmbientMistState> mist;
 };
 
 }

@@ -17,6 +17,9 @@
 #include "CombatSimulation.h"
 #include "PruebaHechizos.h"
 #include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <stdexcept>
 #include <string_view>
 
 int shouldContinue(GLFWwindow* window) {
@@ -56,9 +59,9 @@ void updateShadowInput(GLFWwindow* window, ShadowSystem& shadows, std::vector<Sc
  
 constexpr float MAX_SECONDS_PER_SCREEN_FRAME = 0.25f;
 
-void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
+void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo, const std::filesystem::path& replay) {
     simulationData simData;
-    simData.init(window);
+    simData.init(window, replay);
 
     // Parte temporar, cuando leamos el JSON de luces deberia hacerse en el init de simData
 
@@ -167,7 +170,7 @@ void testObjLoader() {
     }
 }
 
-int createSimulation() {
+int createSimulation(const std::filesystem::path& replay = dataPath("db/combate_generado.json")) {
     GLFWwindow* window = createWindow();
 
     SystemInfo sysInfo; // Se tiene que hacer despues de createWindow, respetar orden
@@ -185,7 +188,7 @@ int createSimulation() {
     glViewport(0, 0, sysInfo.getWidht(), sysInfo.getHeight());
 
     try {
-        buclePrincipaLTiempoReal(window, sysInfo);
+        buclePrincipaLTiempoReal(window, sysInfo, replay);
     } catch (const std::exception& ex) {
         std::cerr << "[Battle Mage] " << ex.what() << '\n';
         glfwTerminate();
@@ -199,17 +202,44 @@ int createSimulation() {
 
 // Simula el combate entero sin graficos y lo deja grabado para que los graficos lo reproduzcan
 template <typename Simulation>
-void simulateCombatToReplay() {
-    Simulation simulation;
+void simulateCombatToReplay(Simulation& simulation, const std::filesystem::path& replay) {
     simulation.setup(dataPath("db/combat_1.json"));
     while (!simulation.isFinished()) {
         simulation.step();
     }
     simulation.printResult();
     simulation.recordEnding();
-    simulation.writeReplay(dataPath("db/combate_generado.json"));
+    simulation.writeReplay(replay);
 }
 
+static int pruebaAmbiente(int argc, char* argv[]) {
+    bm::particles::OpcionesDemostracionAmbiente opciones;
+    const auto replay = std::filesystem::temp_directory_path() / "battlemage-ambiente-prueba.json";
+    bool soloReplay = false;
+    for (int i = 2; i < argc; ++i) {
+        std::string_view opcion(argv[i]);
+        if (opcion == "--sin-polen") opciones.polen = false;
+        else if (opcion == "--sin-hojas") opciones.hojas = false;
+        else if (opcion == "--sin-grupo-dorado") opciones.grupoDorado = false;
+        else if (opcion == "--sin-grupo-verde") opciones.grupoVerde = false;
+        else if (opcion == "--solo-replay") soloReplay = true;
+        else if (opcion.starts_with("--niebla=")) {
+            opcion.remove_prefix(std::string_view("--niebla=").size());
+            const auto fin = opcion.data() + opcion.size();
+            const auto [pos, error] = std::from_chars(opcion.data(), fin, opciones.niebla);
+            if (error != std::errc{} || pos != fin || !std::isfinite(opciones.niebla) ||
+                opciones.niebla < 0 || opciones.niebla > 1) {
+                throw std::invalid_argument("Usa --niebla con un valor entre 0 y 1");
+            }
+        } else {
+            throw std::invalid_argument("Opcion ambiental desconocida: " + std::string(opcion));
+        }
+    }
+    CombatSimulation simulation(true);
+    bm::particles::configurarDemostracionAmbiente(*simulation.ambiente(), opciones);
+    simulateCombatToReplay(simulation, replay);
+    return soloReplay ? 0 : createSimulation(replay);
+}
 
 // true = PruebaHechizos (varitas con cartas, sin IA) | false = combate normal (CombatSimulation)
 // OJO: dejar en false antes de hacer commit, o a todo el equipo le arrancará la prueba
@@ -218,12 +248,23 @@ constexpr bool USAR_PRUEBA_HECHIZOS = false;
 int main(int argc, char* argv[])
 {
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
+    if (argc > 1 && std::string_view(argv[1]) == "--prueba-ambiente") {
+        try {
+            return pruebaAmbiente(argc, argv);
+        } catch (const std::exception& ex) {
+            std::cerr << "[Ambiente] " << ex.what() << '\n';
+            return -1;
+        }
+    }
+    const auto replay = dataPath("db/combate_generado.json");
     if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos")) {
         g_pruebaHechizosMode = true;
-        simulateCombatToReplay<PruebaHechizos>();
+        PruebaHechizos simulation;
+        simulateCombatToReplay(simulation, replay);
     } else {
         g_pruebaHechizosMode = false;
-        simulateCombatToReplay<CombatSimulation>();
+        CombatSimulation simulation;
+        simulateCombatToReplay(simulation, replay);
     }
-    return createSimulation();
+    return createSimulation(replay);
 }

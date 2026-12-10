@@ -33,7 +33,7 @@ inline bool g_pruebaHechizosMode = false;
 struct simulationData
 {
     ~simulationData();
-    void init(GLFWwindow* window);
+    void init(GLFWwindow* window, const std::filesystem::path& replay = dataPath("db/combate_generado.json"));
 
     void changeLights(std::vector<SceneLight>& newLights);
 

@@ -46,12 +46,24 @@ std::vector<SceneLight> simulationData::setLights() {
 	return sceneLights;
 }
 
-void simulationData::init(GLFWwindow* window) {
+void simulationData::init(GLFWwindow* window, const std::filesystem::path& replay) {
+	std::ifstream replayStream(replay);
+	if (!replayStream) throw std::runtime_error("no se puede abrir " + replay.string());
+	const auto replayData = nlohmann::json::parse(replayStream);
+	std::unordered_set<std::string> combatants;
+	for (const auto& frame : replayData.at("frames")) {
+		for (const auto& record : frame) {
+			if (record.size() <= 3 || !record[3].is_object()) continue;
+			const auto model = record[3].find("model");
+			if (model != record[3].end() && model->is_string()) combatants.insert(model->get<std::string>());
+		}
+	}
 	textures.init();
 	if (!g_pruebaHechizosMode) {
 		skinnedRenderer.initialize();
 	}
-	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures, skinnedRenderer.maxBones(), g_pruebaHechizosMode);
+	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures,
+		skinnedRenderer.maxBones(), g_pruebaHechizosMode, combatants);
 	iceLanceVfx.init(libMesh, textures, libMaterial);
 
 	map.load(dataPath("db/map.json"), libModel);
@@ -65,7 +77,7 @@ void simulationData::init(GLFWwindow* window) {
 	shadows.procesInit();
 	keysInput.init(window);
 
-	framesInfo = generateCombat(libModel, dataPath("db/combate_generado.json"));
+	framesInfo = generateCombat(libModel, replay, replayData);
 	createDefaultSceneCameras();
 
 	if (!framesInfo.particleFrames.empty()) {
@@ -96,6 +108,9 @@ void simulationData::init(GLFWwindow* window) {
 		loadMaterials(bm::particles::presets::FireBallTrailMaterials);
 		loadMaterials(bm::particles::presets::DeathAshMaterials);
 		loadMaterials(bm::particles::presets::DamageMaterials);
+		loadMaterials(bm::particles::presets::HealingMaterials);
+		loadMaterials(bm::particles::presets::GroundMaterials);
+		loadMaterials(bm::particles::presets::AmbientMaterials);
 		particleModule.initialize(std::move(framesInfo.particleStyles), std::move(particleMaterials));
 	}
 	particleModule.setFrames(std::move(framesInfo.particleFrames), framesInfo.ticksPerSecond);

@@ -254,11 +254,15 @@ static void markSpellEffect(Entidad& entity, const std::string& spellName) {
 }
 
 FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile) {
-	std::ifstream replayStream(replayFile), entitiesStream(ENTITIES_PATH);
+	std::ifstream replayStream(replayFile);
 	if (!replayStream) throw std::runtime_error("no se puede abrir " + replayFile.string());
+	return generateCombat(modelLib, replayFile, json::parse(replayStream));
+}
+
+FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile, const json& replay) {
+	std::ifstream entitiesStream(ENTITIES_PATH);
 	if (!entitiesStream) throw std::runtime_error("no se puede abrir " + ENTITIES_PATH);
 
-	const json replay = json::parse(replayStream);
 	const json catalog = json::parse(entitiesStream);
 
 	// Leer dimensiones reales de la hitbox conica de dragon_breath desde spells_zone.json (fuente de verdad)
@@ -353,7 +357,9 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 				}
 
 				const auto& base = catalog.at(character.at("entity").get_ref<const std::string&>());
-				const ModelId baseModel = entityModel(base, modelLib);
+				const std::string model = character.value("model", "");
+				const ModelId baseModel = modelLib.has(model) && modelLib.get(modelLib.find(model)).skinned
+					? modelLib.find(model) : entityModel(base, modelLib);
 				if (modelLib.get(baseModel).skinned) {
 					entity.model = baseModel;
 					definition = &base;

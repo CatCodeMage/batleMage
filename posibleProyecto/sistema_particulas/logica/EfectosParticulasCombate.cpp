@@ -13,6 +13,15 @@ using presets::WandLayer;
 using presets::WandPalette;
 using presets::wandStyle;
 
+glm::vec3 rumboSuelo(const DatosImpactoParticulas& impacto, int indice) {
+    constexpr float AnguloAureo = 2.39996323f;
+    const glm::vec3 tangente = glm::normalize(glm::cross(glm::vec3(1, 0, 0), impacto.normal));
+    const glm::vec3 lateral = glm::cross(impacto.normal, tangente);
+    const float fase = 0.41f * static_cast<float>(impacto.hechizo.instancia % 15);
+    const float angulo = fase + static_cast<float>(indice) * AnguloAureo;
+    return std::cos(angulo) * tangente + std::sin(angulo) * lateral;
+}
+
 WandPalette paletaDe(std::string_view nombre, ElementType elemento) {
     if (nombre == "earth_spike") return WandPalette::Earth;
     if (nombre.starts_with("arcane_")) return WandPalette::Arcane;
@@ -30,6 +39,67 @@ WandPalette paletaDe(std::string_view nombre, ElementType elemento) {
     return WandPalette::Arcane;
 }
 
+}
+
+std::optional<PisadasAnimadas> PisadasAnimadas::leer(std::shared_ptr<const anim::ImportedModel> modelo,
+                                                    std::string_view nombre) {
+    if (nombre != "walk_v6") return std::nullopt;
+    const auto fuente = std::ranges::find(modelo->clips, nombre, &anim::ImportedClip::name);
+    if (fuente == modelo->clips.end()) return std::nullopt;
+    const anim::AnimationClip clip(modelo, fuente - modelo->clips.begin());
+    const double duracion = clip.durationSeconds();
+    if (duracion <= 0.0) return std::nullopt;
+
+    struct Perfil {
+        std::array<std::string_view, 2> huesos;
+        std::array<double, 2> fases;
+    };
+    // Inicio de apoyo medido en las plantas de los pies de cada variante de walk_v6.
+    constexpr Perfil perfiles[] = {
+        {{"bip L Toe0_026", "bip R Toe0_029"}, {0.16, 0.66}},
+        {{"toes_01.r", "toes_01.l"}, {0.15, 0.65}},
+        {{"toes.l", "toes.r"}, {0.16, 0.66}},
+        {{"J_Bip_L_ToeBase", "J_Bip_R_ToeBase"}, {0.16, 0.66}},
+        {{"CC_Base_L_ToeBase_08", "CC_Base_R_ToeBase_024"}, {0.075, 0.575}},
+        {{"DEF-toe.L", "DEF-toe.R"}, {0.15, 0.65}},
+    };
+    for (const auto& perfil : perfiles) {
+        const auto primero = std::ranges::find(modelo->nodes, perfil.huesos[0], &anim::ImportedNode::name);
+        const auto segundo = std::ranges::find(modelo->nodes, perfil.huesos[1], &anim::ImportedNode::name);
+        if (primero == modelo->nodes.end() || segundo == modelo->nodes.end()) continue;
+
+        PisadasAnimadas resultado{duracion, {}};
+        const std::array nodos{primero, segundo};
+        for (std::size_t pie = 0; pie < nodos.size(); ++pie) {
+            const double segundos = duracion * perfil.fases[pie];
+            glm::mat4 pose(1.0f);
+            for (auto i = static_cast<std::int32_t>(nodos[pie] - modelo->nodes.begin()); i >= 0;
+                 i = modelo->nodes[i].parentIndex) {
+                pose = clip.sampleLocal(i, segundos, false) * pose;
+            }
+            resultado.apoyos[pie] = {segundos, glm::vec3(pose[3])};
+        }
+        return resultado;
+    }
+    return std::nullopt;
+}
+
+void EfectosParticulasCombate::actualizarPisadas(const PisadasAnimadas& pisadas, double anterior, double actual,
+    const glm::mat4& modelo, const glm::vec3& desplazamiento, float suelo) {
+    const glm::vec3 avance(desplazamiento.x, 0.0f, desplazamiento.z);
+    constexpr float UmbralPorTick = 0.005f;
+    if (anterior >= actual || std::abs(desplazamiento.y) > UmbralPorTick ||
+        glm::dot(avance, avance) < UmbralPorTick * UmbralPorTick) return;
+
+    const glm::vec3 atras = -glm::normalize(avance);
+    for (const auto& apoyo : pisadas.apoyos) {
+        // Tiempo sin envolver: el cambio de ciclo tampoco repite un apoyo.
+        if (std::floor((anterior - apoyo.segundos) / pisadas.duracion) >=
+            std::floor((actual - apoyo.segundos) / pisadas.duracion)) continue;
+        auto origen = glm::vec3(modelo * glm::vec4(apoyo.posicionLocal, 1.0f));
+        origen.y = suelo + 0.065f;
+        gestor_.generarPisada(presets::FootstepDust, origen, 3, atras + glm::vec3(0, 0.21f, 0));
+    }
 }
 
 void EfectosParticulasCombate::detenerLanzamiento(const LanzamientoVarita& lanzamiento) {
@@ -141,10 +211,12 @@ void EfectosParticulasCombate::alImpactarAsset(const DatosImpactoParticulas& imp
 }
 
 void EfectosParticulasCombate::alImpactarSuelo(const DatosImpactoParticulas& impacto) {
+    efectoContactoSuelo(impacto, false);
     efectoHechizo({Fase::ImpactoSuelo, impacto.hechizo, &impacto});
 }
 
 void EfectosParticulasCombate::alRebotarHechizo(const DatosImpactoParticulas& impacto) {
+    efectoContactoSuelo(impacto, true);
     efectoHechizo({Fase::Rebote, impacto.hechizo, &impacto});
 }
 
@@ -341,7 +413,43 @@ void EfectosParticulasCombate::actualizarDesintegracionPersonaje(EntityId person
     }
     if (final) muertes_.erase(muerte);
 }
-void EfectosParticulasCombate::alCurarPersonaje(const DatosVidaParticulas&) {}
+void EfectosParticulasCombate::alCurarPersonaje(const DatosVidaParticulas& cambio) {
+    if (cambio.personaje <= INVALID_ENTITY || !(cambio.cantidad > 0.0f)) return;
+    const auto anterior = std::ranges::find(curacionesPendientes_, cambio.personaje, &DatosVidaParticulas::personaje);
+    if (anterior == curacionesPendientes_.end()) {
+        curacionesPendientes_.push_back(cambio);
+    } else {
+        // Un multicast suma la recuperación real sin apilar varias auras en un tick.
+        anterior->cantidad += cambio.cantidad;
+        anterior->posicion = cambio.posicion;
+    }
+}
+
+void EfectosParticulasCombate::registrarCuraciones(std::size_t frameIndex) {
+    constexpr glm::vec3 Arriba(0.0f, 1.0f, 0.0f);
+    constexpr float AnguloAureo = 2.39996323f;
+    for (const auto& cura : curacionesPendientes_) {
+        const float fase = 0.38f * static_cast<float>((frameIndex + cura.personaje) % 16);
+        const auto cruces = 7u + static_cast<unsigned>(std::min(cura.cantidad, 24.0f) / 8.0f);
+        for (unsigned i = 0; i < cruces; ++i) {
+            const float angulo = fase + static_cast<float>(i) * AnguloAureo;
+            const glm::vec3 afuera(std::cos(angulo), 0.0f, std::sin(angulo));
+            const float radio = 0.57f + 0.11f * static_cast<float>(i % 3);
+            const float altura = 0.94f + 0.28f * static_cast<float>((3 * i) % 5);
+            gestor_.generarReaccion(presets::HealingCross, cura.posicion + radio * afuera + altura * Arriba,
+                                    1, Arriba + 0.68f * afuera);
+        }
+        // Las bandas translúcidas rodean el torso a distintas alturas y se abren al disiparse.
+        for (int i = 0; i < 4; ++i) {
+            const float angulo = fase + static_cast<float>(i) * glm::half_pi<float>();
+            const glm::vec3 afuera(std::cos(angulo), 0.0f, std::sin(angulo));
+            const float altura = 0.84f + 0.25f * static_cast<float>(i);
+            gestor_.generarReaccion(presets::HealingAura, cura.posicion + 0.43f * afuera + altura * Arriba,
+                                    1, Arriba + 0.30f * afuera);
+        }
+    }
+    curacionesPendientes_.clear();
+}
 
 // TODO: Definir el ciclo visual de los escudos cuando exista la mecanica.
 void EfectosParticulasCombate::alActivarEscudo(const DatosEscudoParticulas&) {}
@@ -355,8 +463,75 @@ void EfectosParticulasCombate::actualizarZonaHechizo(const EfectoZona&, std::str
 void EfectosParticulasCombate::alDanarPersonajeDesdeZona(const EfectoZona&, std::string_view, const DatosVidaParticulas&) {}
 void EfectosParticulasCombate::alTerminarZonaHechizo(const EfectoZona&, std::string_view) {}
 
-// TODO: Definir humo y otros residuos con un ciclo de vida independiente del proyectil.
-void EfectosParticulasCombate::crearEfectoPersistenteSuelo(const DatosImpactoParticulas&) {}
-void EfectosParticulasCombate::actualizarEfectosPersistentes(std::size_t) {}
+void EfectosParticulasCombate::efectoContactoSuelo(const DatosImpactoParticulas& impacto, bool rebote) {
+    const auto& normal = impacto.normal;
+    const auto lateral = impacto.direccionEntrante - glm::dot(impacto.direccionEntrante, normal) * normal;
+    const auto base = impacto.posicion + 0.11f * normal;
+    for (int i = 0; i < (rebote ? 3 : 6); ++i) {
+        const auto rumbo = rumboSuelo(impacto, i);
+        const float distancia = i == 0 ? 0.04f : 0.14f + 0.09f * static_cast<float>((3 * i) % 4);
+        const auto origen = base + distancia * rumbo;
+        if (!rebote && i % 3 == 2) {
+            gestor_.generarEfectoSuelo(presets::GroundImpactLift, origen + 0.12f * normal,
+                                     1, rumbo + 0.40f * normal + 0.20f * lateral);
+        } else {
+            const auto estilo = rebote ? presets::GroundReboundDust : presets::GroundImpactDust;
+            gestor_.generarEfectoSuelo(estilo, origen, 1, rumbo + 0.06f * normal + 0.30f * lateral);
+        }
+        gestor_.generarEfectoSuelo(presets::GroundImpactGrit, origen, rebote ? 1 : 2, rumbo + 0.39f * normal);
+    }
+
+    // El lector asigna Fire por defecto a elementos que aún no tienen enum propio.
+    const auto nombre = impacto.hechizo.nombre;
+    if (impacto.hechizo.elemento == ElementType::Fire && nombre != "earth_spike" &&
+        !nombre.starts_with("arcane_") && !nombre.starts_with("poison_")) {
+        crearEfectoPersistenteSuelo(impacto, rebote);
+    }
+}
+
+void EfectosParticulasCombate::crearEfectoPersistenteSuelo(const DatosImpactoParticulas& impacto, bool rebote) {
+    const auto& normal = impacto.normal;
+    const bool meteor = impacto.hechizo.nombre == "meteor";
+    const float escala = meteor ? 3.0f : 1.0f;
+    for (int i = 0; i < (rebote ? 1 : 4); ++i) {
+        const auto rumbo = rumboSuelo(impacto, i + 2);
+        const int fase = static_cast<int>((impacto.hechizo.instancia + 3 * i) % 7);
+        const bool exteriorMeteor = meteor && i >= 2;
+        const float radio = escala * (0.65f + 0.32f * static_cast<float>((3 * i) % 4) + 0.018f * fase)
+            + (exteriorMeteor ? 1.45f : 0.0f);
+        const auto posicion = impacto.posicion + radio * rumbo + 0.15f * normal;
+        // Las ondas de meteor duran 1,35 s. Los focos exteriores quedan tras las rocas y el humo.
+        const int inicio = meteor ? (exteriorMeteor ? 155 : 80) : 26;
+        focosSuelo_.push_back({posicion, normal + 0.35f * rumbo,
+                               rebote ? 13 : inicio + 6 * i + fase,
+                               rebote ? 2 : 5 + i % 3, 7 + fase % 4, fase, rebote});
+    }
+}
+
+void EfectosParticulasCombate::actualizarEfectosPersistentes(std::size_t) {
+    for (auto& foco : focosSuelo_) {
+        if (foco.espera > 0) {
+            --foco.espera;
+            continue;
+        }
+        using namespace presets;
+        const glm::vec3 arriba(0, 1, 0);
+        const auto lado = glm::cross(arriba, foco.direccion);
+        const int variacion = (foco.fase + foco.pulsos) % 4;
+        const auto lengua = foco.posicion + (0.18f * (variacion - 1.5f)) * lado;
+        if (!foco.encendido || (!foco.rebote && foco.pulsos > 2 && variacion == 1))
+            gestor_.generarEfectoSuelo(GroundCombustionBase, foco.posicion - 0.075f * arriba, 1, arriba);
+        foco.encendido = true;
+        gestor_.generarEfectoSuelo(foco.rebote || foco.pulsos <= 2 || variacion == 0 ? GroundFlameWisp : GroundResidualFlame,
+                                  lengua, 1, foco.direccion);
+        if (!foco.rebote && foco.pulsos > 3 && variacion == 3)
+            gestor_.generarEfectoSuelo(GroundFlameWisp, foco.posicion - 0.20f * lado, 1, arriba - lado);
+        if (variacion == 2 || foco.pulsos == 1)
+            gestor_.generarEfectoSuelo(GroundResidualEmber, lengua + 0.05f * arriba, 1, foco.direccion);
+        --foco.pulsos;
+        foco.espera = foco.intervalo + variacion - 1;
+    }
+    std::erase_if(focosSuelo_, [](const auto& foco) { return foco.pulsos == 0; });
+}
 
 }

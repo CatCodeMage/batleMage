@@ -5,6 +5,7 @@
 #include "TextureLibrary.h"
 #include "Material.h"
 #include "MaterialLibrary.h"
+#include <unordered_set>
 
 struct ObjMaterial {
     std::string           name;                   
@@ -26,4 +27,5 @@ struct ObjPiece {
 std::vector<ObjPiece> loadObj(const std::filesystem::path& file);
 
 int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes, ModelLibrary& models,
-    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels = false);
+    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels = false,
+    const std::unordered_set<std::string>& combatants = {});

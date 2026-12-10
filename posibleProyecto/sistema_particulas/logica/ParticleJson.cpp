@@ -1,6 +1,7 @@
 #include "ParticleJson.h"
 
 #include "ValidacionParticulas.h"
+#include <glm/vector_relational.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -117,7 +118,13 @@ json escribirFrame(const ParticleFrame& frame) {
             {"count", burst.count}, {"seed", burst.seed}
         });
     }
-    return {{"emitters", std::move(emisores)}, {"bursts", std::move(bursts)}};
+    json resultado = {{"emitters", std::move(emisores)}, {"bursts", std::move(bursts)}};
+    if (frame.mist) {
+        const auto& mist = *frame.mist;
+        resultado["mist"] = {{"min", escribirVector(mist.min)}, {"max", escribirVector(mist.max)},
+                             {"wind", escribirVector(mist.wind)}, {"intensity", mist.intensity}};
+    }
+    return resultado;
 }
 
 struct HistorialEmisor {
@@ -151,6 +158,9 @@ nlohmann::json escribirEstilos(const ParticleStyleCatalog& estilos) {
             {"startSize", estilo.startSize}, {"endSize", estilo.endSize},
             {"startColor", escribirVector(estilo.startColor)}, {"endColor", escribirVector(estilo.endColor)}
         });
+        if (!estilo.randomRotation) datos.back()["randomRotation"] = false;
+        if (estilo.textureFrames > 1) datos.back()["textureFrames"] = estilo.textureFrames;
+        if (estilo.sway > 0) datos.back()["sway"] = estilo.sway;
     }
     return datos;
 }
@@ -176,7 +186,10 @@ ParticleStyleCatalog leerEstilos(const nlohmann::json& datos) {
             .startSize = leerReal(valor.at("startSize"), "startSize"),
             .endSize = leerReal(valor.at("endSize"), "endSize"),
             .startColor = leerVector<4>(valor, "startColor"),
-            .endColor = leerVector<4>(valor, "endColor")
+            .endColor = leerVector<4>(valor, "endColor"),
+            .randomRotation = valor.value("randomRotation", true),
+            .textureFrames = valor.contains("textureFrames") ? leerEntero<int>(valor, "textureFrames") : 1,
+            .sway = valor.contains("sway") ? leerReal(valor.at("sway"), "sway") : 0.0f
         };
         comprobarEstilo(id, estilo);
         if (!estilos.emplace(id, std::move(estilo)).second)
@@ -209,6 +222,15 @@ std::vector<ParticleFrame> leerFrames(const nlohmann::json& datos, const Particl
         comprobarArray(emisores, "emitters");
         comprobarArray(bursts, "bursts");
         auto& frame = frames.emplace_back();
+        if (valor.contains("mist")) {
+            const auto& mist = valor.at("mist");
+            auto state = AmbientMistState{leerVector<3>(mist, "min"), leerVector<3>(mist, "max"),
+                leerVector<3>(mist, "wind"), leerReal(mist.at("intensity"), "mist.intensity")};
+            if (!glm::all(glm::greaterThan(state.max, state.min)) ||
+                state.intensity < 0.0f || state.intensity > 1.0f)
+                throw std::invalid_argument("Volumen o intensidad de niebla invalido");
+            if (state.intensity > 0) frame.mist = state;
+        }
         frame.emitters.reserve(emisores.size());
         frame.bursts.reserve(bursts.size());
 

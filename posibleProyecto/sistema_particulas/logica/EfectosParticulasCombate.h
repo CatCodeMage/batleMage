@@ -8,6 +8,7 @@
 
 #include <glm/vec3.hpp>
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -50,6 +51,18 @@ struct DatosEscudoParticulas {
 
 enum class MotivoFinHechizo { Expiracion, Destruccion, Superficie, FinCombate };
 
+struct PisadasAnimadas {
+    struct Apoyo {
+        double segundos;
+        glm::vec3 posicionLocal;
+    };
+    double duracion;
+    std::array<Apoyo, 2> apoyos;
+
+    static std::optional<PisadasAnimadas> leer(std::shared_ptr<const anim::ImportedModel> modelo,
+                                              std::string_view clip);
+};
+
 // Recibe datos de solo lectura durante el tick. Los nombres se prestan durante la llamada.
 class EfectosParticulasCombate {
 public:
@@ -77,6 +90,9 @@ public:
     bool tieneDesintegracion(EntityId personaje) const { return muertes_.contains(personaje); }
     void actualizarDesintegracionPersonaje(EntityId personaje, std::span<const anim::DeathAshPoint> puntos, bool final);
     void alCurarPersonaje(const DatosVidaParticulas& cambio);
+    void registrarCuraciones(std::size_t frameIndex);
+    void actualizarPisadas(const PisadasAnimadas& pisadas, double anterior, double actual,
+                           const glm::mat4& modelo, const glm::vec3& desplazamiento, float suelo);
 
     void alActivarEscudo(const DatosEscudoParticulas& escudo);
     void actualizarEscudo(const DatosEscudoParticulas& escudo);
@@ -88,10 +104,21 @@ public:
     void alDanarPersonajeDesdeZona(const EfectoZona& zona, std::string_view nombre, const DatosVidaParticulas& cambio);
     void alTerminarZonaHechizo(const EfectoZona& zona, std::string_view nombre);
 
-    void crearEfectoPersistenteSuelo(const DatosImpactoParticulas& impacto);
     void actualizarEfectosPersistentes(std::size_t frameIndex);
 
 private:
+    struct FocoSuelo {
+        glm::vec3 posicion;
+        glm::vec3 direccion;
+        int espera;
+        int pulsos;
+        int intervalo;
+        int fase;
+        bool rebote;
+        bool encendido = false;
+    };
+    void efectoContactoSuelo(const DatosImpactoParticulas& impacto, bool rebote);
+    void crearEfectoPersistenteSuelo(const DatosImpactoParticulas& impacto, bool rebote);
     struct ContactoDanio {
         glm::vec3 posicion;
         glm::vec3 normal;
@@ -148,7 +175,9 @@ private:
     void efectoVeneno(const Evento& evento);
 
     GestorParticulasLogica& gestor_;
+    std::vector<FocoSuelo> focosSuelo_;
     std::vector<DanioPendiente> daniosPendientes_;
+    std::vector<DatosVidaParticulas> curacionesPendientes_;
     std::unordered_map<EntityId, std::size_t> ultimaReaccion_;
     std::unordered_map<EntityId, std::size_t> muertes_;
     std::unordered_map<EntityId, LanzamientoVarita> lanzamientos_;

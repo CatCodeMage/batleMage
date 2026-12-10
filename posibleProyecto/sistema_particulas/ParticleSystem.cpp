@@ -27,6 +27,8 @@ bool isNonnegative(float value) {
 
 bool isValidStyle(const ParticleStyle& style) {
     return isNonnegative(style.particlesPerSecond) &&
+        isNonnegative(style.sway) &&
+        style.textureFrames >= 1 && style.textureFrames <= 32 &&
         style.minLifeTicks > 0 && style.maxLifeTicks >= style.minLifeTicks &&
         isNonnegative(style.minSpeed) && isNonnegative(style.maxSpeed) && style.maxSpeed >= style.minSpeed &&
         isNonnegative(style.coneAngleRadians) && style.coneAngleRadians <= glm::pi<float>() &&
@@ -98,6 +100,11 @@ void ParticleSystem::updateParticles(float fixedStep) {
         const auto& style = styles_.at(particle.styleId);
         particle.velocity += style.acceleration * fixedStep;
         particle.position += particle.velocity * fixedStep;
+        if (style.sway > 0.0f) {
+            const float phase = particle.rotation + particle.ageTicks * fixedStep * 2.4f;
+            particle.position += style.sway * fixedStep *
+                glm::vec3(std::sin(phase), 0.4f * std::sin(phase * 0.83f), std::cos(phase * 1.16f));
+        }
         // La ultima edad visible alcanza el color y el tamano finales.
         const float progress = static_cast<float>(particle.ageTicks) / (particle.lifeTicks - 1);
         particle.color = glm::mix(style.startColor, style.endColor, progress);
@@ -114,11 +121,14 @@ void ParticleSystem::step(const ParticleFrame& frame, int tick, int ticksPerSeco
 
     // Las plazas libres van primero a los bursts y despues a las emisiones continuas.
     // Dentro de cada grupo se respeta el orden del fotograma.
-    for (const auto& burst : frame.bursts) {
+    const auto spawnBurst = [&](const ParticleBurst& burst) {
         const auto style = styles_.find(burst.styleId);
-        if (style == styles_.end() || !isFinite(burst.position)) continue;
+        if (style == styles_.end() || !isFinite(burst.position)) return;
         spawn(burst.styleId, style->second, burst.position, burst.position, burst.direction,
               burst.count, makeEmissionKey(burst.seed, burst.eventId, tick, true));
+    };
+    for (const auto& burst : frame.bursts) {
+        if (!presets::isAmbientStyle(burst.styleId)) spawnBurst(burst);
     }
 
     for (const auto& emitter : frame.emitters) {
@@ -153,13 +163,27 @@ void ParticleSystem::step(const ParticleFrame& frame, int tick, int ticksPerSeco
               count, makeEmissionKey(emitter.seed, emitter.emitterId, tick, false));
     }
     std::erase_if(activeEmitters_, [tick](const auto& entry) { return entry.second.lastTick != tick; });
+    for (const auto& burst : frame.bursts) {
+        if (presets::isAmbientStyle(burst.styleId)) spawnBurst(burst);
+    }
 }
 
 void ParticleSystem::spawn(ParticleStyleId styleId, const ParticleStyle& style, const glm::vec3& from,
                            const glm::vec3& to, const glm::vec3& direction, double count,
                            std::uint64_t emissionKey) {
-    const std::size_t available = capacity_ - particles_.size();
-    if (available == 0 || count <= 0.0) return;
+    if (count <= 0.0) return;
+    std::size_t available = capacity_ - particles_.size();
+    if (count > static_cast<double>(available) && !presets::isAmbientStyle(styleId)) {
+        // El ambiente cede plazas si se alcanza el limite durante un impacto.
+        auto missing = static_cast<std::size_t>(std::min(count, static_cast<double>(capacity_))) - available;
+        std::erase_if(particles_, [&](const auto& particle) {
+            if (missing == 0 || !presets::isAmbientStyle(particle.styleId)) return false;
+            --missing;
+            return true;
+        });
+        available = capacity_ - particles_.size();
+    }
+    if (available == 0) return;
     // Se descartan los nacimientos que no caben sin expulsar particulas vivas.
     const std::size_t births = count >= static_cast<double>(available) ? available : static_cast<std::size_t>(count);
     const bool radial = style.emission == ParticleEmission::Radial;
@@ -186,7 +210,8 @@ void ParticleSystem::spawn(ParticleStyleId styleId, const ParticleStyle& style, 
         particle.velocity = speed * heading;
         particle.color = style.startColor;
         particle.size = style.startSize;
-        particle.rotation = glm::two_pi<float>() * random.unit();
+        const float angle = glm::two_pi<float>() * random.unit();
+        particle.rotation = style.randomRotation ? angle : 0.0f;
         particle.lifeTicks = style.minLifeTicks + static_cast<int>(random.next() % lifeRange);
         particle.styleId = styleId;
         particles_.push_back(particle);

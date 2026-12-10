@@ -76,7 +76,22 @@ BurstId GestorParticulasLogica::generarExplosion(ParticleStyleId estilo, const g
 
 BurstId GestorParticulasLogica::generarReaccion(ParticleStyleId estilo, const glm::vec3& posicion,
                                                std::uint32_t cantidad, const glm::vec3& direccion) {
-    return agregarBurst(siguienteReaccion_, 0, estilo, posicion, cantidad, direccion);
+    return agregarBurst(siguienteReaccion_, PrimerIdSuelo, estilo, posicion, cantidad, direccion);
+}
+
+BurstId GestorParticulasLogica::generarEfectoSuelo(ParticleStyleId estilo, const glm::vec3& posicion,
+                                                  std::uint32_t cantidad, const glm::vec3& direccion) {
+    return agregarBurst(siguienteSuelo_, PrimerIdPisada, estilo, posicion, cantidad, direccion);
+}
+
+BurstId GestorParticulasLogica::generarPisada(ParticleStyleId estilo, const glm::vec3& posicion,
+                                            std::uint32_t cantidad, const glm::vec3& direccion) {
+    return agregarBurst(siguientePisada_, PrimerIdAmbiente, estilo, posicion, cantidad, direccion);
+}
+
+BurstId GestorParticulasLogica::generarAmbiente(ParticleStyleId estilo, const glm::vec3& posicion,
+                                              const glm::vec3& direccion) {
+    return agregarBurst(siguienteAmbiente_, 0, estilo, posicion, 1, direccion);
 }
 
 BurstId GestorParticulasLogica::agregarBurst(BurstId& siguiente, BurstId limite, ParticleStyleId estilo, const glm::vec3& posicion,
@@ -110,6 +125,9 @@ void GestorParticulasLogica::reset() {
     pendientes_.clear();
     siguienteId_ = 1;
     siguienteReaccion_ = PrimerIdReaccion;
+    siguienteSuelo_ = PrimerIdSuelo;
+    siguientePisada_ = PrimerIdPisada;
+    siguienteAmbiente_ = PrimerIdAmbiente;
     siguienteFrame_ = 0;
 }
 

@@ -1,9 +1,13 @@
 #include "../EfectosParticulasCombate.h"
 #include "../GestorParticulasLogica.h"
+#include "../ParticleJson.h"
+#include "../../ParticlePlayback.h"
+#include "../../ParticleSystem.h"
 #include "CombatManager.h"
 #include "hechizosGestor.h"
 #include "personaje.h"
 
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -152,20 +156,211 @@ void probarEventosSinEfectoPropio() {
     const glm::vec3 posicion(0);
     const DatosHechizoParticulas hechizo{0, "fire_ball", ElementType::Fire, 4, 1, posicion, glm::vec3(1, 0, 0)};
     const DatosImpactoParticulas impacto{hechizo, posicion, glm::vec3(0, 1, 0), hechizo.direccion, 2};
-    const DatosVidaParticulas vida{2, 4, posicion, 10, 0};
     efectos.actualizarHechizo(hechizo);
     efectos.alImpactarPersonaje(impacto);
-    efectos.alImpactarSuelo(impacto);
-    efectos.alRebotarHechizo(impacto);
     efectos.alFinalizarHechizo(hechizo, MotivoFinHechizo::Superficie);
     auto nube = hechizo;
     nube.nombre = "poison_cloud";
     efectos.alLanzarHechizo(nube);
-    efectos.alCurarPersonaje(vida);
     efectos.actualizarEfectosPersistentes(0);
     efectos.registrarDescargas();
     const auto frame = gestor.registrarFrame(0);
-    comprobar(frame.emitters.empty() && frame.bursts.empty(), "Contacto sin dano, curacion y efectos pendientes no emiten");
+    comprobar(frame.emitters.empty() && frame.bursts.empty(), "Contacto sin dano y efectos pendientes no emiten");
+}
+
+void probarImpactosSuelo() {
+    using namespace bm::particles;
+    using namespace bm::particles::presets;
+    GestorParticulasLogica gestor(makeCombatCatalog());
+    EfectosParticulasCombate efectos(gestor);
+    const glm::vec3 normal(0, 1, 0), entrada(0.7f, -0.5f, 0);
+    const glm::vec3 tierra(-4, 0, 0), fuego(4, 0, 0), rebote(0, 0, 4), meteor(30, 0, 0);
+    const auto contacto = [&](std::string_view nombre, EntityId id, glm::vec3 posicion) {
+        return DatosImpactoParticulas{{0, nombre, ElementType::Fire, id, 1, posicion, entrada}, posicion, normal, entrada};
+    };
+    efectos.alImpactarSuelo(contacto("earth_spike", 4, tierra)); // El parser lo marca Fire por defecto.
+    efectos.alImpactarSuelo(contacto("fire_ball", 5, fuego));
+    efectos.alRebotarHechizo(contacto("fire_ball", 6, rebote));
+    efectos.alRebotarHechizo(contacto("poison_cloud", 7, {-4, 0, 4}));
+    efectos.alImpactarSuelo(contacto("meteor", 8, meteor));
+    efectos.alImpactarPersonaje(contacto("fire_ball", 9, {50, 0, 0}));
+    std::vector<ParticleFrame> frames;
+    int pulsosFuego = 0, pulsosRebote = 0, primerPulsoMeteor = -1, ultimoPulsoMeteor = -1;
+    std::vector<glm::vec3> focos;
+    for (int tick = 0; tick < 275; ++tick) {
+        efectos.actualizarEfectosPersistentes(tick);
+        frames.push_back(gestor.registrarFrame(tick));
+        comprobar(frames.back().emitters.empty(), "El suelo usa pulsos finitos sin emisores huerfanos");
+        for (const auto& burst : frames.back().bursts) {
+            comprobar(burst.position.y > 0.0f && burst.position.y < 0.28f, "Las emisiones nacen al ras del suelo");
+            comprobar(burst.position.x < 40.0f, "El impacto exclusivo contra personaje no levanta polvo");
+            if (burst.styleId != GroundCombustionBase && burst.styleId != GroundResidualFlame &&
+                burst.styleId != GroundFlameWisp && burst.styleId != GroundResidualEmber) continue;
+            comprobar(tick > 0 && tick < 250 && burst.position.x >= -1.4f, "Fuego breve y solo en impactos igneos");
+            if (burst.position.x > 20.0f) {
+                if (primerPulsoMeteor < 0) primerPulsoMeteor = tick;
+                ultimoPulsoMeteor = tick;
+            } else if (burst.position.x > 2.0f) {
+                if (burst.styleId == GroundCombustionBase &&
+                    std::ranges::find(focos, burst.position) == focos.end()) focos.push_back(burst.position);
+                if (burst.styleId == GroundResidualFlame || burst.styleId == GroundFlameWisp) ++pulsosFuego;
+            } else if (burst.styleId == GroundFlameWisp) {
+                ++pulsosRebote;
+            }
+        }
+    }
+    comprobar(std::ranges::count(frames.front().bursts, GroundImpactDust, &ParticleBurst::styleId) == 12 &&
+        std::ranges::count(frames.front().bursts, GroundReboundDust, &ParticleBurst::styleId) == 6 &&
+        std::ranges::count(frames.front().bursts, GroundImpactLift, &ParticleBurst::styleId) == 6 &&
+        std::ranges::count(frames.front().bursts, GroundImpactGrit, &ParticleBurst::styleId) == 24 &&
+        focos.size() == 4 && pulsosFuego > pulsosRebote && pulsosRebote > 0 &&
+        primerPulsoMeteor >= 80 && primerPulsoMeteor < 100 && ultimoPulsoMeteor > 180 &&
+        frames.back().bursts.empty(),
+        "Impactos fuertes repartidos, rebote breve y extincion");
+
+    auto estilos = particleJson::leerEstilos(particleJson::escribirEstilos(gestor.estilos()));
+    comprobar(!estilos.at(GroundResidualFlame).randomRotation && !estilos.at(GroundImpactDust).randomRotation &&
+        estilos.at(GroundResidualFlame).textureFrames == 12 && estilos.at(GroundImpactDust).textureFrames == 8 &&
+        estilos.at(FireBallTrailCinders).randomRotation && estilos.at(FireBallTrailCinders).textureFrames == 1,
+        "La orientacion del polvo y de la llama se conserva; los estilos anteriores retienen el valor por defecto");
+    ParticleSystem sistema;
+    sistema.setStyles(std::move(estilos));
+    ParticlePlayback replay(sistema);
+    const auto datos = particleJson::escribirFrames(frames);
+    replay.setFrames(particleJson::leerFrames(datos, sistema.styles(), frames.size()), 60);
+    replay.seek(56);
+    const auto llama = std::ranges::find(sistema.particles(), GroundResidualFlame, &Particle::styleId);
+    comprobar(llama != sistema.particles().end() && llama->rotation == 0, "Las lenguas quedan verticales");
+    const auto posicion = llama->position;
+    replay.seek(274);
+    comprobar(sistema.particles().empty(), "El fuego se apaga completamente");
+    replay.seek(56);
+    const auto reconstruida = std::ranges::find(sistema.particles(), GroundResidualFlame, &Particle::styleId);
+    comprobar(reconstruida != sistema.particles().end() && reconstruida->position == posicion,
+        "El retroceso reconstruye el suelo de forma determinista");
+}
+
+void probarPisadas() {
+    using namespace bm::particles;
+    GestorParticulasLogica gestor(presets::makeCombatCatalog());
+    EfectosParticulasCombate efectos(gestor);
+    const PisadasAnimadas pisadas{2.0, {{{0.25, {-0.20f, 0.1f, 0.08f}},
+                                      {1.25, {0.20f, 0.1f, 0.08f}}}}};
+    std::vector<ParticleFrame> frames;
+    const auto registrar = [&] { frames.push_back(gestor.registrarFrame(frames.size())); };
+    const glm::mat4 modelo(1.0f);
+    for (const glm::vec3 movimiento : {glm::vec3(0, 0, 1), glm::vec3(0, 0, -1), glm::vec3(-1, 0, 0),
+                                     glm::vec3(1, 0, 0), glm::vec3(1, 0, 1)}) {
+        efectos.actualizarPisadas(pisadas, 0.20, 0.25, modelo, movimiento, 0.0f);
+        registrar();
+        const auto& bursts = frames.back().bursts;
+        comprobar(bursts.size() == 1 && bursts[0].styleId == presets::FootstepDust &&
+                  glm::dot(bursts[0].direction, movimiento) < 0 && bursts[0].position.x < 0 &&
+                  bursts[0].position.y == 0.065f, "El primer apoyo mira al movimiento real");
+    }
+
+    efectos.actualizarPisadas(pisadas, 0.20, 0.25, modelo, {}, 0.0f);
+    efectos.actualizarPisadas(pisadas, 0.20, 0.25, modelo, {0, 1, 0}, 0.0f);
+    efectos.actualizarPisadas(pisadas, 0.25, 0.26, modelo, {1, 0, 0}, 0.0f);
+    efectos.actualizarPisadas(pisadas, 1.99, 2.01, modelo, {1, 0, 0}, 0.0f);
+    efectos.actualizarPisadas(pisadas, -0.02, 0.0, modelo, {1, 0, 0}, 0.0f);
+    registrar();
+    comprobar(frames.back().bursts.empty(), "Sin avance, al reiniciar move y entre apoyos no hay polvo");
+
+    glm::mat4 segundo(1.0f);
+    segundo[0].x = -2.0f;
+    segundo[3].x = 5.0f;
+    efectos.actualizarPisadas(pisadas, 1.24, 1.25, modelo, {-1, 0, 0}, 0.0f);
+    efectos.actualizarPisadas(pisadas, 2.24, 2.25, segundo, {1, 0, 0}, 0.0f);
+    gestor.generarEfectoSuelo(presets::GroundImpactDust, {}, 1, {1, 0, 0});
+    registrar();
+    const auto& pasos = frames.back().bursts;
+    comprobar(pasos.size() == 3 && pasos[0].position.x > 0 && pasos[0].direction.x > 0 &&
+              pasos[1].position.x > 5 && pasos[1].direction.x < 0 && pasos[0].eventId != pasos[1].eventId &&
+              pasos[2].eventId == (BurstId{1} << 49) && frames.back().emitters.empty(),
+              "Dos personajes independientes, alternancia, escala y semillas separadas");
+
+    ParticleSystem sistema;
+    sistema.setStyles(gestor.estilos());
+    ParticlePlayback replay(sistema);
+    replay.setFrames(particleJson::leerFrames(particleJson::escribirFrames(frames),
+                     sistema.styles(), frames.size()), 60);
+    replay.seek(6);
+    const auto antes = sistema.particles().front();
+    replay.seek(1);
+    replay.seek(6);
+    comprobar(antes.position == sistema.particles().front().position &&
+              antes.velocity == sistema.particles().front().velocity, "Pisadas reproducibles al retroceder");
+}
+
+void probarCuracion() {
+    using namespace bm::particles;
+    using namespace bm::particles::presets;
+    GestorParticulasLogica gestor(makeCombatCatalog());
+    EfectosParticulasCombate efectos(gestor);
+    const glm::vec3 posicion(0, 1, 0);
+    Personaje mago(1, posicion, 1.0f, nullptr);
+    Personaje maga(2, posicion + glm::vec3(4, 0, 0), 1.0f, nullptr);
+    for (auto* personaje : {&mago, &maga}) {
+        personaje->setObservadorVida([&](const Personaje& p, float anterior, EntityId fuente, RitmoDanio) {
+            if (p.getVida() > anterior)
+                efectos.alCurarPersonaje({p.getId(), fuente, p.getPosicion(), p.getVida() - anterior, p.getVida()});
+        });
+    }
+    std::vector<ParticleFrame> frames;
+    const auto registrar = [&] {
+        efectos.registrarCuraciones(frames.size());
+        frames.push_back(gestor.registrarFrame(frames.size()));
+    };
+    mago.aumentarVida(20);
+    efectos.alCurarPersonaje({1, 0, posicion, 0, 100});
+    registrar();
+    comprobar(frames[0].bursts.empty(), "Sin recuperacion efectiva no hay particulas");
+
+    mago.recibirDano(24);
+    mago.aumentarVida(8);
+    mago.aumentarVida(8);
+    maga.recibirDano(4);
+    maga.aumentarVida(45);
+    registrar();
+    const auto& bursts = frames[1].bursts;
+    comprobar(mago.getVida() == 92 && maga.getVida() == 100 && frames[1].emitters.empty() &&
+        std::ranges::count(bursts, HealingCross, &ParticleBurst::styleId) == 16 &&
+        std::ranges::count(bursts, HealingAura, &ParticleBurst::styleId) == 8,
+        "Dos receptores, una aura por personaje y cantidad segun la curacion efectiva");
+    const auto primera = bursts.begin();
+    for (auto i = primera; i != primera + 9; ++i) {
+        comprobar(i->count == 1 && i->position != posicion &&
+            std::none_of(primera, i, [&](const auto& anterior) { return anterior.position == i->position; }),
+            "Las cruces nacen en puntos separados alrededor del torso");
+    }
+    registrar();
+    comprobar(frames[2].bursts.empty(), "La curacion solo se registra en su tick");
+    while (frames.size() < 65) registrar();
+
+    auto estilos = particleJson::leerEstilos(particleJson::escribirEstilos(gestor.estilos()));
+    const auto datos = particleJson::escribirFrames(frames);
+    auto reconstruidos = particleJson::leerFrames(datos, estilos, frames.size());
+    comprobar(particleJson::escribirFrames(reconstruidos) == datos, "La curacion conserva sus datos en JSON");
+    ParticleSystem sistema;
+    sistema.setStyles(std::move(estilos));
+    ParticlePlayback replay(sistema);
+    replay.setFrames(std::move(reconstruidos), 60);
+    replay.seek(1);
+    const auto cruz = sistema.particles().front();
+    comprobar(cruz.styleId == HealingCross && cruz.velocity.y > 0, "La cruz nace con impulso ascendente");
+    replay.seek(21);
+    comprobar(sistema.particles().front().velocity.y < cruz.velocity.y, "La gravedad frena la subida");
+    const auto pose = sistema.particles().front();
+    replay.seek(21);
+    comprobar(sistema.particles().front().ageTicks == pose.ageTicks, "Pausa de la curacion");
+    replay.seek(31);
+    comprobar(sistema.particles().front().velocity.y < 0, "La cruz termina con descenso suave");
+    replay.seek(64);
+    comprobar(sistema.particles().empty(), "La curacion se disipa");
+    replay.seek(21);
+    comprobar(sistema.particles().front().position == pose.position && sistema.particles().front().velocity == pose.velocity,
+        "Retroceso determinista de la curacion");
 }
 
 void probarDescargaBolaDeFuego() {
@@ -206,6 +401,9 @@ int main() {
         probarZonas();
         probarVida();
         probarEventosSinEfectoPropio();
+        probarImpactosSuelo();
+        probarPisadas();
+        probarCuracion();
         probarDescargaBolaDeFuego();
         std::cout << "Combat event tests passed\n";
     } catch (const std::exception& error) {

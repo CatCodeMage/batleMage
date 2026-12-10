@@ -24,6 +24,7 @@ constexpr size_t PLAYERS_IN_1V1 = 2;
 // Chocan con ese radio, no con el "radious" de spells.json (hasta 7),
 // para que el golpe se vea donde ocurre
 constexpr float SPELL_HIT_RADIUS = 0.5f;
+constexpr float GROUND_HEIGHT = 0.0f;
 
 constexpr const char* REPLAY_PLAYER_ENTITIES[] = {
     "player_red",
@@ -36,7 +37,10 @@ constexpr const char* REPLAY_DEAD_ENTITIES[] = {
 };
 
 
-CombatSimulation::CombatSimulation() : m_spells(SPELL_POOL_SIZE, m_ids) {
+CombatSimulation::CombatSimulation(bool ambiente) : m_spells(SPELL_POOL_SIZE, m_ids),
+    m_particulas(ambiente ? bm::particles::presets::makeAmbientCombatCatalog() :
+                            bm::particles::presets::makeCombatCatalog()) {
+    if (ambiente) m_ambiente.emplace(m_particulas);
     m_spells.setObservadorProyectiles([this](EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto) {
         notificarProyectil(evento, hechizo, contacto);
     });
@@ -223,7 +227,6 @@ void CombatSimulation::setup(
     createPlayers(combatConfigFile);
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
-    m_playerReplayStates.resize(m_players.size());
     loadPlayerVisuals();
     recordFrame();
 }
@@ -236,7 +239,13 @@ void CombatSimulation::loadPlayerVisuals() {
     for (size_t i = 0; i < m_playerReplayStates.size(); ++i) {
         auto& state = m_playerReplayStates[i];
         const auto& entity = entities.at(REPLAY_PLAYER_ENTITIES[i]);
-        const auto& asset = assets.at(entity.at("asset").get<std::string>());
+        auto selected = assets.find(state.model);
+        if (selected == assets.end() || selected->value("type", "") != "skinned" ||
+            !std::filesystem::exists(dataPath(selected->at("path").get<std::string>()))) {
+            state.model.clear();
+            selected = assets.find(entity.at("asset").get<std::string>());
+        }
+        const auto& asset = selected == assets.end() ? assets.at(entity.at("asset").get<std::string>()) : *selected;
         if (asset.value("type", "") != "skinned") continue;
         const auto file = dataPath(asset.at("path").get<std::string>());
         // El simulador tambien se puede ejecutar sin el paquete de modelos.
@@ -245,6 +254,7 @@ void CombatSimulation::loadPlayerVisuals() {
         const auto aliases = asset.value("animations", json::object());
         state.wand = bm::anim::WandCastPose::find(model, aliases.value("cast", "cast"));
         state.death = bm::anim::DeathAshPose::find(model, aliases.value("death", "death"));
+        state.pisadas = bm::particles::PisadasAnimadas::leer(model, aliases.value("move", "move"));
         const auto& scale = entity.at("scale");
         state.scale = {scale.at(0).get<float>(), scale.at(1).get<float>(), scale.at(2).get<float>()};
     }
@@ -349,6 +359,9 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
 
     for (const json& player : config.at("players"))   // player_1, player_2 (nlohmann los ordena)
     {
+        const auto model = player.find("model");
+        m_playerReplayStates.emplace_back().model = model != player.end() && model->is_string()
+            ? model->get<std::string>() : std::string{};
         std::vector<Varita> playerWands;
         if (player.at("aiWands")) {
             playerWands = createWands(); // Generara varetes de forma random, caldria modificar-ho en un futur
@@ -451,9 +464,6 @@ size_t CombatSimulation::opponentIndexOf(
 
 void CombatSimulation::applySpellHits()
 {
-    constexpr float GROUND_HEIGHT =
-        0.0f;
-
     for (
         const std::unique_ptr<Hechizo>& spell :
         m_spells.getActiveHechizos())
@@ -691,14 +701,23 @@ void CombatSimulation::recordFrame(bool ending) {
                  !player.yaTieneEstado(EstadoPersonaje::CONGELADO)) action = "cast";
         else if (frameIndex > 0 && position != state.position) action = "move";
 
+        const glm::vec3 displacement = position - state.position;
         state.position = position;
 
         // Se conserva la entidad visual antigua para los personajes OBJ.
         const float yaw = player.getRotacion().y;
         json entry = replayEntity(position, yaw, replayEntityOfPlayer(playerIndex));
-        entry.push_back(state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
-            action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES));
+        auto animation = state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
+            action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES);
+        if (!state.model.empty()) animation["model"] = state.model;
+        entry.push_back(std::move(animation));
         frame.push_back(std::move(entry));
+        if (!ending && state.pisadas && state.animation.action == "move") {
+            const auto elapsed = frameIndex - state.animation.startFrame;
+            const Transform model{position, {0.0f, yaw, 0.0f}, state.scale};
+            m_efectosParticulas.actualizarPisadas(*state.pisadas, (double(elapsed) - 1.0) / TICKS_PER_SECOND,
+                double(elapsed) / TICKS_PER_SECOND, model.toMatrix(), displacement, GROUND_HEIGHT);
+        }
 
         if (m_efectosParticulas.tieneLanzamiento(player.getId())) {
             std::optional<bm::anim::WandTipPose> punta;
@@ -728,10 +747,13 @@ void CombatSimulation::recordFrame(bool ending) {
     m_efectosParticulas.actualizarEfectosPersistentes(frameIndex);
     recordDeathAsh(frameIndex);
     m_efectosParticulas.registrarDanio(frameIndex);
+    m_efectosParticulas.registrarCuraciones(frameIndex);
+    if (m_ambiente) m_ambiente->actualizar(frameIndex);
     m_particleFrames.emplace_back();
     try {
         m_replayFrames.push_back(std::move(frame));
         m_particleFrames.back() = m_particulas.registrarFrame(frameIndex);
+        if (m_ambiente) m_particleFrames.back().mist = m_ambiente->niebla();
     } catch (...) {
         if (m_replayFrames.size() > frameIndex) m_replayFrames.erase(frameIndex);
         m_particleFrames.pop_back();
