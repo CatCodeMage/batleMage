@@ -100,7 +100,13 @@
                                      1.8,
                                      1.2,
                                      1.8
-                                 ]
+                                 ],
+                       "zone":  {
+                                    "shape":  "sphere",
+                                    "radius":  6.0,
+                                    "scale_start":  0.08,
+                                    "duration":  2.10
+                                }
                    },
     "healing":  {
                     "cast_type":  "self",

@@ -139,12 +139,12 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
                 glm::vec3 lateral(-direccion.z, 0.0f, direccion.x);
                 if (glm::length(lateral) > 0.0001f) lateral = glm::normalize(lateral);
                 glm::vec3 origenZona = origen + lateral * (posAbanico * SEPARACION_ZONAS_METROS);
-                if (t.definition.name == "thunder_storm" || t.definition.name == "arcane_nova") {
-                    // La tormenta electrica y la explosion arcana se generan sobre la posicion objetivo delante del lanzador
+                if (t.definition.name == "thunder_storm" || t.definition.name == "arcane_nova" || t.definition.name == "frost_nova") {
+                    // La tormenta electrica, la explosion arcana y la nova de hielo se generan sobre la posicion objetivo delante del lanzador
                     glm::vec3 dirHoriz(direccion.x, 0.0f, direccion.z);
                     if (glm::length(dirHoriz) > 0.0001f) dirHoriz = glm::normalize(dirHoriz);
                     else dirHoriz = glm::vec3(1.0f, 0.0f, 0.0f);
-                    const float targetDist = (t.definition.name == "arcane_nova") ? 9.0f : 8.0f;
+                    const float targetDist = (t.definition.name == "thunder_storm") ? 8.0f : 9.0f;
                     origenZona = glm::vec3(origenZona.x + dirHoriz.x * targetDist, 0.0f, origenZona.z + dirHoriz.z * targetDist);
                 }
                 crearZona(datos, origenZona, rotarEnXZ(direccion, anguloZona), carga, idLanzador);

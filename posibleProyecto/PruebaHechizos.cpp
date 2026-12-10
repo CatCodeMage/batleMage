@@ -9,7 +9,7 @@ using json = nlohmann::json;
 // =====================================================================
 // CONFIGURACIÓN DE LA PRUEBA (cámbiala a tu gusto)
 // =====================================================================
-constexpr float DURACION_PRUEBA_S = 54.0f;   // segundos simulados
+constexpr float DURACION_PRUEBA_S = 62.0f;   // segundos simulados
 constexpr bool  MAGOS_INMORTALES = true;    // los golpes se ven y se cuentan, pero no matan
 constexpr float ALTURA_SUELO = 0.0f;    // map.json: el suelo está en y = 0
 constexpr float DISTANCIA_MAGOS = 10.0f;   // los hechizos alcanzan 12-30 (velocidad x 3 s): en combat.json están a ~56
@@ -67,6 +67,10 @@ static void entidadDeZona(const EfectoZona& z, const HechizosGestor& gestor, glm
         }
         if (spellName == "arcane_nova") {
             nombre = "zona_arcane_nova";
+            return;
+        }
+        if (spellName == "frost_nova") {
+            nombre = "zona_frost_nova";
             return;
         }
         const float r = e->radio * z.escalaActual();
@@ -222,8 +226,10 @@ void PruebaHechizos::crearVaritas() {
         const int thunderStorm = idPorNombre("thunder_storm");
         const int dragonBreath = idPorNombre("dragon_breath");
         const int arcaneNova = idPorNombre("arcane_nova");
+        const int frostNova = idPorNombre("frost_nova");
+        const int arcaneRay = idPorNombre("arcane_ray");
 
-        // Mago 1 (rojo, izquierda): showcase determinista de los 14 hechizos con VFX cada 2.5 s
+        // Mago 1 (rojo, izquierda): showcase determinista de los 16 hechizos con VFX cada 2.5 s
         VaritaPrueba& v1 = m_varitas[0];
         v1.ranuras = {
             fireBall,
@@ -239,7 +245,9 @@ void PruebaHechizos::crearVaritas() {
             meteor,
             thunderStorm,
             dragonBreath,
-            arcaneNova
+            arcaneNova,
+            frostNova,
+            arcaneRay
         };
         v1.castDelay = 2.5f;
         v1.recarga = 2.5f;
@@ -329,15 +337,8 @@ void PruebaHechizos::aplicarSuelo() {
 
             m_spells.procesarChoqueSuperficie(spell.get(), contacto.normal, contacto.penetration);
 
-            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage" || spellName == "bomb" || spellName == "meteor") {
-                const float fullDuration = (spellName == "fire_ball") ? 3.18f
-                    : ((spellName == "lightning_bolt") ? 2.50f
-                    : ((spellName == "earth_spike") ? 1.60f
-                    : ((spellName == "wind_blade") ? 1.20f
-                    : ((spellName == "water_jet") ? 1.15f
-                    : ((spellName == "dagger_barrage") ? 1.10f
-                    : ((spellName == "bomb") ? 2.20f
-                    : ((spellName == "meteor") ? 3.80f : 1.90f)))))));
+            const float fullDuration = CombatManager::duracionImpactoVFX(spellName);
+            if (fullDuration > 0.0f) {
                 if (!spell->IsActive()) {
                     recordImpactVFX(spellName, hitPos, contacto.normal, fullDuration);
                 } else if (wasApproaching) {
@@ -364,11 +365,27 @@ void PruebaHechizos::recordImpactVFX(
     m_replayImpacts.push_back(std::move(item));
 }
 
-// Golpes a magos. Usa el daño del propio hechizo (getDefinition), así se ven los modificadores
+// Golpes a magos y bloqueo contra muros de fuego enemigos. Usa el daño del propio hechizo (getDefinition), así se ven los modificadores
 void PruebaHechizos::aplicarImpactos() {
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos()) {
         if (!spell->IsActive()) continue;
         const SphereCollider esfera{ spell->getPosition(), SPELL_HIT_RADIUS };
+
+        const CollisionInfo wallHit = m_combat.detectarBloqueoMuroEnemigo(
+            esfera,
+            spell->getLanzador(),
+            m_spells);
+        if (wallHit.collision) {
+            const std::string spellName = spell->getName();
+            const float fullDuration = CombatManager::duracionImpactoVFX(spellName);
+            if (fullDuration > 0.0f) {
+                const glm::vec3 hitPos = spell->getPosition() + wallHit.normal * (wallHit.penetration - SPELL_HIT_RADIUS);
+                recordImpactVFX(spellName, hitPos, wallHit.normal, fullDuration);
+            }
+            std::cout << "[PRUEBA] muro de fuego destruye proyectil enemigo " << spellName << "\n";
+            m_spells.destroySpell(spell.get());
+            continue;
+        }
 
         for (size_t i = 0; i < m_players.size(); ++i) {
             Personaje& mago = *m_players[i];
@@ -386,7 +403,8 @@ void PruebaHechizos::aplicarImpactos() {
             if (!MAGOS_INMORTALES)
                 m_combat.procesarImpacto(esfera, colliderOf(mago), spell->getDefinition(), mago);
 
-            if (spell->getName() == "ice_lance" || spell->getName() == "fire_ball" || spell->getName() == "lightning_bolt" || spell->getName() == "earth_spike" || spell->getName() == "wind_blade" || spell->getName() == "water_jet" || spell->getName() == "dagger_barrage" || spell->getName() == "bomb" || spell->getName() == "meteor") {
+            const float fullDuration = CombatManager::duracionImpactoVFX(spell->getName());
+            if (fullDuration > 0.0f) {
                 const glm::vec3 delta = spell->getPosition() - mago.getPosicion();
                 const glm::vec3 horiz(delta.x, 0.0f, delta.z);
                 const glm::vec3 dir = spell->getDirection();
@@ -394,14 +412,6 @@ void PruebaHechizos::aplicarImpactos() {
                     ? glm::normalize(horiz)
                     : (glm::length(dir) > 0.0001f ? -dir : glm::vec3(0.0f, 1.0f, 0.0f));
                 const glm::vec3 hitPos = mago.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * mago.getRadio();
-                const float fullDuration = (spell->getName() == "fire_ball") ? 3.18f
-                    : ((spell->getName() == "lightning_bolt") ? 2.50f
-                    : ((spell->getName() == "earth_spike") ? 1.60f
-                    : ((spell->getName() == "wind_blade") ? 1.20f
-                    : ((spell->getName() == "water_jet") ? 1.15f
-                    : ((spell->getName() == "dagger_barrage") ? 1.10f
-                    : ((spell->getName() == "bomb") ? 2.20f
-                    : ((spell->getName() == "meteor") ? 3.80f : 1.90f)))))));
                 recordImpactVFX(spell->getName(), hitPos, hitNormal, fullDuration);
             }
 

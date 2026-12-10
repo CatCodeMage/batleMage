@@ -81,6 +81,14 @@ public:
         const CylinderCollider& cylinder);
 
     bool checkCollision(
+        const BoxZoneCollider& box,
+        const SphereCollider& sphere);
+
+    CollisionInfo getCollisionInfo(
+        const BoxZoneCollider& box,
+        const SphereCollider& sphere);
+
+    bool checkCollision(
         const ConeCollider& cone,
         const CylinderCollider& cylinder);
 };

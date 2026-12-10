@@ -109,6 +109,18 @@ void main() {
         float ripple = sin(length(localPos.xz) * 9.0 - t * 18.0) * 0.045;
         localPos += aNormal * (pulse * 0.075 + ripple);
     }
+    // Deformacion dinamica de vertices para el rayo arcano (vKind 38 = nucleo alargado, 39 = bandas helicoidales 3D)
+    if (iKind > 37.5 && iKind < 39.5) {
+        float t = iColor.r;
+        if (iKind < 38.5) {
+            float w = sin(localPos.z * 9.5 - t * 22.0 + localPos.x * 5.0) * 0.055;
+            localPos += aNormal * w;
+        } else {
+            float env = smoothstep(0.0, 0.15, aUV.y) * smoothstep(1.0, 0.80, aUV.y);
+            float flutter = sin(aUV.y * 14.0 - t * 24.0 + iColor.b * 6.28318) * 0.065 * env;
+            localPos += aNormal * flutter;
+        }
+    }
     vec4 world = iModel * vec4(localPos, 1.0);
     vWorldPos = world.xyz;
     vLocalPos = localPos;
@@ -300,6 +312,128 @@ void main() {
         base = vec3(mix(0.25, 0.6, c)) * uAlbedoColor.rgb * vColor.rgb;
      } else {
         base = texColor.rgb * uAlbedoColor.rgb * vColor.rgb;
+    }
+
+    // kinds 38..39: rayo arcano (arcane_ray / Glyphlux Lite v1.0.2, gennai, MIT License).
+    // 38: nucleo alargado 3D de energia arcana (rampa termica sg_heat de 3 pasos + Fresnel + turbulencia FBM)
+    // 39: bandas helicoidales 3D contrarrotantes con filamento brillante, ruptura FBM y desvanecimiento en extremos
+    if (vKind > 37.5) {
+        if (vColor.a < 0.004) discard;
+        // Paleta dark_violet.tres + acento azul electrico
+        const vec3 AR_DEEP    = vec3(0.20, 0.04, 0.48);
+        const vec3 AR_VIOLET  = vec3(0.62, 0.14, 0.92);
+        const vec3 AR_MAGENTA = vec3(0.88, 0.28, 1.00);
+        const vec3 AR_BLUE    = vec3(0.24, 0.62, 1.00);
+        const vec3 AR_CORE    = vec3(0.98, 0.92, 1.00);
+        float t = vColor.r;
+
+        if (vKind < 38.5) {
+            // 38: nucleo alargado 3D (vColor.r = age, vColor.g = pulse, vColor.b = seed)
+            vec3 nrm = normalize(vNormal);
+            vec3 viewDir = normalize(uCamPos - vWorldPos);
+            float ndv = clamp(abs(dot(nrm, viewDir)), 0.0, 1.0);
+            float fres = pow(1.0 - ndv, 2.0);
+            vec2 nuv = vec2(vUV.x * 3.2 + t * 2.4, vUV.y * 4.5 - t * 5.8);
+            float n1 = gx_fbm2(nuv + vec2(vColor.b * 7.0, 0.0), 3);
+            float n2 = gx_fbm2(nuv * 1.8 - vec2(t * 3.1, -t * 4.2), 2);
+            float churn = n1 * 0.65 + n2 * 0.35;
+            // Rampa termica de 3 pasos (sg_heat): indigo profundo -> violeta-magenta -> centro blanco incandescente
+            float heat = clamp(ndv * 0.85 + churn * 0.45 + vColor.g * 0.18 - fres * 0.25, 0.0, 1.0);
+            vec3 c = mix(AR_DEEP, AR_VIOLET * 1.35, smoothstep(0.16, 0.52, heat));
+            c = mix(c, AR_CORE * 1.95, smoothstep(0.56, 0.90, heat));
+            c += mix(AR_MAGENTA, AR_BLUE, 0.40) * fres * 1.15;
+            float alpha = clamp((0.68 + ndv * 0.32 + fres * 0.45) * vColor.a, 0.0, 0.98);
+            FragColor = vec4(c, alpha);
+            return;
+        }
+
+        // 39: banda helicoidal 3D de energia (vColor.r = age, vColor.g = colorMode 0..1, vColor.b = seed)
+        float along = clamp(vUV.y, 0.0, 1.0);
+        float across = abs(vUV.x * 2.0 - 1.0);
+        float endFade = smoothstep(0.0, 0.14, along) * smoothstep(1.0, 0.78, along);
+        float flowN = gx_fbm2(vec2(vUV.x * 2.4 + vColor.b * 5.0, along * 5.5 - t * 7.2), 3);
+        float thread = 1.0 - smoothstep(0.08, 0.55, across + (flowN - 0.5) * 0.28);
+        float glow = exp(-across * 2.6) * (0.55 + 0.65 * flowN);
+        float m = (thread * 0.95 + glow * 0.65) * endFade;
+        float alpha = clamp(m * vColor.a, 0.0, 0.95);
+        if (alpha < 0.004) discard;
+
+        vec3 tint = (vColor.g < 0.35)
+            ? AR_MAGENTA
+            : ((vColor.g < 0.70) ? AR_BLUE : AR_VIOLET);
+        vec3 col = mix(AR_DEEP, tint * 1.35, smoothstep(0.10, 0.55, m));
+        col = mix(col, AR_CORE * 1.85, smoothstep(0.55, 0.95, thread * 0.85 + m * 0.25));
+        FragColor = vec4(col, alpha);
+        return;
+    }
+
+    // kind 37: explosion de hielo en area (frost_nova / Emberflux Lite nova.gdshader + frost.tres, Core Systems Asset Factory, MIT).
+    // vColor.r = progress (0..1), vColor.g = seed, vColor.b = mode (0 = onda nova plana en suelo que se ahueca; 1 = cupula/toro 3D helado), vColor.a = alpha
+    if (vKind > 36.5) {
+        if (vColor.a < 0.004) discard;
+        // Paleta oficial de Emberflux_Lite/palettes/frost.tres
+        const vec3 FN_CORE = vec3(0.95, 1.00, 1.00);
+        const vec3 FN_MID  = vec3(0.50, 0.84, 1.00);
+        const vec3 FN_EDGE = vec3(0.16, 0.34, 0.86);
+        float pr = clamp(vColor.r, 0.0, 1.0);
+        float seed = vColor.g;
+
+        if (vColor.b < 0.5) {
+            // Modo 0: Onda nova de escarcha en el suelo (adaptacion directa de Emberflux nova.gdshader)
+            vec2 p = vUV * 2.0 - 1.0;
+            float r = length(p);
+            if (r > 1.0) discard;
+            float ang = atan(p.y, p.x);
+
+            // Crecimiento rapido (easeOut) y ahuecamiento progresivo desde el centro (nova.gdshader)
+            float easeOut = 1.0 - pow(1.0 - clamp(pr * 1.45, 0.0, 1.0), 3.0);
+            float R = 0.12 + 0.82 * easeOut;
+            float hr = R * (0.18 + 0.76 * pr);
+            float hollow = smoothstep(hr - 0.13, hr + 0.09, r);
+
+            // Picos cristalinos hexagonales + ruido polar sin costura en el borde de la onda
+            float hexSpikes = pow(0.5 + 0.5 * cos(ang * 6.0 + seed * 6.28318), 3.0) * 0.045;
+            float polarN = gx_fbm2(vec2(cos(ang), sin(ang)) * 3.8 + vec2(seed * 13.0, pr * 2.2), 3);
+            float rPert = r - hexSpikes - (polarN - 0.5) * 0.07;
+
+            float areaNoise = gx_ridged2(p * 3.4 + vec2(seed * 9.0, -pr * 1.8), 3);
+            float fillFalloff = 1.0 - smoothstep(R - 0.14, R + 0.02, rPert);
+            float fill = (0.45 + 0.75 * areaNoise) * fillFalloff * mix(1.0, hollow, smoothstep(0.12, 0.48, pr));
+
+            // Anillo cristalino brillante en el frente expansivo
+            float rimWidth = 0.075 * (1.0 - 0.35 * pr);
+            float rim = exp(-pow((rPert - R) / max(rimWidth, 0.015), 2.0)) * (0.68 + 0.52 * polarN);
+            // Estrella de escarcha interior sutil durante el inicio
+            float star6 = pow(0.5 + 0.5 * cos(ang * 6.0), 10.0) * (1.0 - smoothstep(0.0, R, r)) * (1.0 - smoothstep(0.20, 0.65, pr)) * 0.55;
+
+            float intensity = (fill * 0.85 + rim * 1.25 + star6) * (1.0 - smoothstep(0.92, 1.0, r));
+            float a = clamp(intensity * vColor.a, 0.0, 0.96);
+            if (a < 0.004) discard;
+
+            vec3 col = mix(FN_EDGE, FN_MID, smoothstep(0.10, 0.58, intensity));
+            col = mix(col, FN_CORE, smoothstep(0.52, 1.15, intensity + rim * 0.45));
+            col *= 1.55;
+            FragColor = vec4(col, a);
+            return;
+        }
+
+        // Modo 1: Cupula / toro 3D de hielo expansivo con Fresnel y crestas cristalinas
+        vec3 nrm = normalize(vNormal);
+        vec3 viewDir = normalize(uCamPos - vWorldPos);
+        float ndv = clamp(abs(dot(nrm, viewDir)), 0.0, 1.0);
+        float fres = pow(1.0 - ndv, 2.0);
+        vec3 lp = normalize(vLocalPos + vec3(0.0001));
+        float az = atan(lp.z, lp.x);
+        float ridge = gx_ridged2(vec2(az * 2.2 + seed * 5.0, lp.y * 4.5 - pr * 2.5), 3);
+        float erosion = smoothstep(pr * 0.75, pr * 0.75 + 0.32, ridge * 0.65 + fres * 0.65 + 0.20);
+        float a = clamp((fres * 0.90 + ridge * 0.40 + 0.10) * erosion * vColor.a, 0.0, 0.92);
+        if (a < 0.004) discard;
+
+        vec3 col = mix(FN_EDGE, FN_MID, clamp(0.40 + ridge * 0.60, 0.0, 1.0));
+        col = mix(col, FN_CORE, clamp(fres * 0.75 + smoothstep(0.62, 0.95, ridge) * 0.55, 0.0, 1.0));
+        col *= (1.45 + fres * 0.85);
+        FragColor = vec4(col, a);
+        return;
     }
 
     // kinds 33..36: explosion arcana (arcane_nova / Ember VFX 3D Lite — Arcane Burst, Inkharbor Studio).

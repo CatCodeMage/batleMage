@@ -49,6 +49,9 @@ constexpr int KIND_ARCANE_CIRCLE   = 33;
 constexpr int KIND_ARCANE_DOME     = 34;
 constexpr int KIND_ARCANE_RING     = 35;
 constexpr int KIND_ARCANE_GLOW     = 36;
+constexpr int KIND_FROST_NOVA_RING = 37;
+constexpr int KIND_ARCANE_RAY_CORE  = 38;
+constexpr int KIND_ARCANE_RAY_HELIX = 39;
 
 // Paleta original de GlaciluxEffect3D
 const glm::vec4 ICE_TINT(0.75f, 0.90f, 1.0f, 1.0f);
@@ -1006,6 +1009,89 @@ void IceLanceVFX::init(MeshLibrary& meshes, const TextureLibrary& textures, Mate
         }
         m_arcaneTorusMesh = meshes.add("arcane_nova_torus_3d", v, idx);
     }
+
+    // Malla 3D alargada en forma de lagrima/lanza para el nucleo de arcane_ray (punta en +Z, cola afinada en -Z)
+    {
+        constexpr int RINGS = 16;
+        constexpr int SEGS  = 14;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((RINGS + 1) * (SEGS + 1) * 8);
+        idx.reserve(RINGS * SEGS * 6);
+        for (int i = 0; i <= RINGS; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(RINGS); // 0 = punta (+Z), 1 = cola (-Z)
+            const float z = 0.58f - u * 1.56f;                                 // +0.58 .. -0.98
+            // Perfil de lagrima: cabeza redondeada en u=0..0.28, cola larga afinada hacia u=1
+            const float r = (u < 0.25f)
+                ? (0.34f * std::sin((u / 0.25f) * (GX_PI * 0.5f)))
+                : (0.34f * std::pow(1.0f - (u - 0.25f) / 0.75f, 1.35f));
+            for (int j = 0; j <= SEGS; ++j) {
+                const float w = static_cast<float>(j) / static_cast<float>(SEGS);
+                const float ang = w * GX_TAU;
+                const float ca = std::cos(ang);
+                const float sa = std::sin(ang);
+                const float px = r * ca;
+                const float py = r * sa;
+                const float nz = (u < 0.25f) ? (1.0f - u * 4.0f) * 0.85f : -0.30f;
+                const glm::vec3 nrm = glm::normalize(glm::vec3(ca, sa, nz));
+                v.push_back(px); v.push_back(py); v.push_back(z);
+                v.push_back(nrm.x); v.push_back(nrm.y); v.push_back(nrm.z);
+                v.push_back(w); v.push_back(u);
+            }
+        }
+        const uint32_t stride = static_cast<uint32_t>(SEGS + 1);
+        for (int i = 0; i < RINGS; ++i) {
+            for (int j = 0; j < SEGS; ++j) {
+                const uint32_t a = static_cast<uint32_t>(i) * stride + static_cast<uint32_t>(j);
+                const uint32_t b = a + stride;
+                const uint32_t c = b + 1;
+                const uint32_t d = a + 1;
+                idx.push_back(a); idx.push_back(b); idx.push_back(c);
+                idx.push_back(a); idx.push_back(c); idx.push_back(d);
+            }
+        }
+        m_arcaneBoltCoreMesh = meshes.add("arcane_ray_core_3d", v, idx);
+    }
+
+    // Malla helicoidal 3D (banda de energia enrollada alrededor del eje +Z para capas contrarrotantes de arcane_ray)
+    {
+        constexpr int STEPS = 32;
+        constexpr float TURNS = 1.75f;
+        std::vector<float> v;
+        std::vector<uint32_t> idx;
+        v.reserve((STEPS + 1) * 2 * 8);
+        idx.reserve(STEPS * 6);
+        for (int i = 0; i <= STEPS; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(STEPS); // 0 = frente (+Z), 1 = cola (-Z)
+            const float z = 0.50f - t * 1.65f;
+            const float theta = t * TURNS * GX_TAU;
+            const float radius = 0.14f + 0.36f * std::sin(t * GX_PI * 0.85f) + 0.10f * t;
+            const float halfW = (0.08f + 0.10f * std::sin(t * GX_PI)) * (1.0f - 0.35f * t);
+            const glm::vec3 radial(std::cos(theta), std::sin(theta), 0.0f);
+            const glm::vec3 tang = glm::normalize(glm::vec3(-std::sin(theta) * radius * TURNS * GX_TAU,
+                                                            std::cos(theta) * radius * TURNS * GX_TAU,
+                                                            -1.65f));
+            const glm::vec3 side = glm::normalize(glm::cross(tang, radial));
+            const glm::vec3 center = radial * radius + glm::vec3(0.0f, 0.0f, z);
+            const glm::vec3 pL = center - side * halfW;
+            const glm::vec3 pR = center + side * halfW;
+            v.push_back(pL.x); v.push_back(pL.y); v.push_back(pL.z);
+            v.push_back(radial.x); v.push_back(radial.y); v.push_back(radial.z);
+            v.push_back(0.0f); v.push_back(t);
+            v.push_back(pR.x); v.push_back(pR.y); v.push_back(pR.z);
+            v.push_back(radial.x); v.push_back(radial.y); v.push_back(radial.z);
+            v.push_back(1.0f); v.push_back(t);
+        }
+        for (int i = 0; i < STEPS; ++i) {
+            const uint32_t a = static_cast<uint32_t>(i * 2);
+            const uint32_t b = a + 1;
+            const uint32_t c = a + 2;
+            const uint32_t d = a + 3;
+            idx.push_back(a); idx.push_back(c); idx.push_back(b);
+            idx.push_back(b); idx.push_back(c); idx.push_back(d);
+        }
+        m_arcaneHelixMesh = meshes.add("arcane_ray_helix_3d", v, idx);
+    }
 }
 
 void IceLanceVFX::submitFrame(
@@ -1041,6 +1127,8 @@ void IceLanceVFX::submitFrame(
     submitThunderStorm(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitDragonBreath(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitArcaneNova(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitFrostNova(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
+    submitArcaneRayCastAndFlight(renderer, combatFrames, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
     submitImpacts(renderer, combatFrames, impacts, clampedFrame, camPos, camRight, camUp, camForward, timeSeconds);
 }
 
@@ -1206,6 +1294,9 @@ void IceLanceVFX::submitImpacts(
         } else if (impact.type == "meteor" || impact.type == "meteor_bounce") {
             const bool isBounceOnly = (impact.type == "meteor_bounce");
             submitMeteorImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward);
+        } else if (impact.type == "arcane_ray" || impact.type == "arcane_ray_bounce") {
+            const bool isBounceOnly = (impact.type == "arcane_ray_bounce");
+            submitArcaneRayImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward);
         } else {
             const bool isBounceOnly = (impact.type == "ice_lance_bounce");
             submitSingleImpact(renderer, impact, age, isBounceOnly, camPos, camRight, camUp, camForward, timeSeconds);
@@ -5887,6 +5978,788 @@ void IceLanceVFX::submitArcaneNova(
             radius * 2.5f,
             glm::vec3(0.68f, 0.38f, 1.00f),
             lightIntensity
+        });
+    }
+}
+
+void IceLanceVFX::submitFrostNova(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (m_frostQuadMesh == INVALID_MESH || m_crownSpikeMesh == INVALID_MESH ||
+        m_shardWedgeMesh == INVALID_MESH || m_mistQuadMesh == INVALID_MESH ||
+        m_sparkleQuadMesh == INVALID_MESH || m_fireOrbMesh == INVALID_MESH ||
+        m_fireDecalMesh == INVALID_MESH || m_arcaneTorusMesh == INVALID_MESH ||
+        m_fireFlashMesh == INVALID_MESH)
+        return;
+    (void)camPos;
+
+    for (const Entidad& e : combatFrames[currentFrame]) {
+        if (!e.isFrostNova)
+            continue;
+
+        const float age = static_cast<float>(e.animationAge >= 0.0 ? e.animationAge : timeSeconds);
+        const float duration = static_cast<float>(e.zoneDuration > 0.30 ? e.zoneDuration : 2.10);
+        const float progress = gx_clamp(age / duration, 0.0f, 1.0f);
+        if (progress >= 1.0f)
+            continue;
+
+        // Radio dinamico leido de la hitbox esferica real (db/spells.json -> Entidad::zoneRadius)
+        const float radius = (e.zoneRadius > 0.1f)
+            ? e.zoneRadius
+            : ((e.transform.scale.x > 0.1f) ? e.transform.scale.x : 6.0f);
+        const float seed = static_cast<float>((e.poolIndex >= 0 ? e.poolIndex * 61 : 43) % 997)
+            + gx_hash11(e.transform.pos.x * 13.1f + e.transform.pos.z * 19.7f) * 31.0f;
+
+        const glm::vec3 groundCenter(e.transform.pos.x, 0.03f, e.transform.pos.z);
+        const glm::vec3 burstCenter(e.transform.pos.x, (std::max)(e.transform.pos.y, 0.85f), e.transform.pos.z);
+
+        // ---------------------------------------------------------------------
+        // 1. FASE DE INICIO: Destello frio central + nucleo blanco-azulado
+        // ---------------------------------------------------------------------
+        if (age < 0.42f) {
+            const float fU = age / 0.42f;
+            const float fCurve = (fU < 0.25f)
+                ? glm::mix(0.35f, 1.0f, fU / 0.25f)
+                : glm::mix(1.0f, 0.55f, (fU - 0.25f) / 0.75f);
+            const float fAlpha = 1.0f - gx_smoothstep(0.22f, 1.0f, fU);
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(burstCenter, camRight, camUp, camForward, radius * 1.15f * fCurve, seed + age * 2.0f),
+                glm::vec4(0.68f, 0.94f, 1.00f, 0.95f * fAlpha),
+                KIND_ARCANE_GLOW
+            );
+        }
+
+        // Nucleo cristalino blanco-azulado + cupula 3D de hielo expansiva (KIND_FROST_NOVA_RING modo 1)
+        const float domeLife = (std::min)(duration * 0.55f, 1.05f);
+        if (age < domeLife) {
+            const float dU = age / domeLife;
+            const float easeOut = 1.0f - std::pow(1.0f - gx_clamp(dU * 1.35f, 0.0f, 1.0f), 3.0f);
+            const float dFade = 1.0f - gx_smoothstep(0.30f, 1.0f, dU);
+            const float domeR = radius * (0.14f + 0.82f * easeOut);
+
+            glm::mat4 domeMat = glm::translate(glm::mat4(1.0f), groundCenter + glm::vec3(0.0f, domeR * 0.28f, 0.0f));
+            domeMat = glm::rotate(domeMat, age * 1.6f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+            domeMat = glm::scale(domeMat, glm::vec3(domeR, domeR * 0.65f, domeR));
+            renderer.submit(
+                m_fireOrbMesh,
+                m_whiteMaterial,
+                domeMat,
+                glm::vec4(dU, gx_fract(seed * 0.19f), 1.0f, 0.76f * dFade),
+                KIND_FROST_NOVA_RING
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. FASE PRINCIPAL: Onda nova de escarcha en suelo (Emberflux nova.gdshader)
+        //    + parche de escarcha persistente + toro 3D helado expansivo
+        // ---------------------------------------------------------------------
+        const float waveLife = (std::min)(duration * 0.68f, 1.35f);
+        if (age < waveLife) {
+            const float wU = age / waveLife;
+            const float wFade = gx_smoothstep(0.0f, 0.05f, wU) * (1.0f - gx_smoothstep(0.50f, 1.0f, wU));
+            glm::mat4 novaMat = glm::translate(glm::mat4(1.0f), groundCenter + glm::vec3(0.0f, 0.025f, 0.0f));
+            novaMat = glm::rotate(novaMat, age * 0.45f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+            novaMat = glm::scale(novaMat, glm::vec3(radius * 2.08f));
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                novaMat,
+                glm::vec4(wU, gx_fract(seed * 0.37f), 0.0f, 0.96f * wFade),
+                KIND_FROST_NOVA_RING
+            );
+
+            // Anillo toroidal 3D de hielo expandiendose a ras de suelo con volumen real
+            const float tR = radius * (0.14f + 0.88f * (1.0f - std::pow(1.0f - gx_clamp(wU * 1.3f, 0.0f, 1.0f), 3.0f)));
+            const float tFade = 1.0f - gx_smoothstep(0.35f, 1.0f, wU);
+            glm::mat4 torMat = glm::translate(glm::mat4(1.0f), groundCenter + glm::vec3(0.0f, 0.32f, 0.0f));
+            torMat = glm::rotate(torMat, -age * 1.8f + seed, glm::vec3(0.0f, 1.0f, 0.0f));
+            torMat = glm::scale(torMat, glm::vec3(tR, tR * 0.42f * (1.1f - 0.5f * wU), tR));
+            renderer.submit(
+                m_arcaneTorusMesh,
+                m_whiteMaterial,
+                torMat,
+                glm::vec4(wU, gx_fract(seed * 0.53f), 1.0f, 0.86f * tFade),
+                KIND_FROST_NOVA_RING
+            );
+        }
+
+        // Parche de escarcha persistente en el suelo que se expande y luego se disipa suavemente
+        {
+            const float fill = gx_clamp(age / 0.45f, 0.0f, 1.0f);
+            const float frostFade = 1.0f - gx_smoothstep(0.62f, 1.0f, progress);
+            if (fill > 0.01f && frostFade > 0.01f) {
+                const float patchRad = radius * 0.96f * std::sqrt(fill);
+                glm::mat4 frostMat = glm::translate(glm::mat4(1.0f), groundCenter);
+                frostMat = glm::scale(frostMat, glm::vec3(patchRad));
+                renderer.submit(
+                    m_frostQuadMesh,
+                    m_whiteMaterial,
+                    frostMat,
+                    glm::vec4(fill, gx_fract(seed * 0.23f), 1.0f, 0.88f * frostFade),
+                    KIND_FROST_PATCH
+                );
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. Doble corona radial de picos de hielo 3D (m_crownSpikeMesh, KIND_ICE_CRYSTAL)
+        //    Brotan progresivamente al paso de la onda expansiva y se retraen al final
+        // ---------------------------------------------------------------------
+        for (int ringIdx = 0; ringIdx < 2; ++ringIdx) {
+            const int spikeCount = (ringIdx == 0) ? 14 : 18;
+            const float baseRingDist = radius * ((ringIdx == 0) ? 0.38f : 0.76f);
+            const float baseSpikeDelay = (ringIdx == 0) ? 0.04f : 0.18f;
+            const float baseSpikeHeight = (ringIdx == 0) ? 1.55f : 1.15f;
+
+            for (int i = 0; i < spikeCount; ++i) {
+                const float fi = static_cast<float>(i);
+                const float h1 = gx_hash11(seed + ringIdx * 100.0f + fi * 2.13f);
+                const float h2 = gx_hash11(seed + ringIdx * 100.0f + fi * 5.71f);
+                const float h3 = gx_hash11(seed + ringIdx * 100.0f + fi * 9.37f);
+
+                const float spikeAge = age - (baseSpikeDelay + h1 * 0.12f);
+                if (spikeAge <= 0.0f) continue;
+
+                const float rise = gx_overshoot(gx_clamp(spikeAge / 0.18f, 0.0f, 1.0f), 0.55f);
+                const float leave = gx_smoothstep(0.60f, 0.96f, progress);
+                const float shrink = 1.0f - leave;
+                if (rise < 0.02f || shrink <= 0.02f) continue;
+
+                const float ang = (fi / static_cast<float>(spikeCount)) * GX_TAU + ringIdx * 0.25f + (h2 - 0.5f) * 0.28f;
+                const float rDist = baseRingDist * (0.82f + 0.30f * h2);
+                const glm::vec3 outDir(std::cos(ang), 0.0f, std::sin(ang));
+                const glm::vec3 spikePos = groundCenter + outDir * rDist;
+
+                // Inclinados radialmente hacia fuera para transmitir expansion explosiva
+                const glm::vec3 spikeUp = glm::normalize(glm::vec3(0.0f, 1.35f, 0.0f) + outDir * (0.85f + 0.45f * h3));
+                const glm::mat3 spBasis = gx_basis_from_normal(spikeUp);
+
+                const float hh = baseSpikeHeight * (0.72f + 0.58f * h3) * rise * shrink;
+                const float rr = baseSpikeHeight * 0.24f * (0.75f + 0.45f * h1) * rise * shrink;
+
+                glm::mat4 spMat(1.0f);
+                spMat[0] = glm::vec4(spBasis[0] * rr, 0.0f);
+                spMat[1] = glm::vec4(spBasis[1] * hh, 0.0f);
+                spMat[2] = glm::vec4(spBasis[2] * rr, 0.0f);
+                spMat[3] = glm::vec4(spikePos, 1.0f);
+                renderer.submit(
+                    m_crownSpikeMesh,
+                    m_whiteMaterial,
+                    spMat,
+                    glm::vec4(0.84f, h1, 1.0f, 1.0f - leave * 0.85f),
+                    KIND_ICE_CRYSTAL
+                );
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. 24 Shards / fragmentos de hielo 3D expulsados radialmente con gravedad y rebote
+        // ---------------------------------------------------------------------
+        if (age < 1.55f) {
+            constexpr int SHARD_COUNT = 24;
+            constexpr float GRAV = 11.5f;
+            for (int i = 0; i < SHARD_COUNT; ++i) {
+                const float fi = static_cast<float>(i);
+                const float h1 = gx_hash11(seed + 211.0f + fi * 3.47f);
+                const float h2 = gx_hash11(seed + 263.0f + fi * 7.19f);
+                const float h3 = gx_hash11(seed + 317.0f + fi * 11.53f);
+
+                const float sLife = 0.85f + 0.65f * h1;
+                if (age > sLife) continue;
+                const float sU = age / sLife;
+                const float sFade = 1.0f - gx_smoothstep(0.55f, 1.0f, sU);
+
+                const float az = (fi / static_cast<float>(SHARD_COUNT)) * GX_TAU + (h2 - 0.5f) * 0.40f;
+                const float vHoriz = (3.4f + 5.2f * h2) * (radius / 6.0f);
+                const float vVert0 = 3.2f + 4.8f * h3;
+                const float tBounce = (2.0f * vVert0) / GRAV;
+                float py = 0.25f;
+                if (age <= tBounce) {
+                    py = 0.25f + vVert0 * age - 0.5f * GRAV * age * age;
+                } else {
+                    const float t2 = age - tBounce;
+                    const float vVert1 = vVert0 * 0.35f;
+                    py = 0.12f + (std::max)(0.0f, vVert1 * t2 - 0.5f * GRAV * t2 * t2);
+                }
+                const float px = groundCenter.x + std::cos(az) * vHoriz * age;
+                const float pz = groundCenter.z + std::sin(az) * vHoriz * age;
+                const float sc = (0.18f + 0.18f * h3) * sFade;
+
+                glm::mat4 shMat = glm::translate(glm::mat4(1.0f), glm::vec3(px, (std::max)(py, 0.08f), pz));
+                shMat = glm::rotate(shMat, age * (6.0f + 5.0f * h1) + az, glm::vec3(0.4f, 1.0f, 0.3f));
+                shMat = glm::scale(shMat, glm::vec3(sc * 0.65f, sc * 1.55f, sc * 0.65f));
+                renderer.submit(
+                    m_shardWedgeMesh,
+                    m_whiteMaterial,
+                    shMat,
+                    glm::vec4(0.88f, h2, 1.0f, sFade),
+                    KIND_ICE_CRYSTAL
+                );
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. Niebla / bruma fria (18 billboards) y motas heladas (26 sparkles)
+        // ---------------------------------------------------------------------
+        {
+            constexpr int MIST_COUNT = 18;
+            for (int i = 0; i < MIST_COUNT; ++i) {
+                const float fi = static_cast<float>(i);
+                const float h1 = gx_hash11(seed + 409.0f + fi * 4.17f);
+                const float h2 = gx_hash11(seed + 457.0f + fi * 8.63f);
+                const float mLife = duration * (0.72f + 0.28f * h1);
+                if (age > mLife) continue;
+                const float mU = age / mLife;
+                const float mFade = gx_smoothstep(0.0f, 0.16f, mU) * (1.0f - gx_smoothstep(0.45f, 1.0f, mU));
+                const float ang = (fi / static_cast<float>(MIST_COUNT)) * GX_TAU + h2 * 0.55f;
+                const float dist = radius * (0.15f + 0.85f * std::pow(mU, 0.55f)) * (0.72f + 0.35f * h1);
+                const float yPos = 0.35f + mU * (1.35f + 0.95f * h2);
+                const glm::vec3 mPos = groundCenter + glm::vec3(std::cos(ang) * dist, yPos, std::sin(ang) * dist);
+                const float mSize = (1.15f + 1.45f * mU) * (0.78f + 0.45f * h2);
+                renderer.submit(
+                    m_mistQuadMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(mPos, camRight, camUp, camForward, mSize, ang + age * 0.7f),
+                    glm::vec4(0.80f, h1, 1.0f, 0.52f * mFade),
+                    KIND_COLD_MIST
+                );
+            }
+
+            constexpr int SPARK_COUNT = 26;
+            for (int i = 0; i < SPARK_COUNT; ++i) {
+                const float fi = static_cast<float>(i);
+                const float h1 = gx_hash11(seed + 521.0f + fi * 5.29f);
+                const float h2 = gx_hash11(seed + 577.0f + fi * 9.83f);
+                const float h3 = gx_hash11(seed + 613.0f + fi * 13.41f);
+                const float spLife = duration * (0.65f + 0.35f * h1);
+                if (age > spLife) continue;
+                const float spU = age / spLife;
+                const float twinkle = 0.55f + 0.45f * std::sin(age * 11.0f + fi * 2.3f);
+                const float spFade = gx_smoothstep(0.0f, 0.12f, spU) * (1.0f - gx_smoothstep(0.55f, 1.0f, spU)) * twinkle;
+                const float ang = h1 * GX_TAU + age * 0.35f;
+                const float dist = radius * (0.12f + 0.88f * std::pow(spU, 0.50f)) * (0.55f + 0.50f * h2);
+                const float yPos = 0.25f + h3 * 1.45f + spU * 1.25f;
+                const glm::vec3 spPos = groundCenter + glm::vec3(std::cos(ang) * dist, yPos, std::sin(ang) * dist);
+                const float spSize = (0.24f + 0.26f * h3) * (1.0f - 0.35f * spU);
+                renderer.submit(
+                    m_sparkleQuadMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(spPos, camRight, camUp, camForward, spSize, ang),
+                    glm::vec4(0.88f, 0.97f, 1.00f, 0.92f * spFade),
+                    KIND_SPARKLE
+                );
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. Luz puntual fria suave con pico inicial y decaimiento progresivo
+        // ---------------------------------------------------------------------
+        const float lightIntensity = 5.4f * std::exp(-age * 2.4f) + 1.2f * (1.0f - progress);
+        renderer.submitLight({
+            burstCenter + glm::vec3(0.0f, 0.35f, 0.0f),
+            radius * 2.4f,
+            glm::vec3(0.45f, 0.86f, 1.00f),
+            lightIntensity
+        });
+    }
+}
+
+void IceLanceVFX::submitArcaneRayCastAndFlight(
+    Renderer& renderer,
+    const std::vector<std::vector<Entidad>>& combatFrames,
+    int currentFrame,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward,
+    double timeSeconds) const
+{
+    if (m_arcaneBoltCoreMesh == INVALID_MESH || m_arcaneHelixMesh == INVALID_MESH ||
+        m_fireFlashMesh == INVALID_MESH || m_fireDecalMesh == INVALID_MESH)
+        return;
+
+    constexpr int TRAIL_TICKS = 28;
+    const int minFrame = (std::max)(0, currentFrame - TRAIL_TICKS);
+
+    for (const Entidad& e : combatFrames[currentFrame]) {
+        if (!e.isArcaneRay)
+            continue;
+
+        const float age = static_cast<float>(e.animationAge >= 0.0 ? e.animationAge : timeSeconds);
+        const float seed = static_cast<float>((e.poolIndex >= 0 ? e.poolIndex * 67 : 31) % 997);
+
+        // Reconstruir trayectoria historica real del proyectil (soporta gravedad, curvas y rebotes)
+        std::vector<glm::vec3> history;
+        history.reserve(TRAIL_TICKS + 1);
+        glm::vec3 launchPos = e.transform.pos;
+        int firstSeenFrame = currentFrame;
+        for (int f = currentFrame; f >= minFrame; --f) {
+            bool found = false;
+            for (const Entidad& he : combatFrames[f]) {
+                if (he.isArcaneRay && he.poolIndex == e.poolIndex) {
+                    history.push_back(he.transform.pos);
+                    launchPos = he.transform.pos;
+                    firstSeenFrame = f;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found && f < currentFrame) break;
+        }
+        // Direccion real de desplazamiento
+        glm::vec3 fwd(0.0f, 0.0f, 1.0f);
+        if (history.size() >= 2) {
+            const glm::vec3 d = history[0] - history[1];
+            if (glm::length(d) > 0.0005f) fwd = glm::normalize(d);
+        } else {
+            const float yaw = e.transform.rot.y;
+            fwd = glm::normalize(glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw)));
+        }
+
+        // Base ortonormal orientada en la direccion del movimiento (+Z = fwd)
+        const glm::vec3 upHint = (std::abs(fwd.y) > 0.92f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+        const glm::vec3 rightAxis = glm::normalize(glm::cross(upHint, fwd));
+        const glm::vec3 upAxis    = glm::normalize(glm::cross(fwd, rightAxis));
+        glm::mat4 orientMat(1.0f);
+        orientMat[0] = glm::vec4(rightAxis, 0.0f);
+        orientMat[1] = glm::vec4(upAxis, 0.0f);
+        orientMat[2] = glm::vec4(fwd, 0.0f);
+        orientMat[3] = glm::vec4(e.transform.pos, 1.0f);
+
+        // Escala adaptada al collider del proyectil
+        const float grow = gx_overshoot(gx_clamp(age / 0.08f, 0.0f, 1.0f), 0.35f);
+        const float baseScale = (std::max)(0.85f, e.transform.scale.x * 1.95f) * grow;
+        const float pulse = 0.5f + 0.5f * std::sin(age * 24.0f + seed);
+
+        // ---------------------------------------------------------------------
+        // 1. Efecto breve de lanzamiento en el origen (castAge < 0.35 s)
+        // ---------------------------------------------------------------------
+        if (age < 0.35f && firstSeenFrame >= minFrame) {
+            const float cU = age / 0.35f;
+            const float cFade = 1.0f - gx_smoothstep(0.18f, 1.0f, cU);
+            // Destello violeta en el origen
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(launchPos, camRight, camUp, camForward, 1.55f * (0.45f + 0.75f * cU), seed + age * 4.0f),
+                glm::vec4(0.84f, 0.50f, 1.00f, 0.95f * cFade),
+                KIND_ARCANE_GLOW
+            );
+            // Pequeno circulo magico perpendicular a la direccion de disparo
+            glm::mat4 castRingMat(1.0f);
+            castRingMat[0] = glm::vec4(rightAxis * (1.35f * (0.35f + 0.75f * cU)), 0.0f);
+            castRingMat[1] = glm::vec4(fwd * (1.35f * (0.35f + 0.75f * cU)), 0.0f);
+            castRingMat[2] = glm::vec4(upAxis * (1.35f * (0.35f + 0.75f * cU)), 0.0f);
+            castRingMat[3] = glm::vec4(launchPos + fwd * 0.08f, 1.0f);
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                castRingMat,
+                glm::vec4(age * 1.8f, 1.0f - cU, gx_fract(seed * 0.19f), 0.92f * cFade),
+                KIND_ARCANE_CIRCLE
+            );
+            // 10 particulas convergiendo rapidamente hacia el origen
+            if (age < 0.22f) {
+                const float cvU = age / 0.22f;
+                constexpr int CONV = 10;
+                for (int i = 0; i < CONV; ++i) {
+                    const float fi = static_cast<float>(i);
+                    const float a = (fi / static_cast<float>(CONV)) * GX_TAU + cvU * 5.0f + seed;
+                    const float r = 0.95f * (1.0f - cvU);
+                    const glm::vec3 p = launchPos + (rightAxis * std::cos(a) + upAxis * std::sin(a)) * r;
+                    renderer.submit(
+                        m_fireFlashMesh,
+                        m_whiteMaterial,
+                        makeRotatedBillboardMatrix(p, camRight, camUp, camForward, 0.24f * (1.0f - 0.5f * cvU), a),
+                        glm::vec4(0.55f, 0.78f, 1.00f, 0.90f * (1.0f - cvU)),
+                        KIND_ARCANE_GLOW
+                    );
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. Nucleo 3D alargado de energia arcana + destello frontal
+        // ---------------------------------------------------------------------
+        {
+            glm::mat4 coreMat = glm::rotate(orientMat, age * 6.5f + seed, glm::vec3(0.0f, 0.0f, 1.0f));
+            coreMat = glm::scale(coreMat, glm::vec3(baseScale * 0.95f, baseScale * 0.95f, baseScale * 1.25f));
+            renderer.submit(
+                m_arcaneBoltCoreMesh,
+                m_whiteMaterial,
+                coreMat,
+                glm::vec4(age, pulse, gx_fract(seed * 0.17f), 0.96f),
+                KIND_ARCANE_RAY_CORE
+            );
+
+            // Halo estelar incandescente en la cabeza del proyectil
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeRotatedBillboardMatrix(e.transform.pos + fwd * (0.28f * baseScale), camRight, camUp, camForward, 1.18f * baseScale * (0.90f + 0.18f * pulse), age * 5.0f + seed),
+                glm::vec4(0.86f, 0.55f, 1.00f, 0.88f),
+                KIND_ARCANE_GLOW
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 3. 4 Capas exteriores de bandas helicoidales 3D contrarrotantes
+        //    (2 horarias + 2 antihorarias a distintas velocidades, radios y colores)
+        // ---------------------------------------------------------------------
+        struct HelixSpec { float speed; float phase; float radScale; float lenScale; float colorMode; float alpha; };
+        const HelixSpec helices[4] = {
+            { +12.0f, 0.0f,          0.95f, 1.15f, 0.15f, 0.94f }, // interior magenta
+            { +12.0f, GX_PI,         0.95f, 1.15f, 0.85f, 0.88f }, // interior violeta opuesta
+            {  -8.5f, GX_PI * 0.5f,  1.28f, 1.32f, 0.50f, 0.86f }, // exterior azul electrico antihoraria
+            {  -8.5f, GX_PI * 1.5f,  1.28f, 1.32f, 0.15f, 0.82f }  // exterior magenta antihoraria
+        };
+        for (int h = 0; h < 4; ++h) {
+            const HelixSpec& hs = helices[h];
+            glm::mat4 hMat = glm::rotate(orientMat, age * hs.speed + hs.phase + seed * 0.3f, glm::vec3(0.0f, 0.0f, 1.0f));
+            hMat = glm::scale(hMat, glm::vec3(baseScale * hs.radScale, baseScale * hs.radScale, baseScale * hs.lenScale));
+            renderer.submit(
+                m_arcaneHelixMesh,
+                m_whiteMaterial,
+                hMat,
+                glm::vec4(age, hs.colorMode, gx_fract(seed * 0.13f + h * 0.27f), hs.alpha),
+                KIND_ARCANE_RAY_HELIX
+            );
+        }
+
+        // 3 pequenos arcos de energia magenta-violeta chisporroteando alrededor del nucleo
+        for (int a = 0; a < 3; ++a) {
+            const float fa = static_cast<float>(a);
+            const float stepT = std::floor(age * 20.0f);
+            const float h1 = gx_hash11(seed + fa * 7.13f + stepT * 0.37f);
+            const float h2 = gx_hash11(seed + fa * 11.41f + stepT * 0.61f);
+            const float ang1 = h1 * GX_TAU;
+            const float ang2 = ang1 + 1.4f + h2 * 1.2f;
+            const float rr = 0.42f * baseScale;
+            const glm::vec3 pA = e.transform.pos + fwd * (0.35f * baseScale) + (rightAxis * std::cos(ang1) + upAxis * std::sin(ang1)) * rr;
+            const glm::vec3 pB = e.transform.pos - fwd * (0.65f * baseScale) + (rightAxis * std::cos(ang2) + upAxis * std::sin(ang2)) * (rr * 1.2f);
+            const glm::vec3 seg = pB - pA;
+            const float len = glm::length(seg);
+            if (len < 0.05f) continue;
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeAlignedBillboardMatrix((pA + pB) * 0.5f, seg / len, camPos, camRight, 0.22f * baseScale, len * 1.15f),
+                glm::vec4(seed + fa * 19.0f + stepT, 0.32f, 0.45f, 0.82f),
+                KIND_LIGHTNING_BOLT
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. Estela larga siguiendo la trayectoria historica real + espirales + motas
+        // ---------------------------------------------------------------------
+        const int histCount = static_cast<int>(history.size());
+        for (int i = 1; i < histCount; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>((std::max)(histCount - 1, 1)); // 0 = cabeza, 1 = cola
+            const glm::vec3 p0 = history[i - 1];
+            const glm::vec3 p1 = history[i];
+            const glm::vec3 seg = p0 - p1;
+            const float segLen = glm::length(seg);
+            if (segLen < 0.002f) continue;
+            const glm::vec3 segDir = seg / segLen;
+
+            // Cinta central brillante que se afina progresivamente hacia la cola (glyphlux_bolt.gdshader)
+            const float width = (0.48f * baseScale) * std::pow(1.0f - u, 1.15f) * (0.88f + 0.12f * std::sin(u * 22.0f - age * 26.0f));
+            const float alpha = (1.0f - gx_smoothstep(0.10f, 1.0f, u)) * 0.86f;
+            const glm::vec3 trailCol = glm::mix(glm::vec3(0.95f, 0.78f, 1.00f), glm::vec3(0.48f, 0.16f, 0.95f), u);
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeAlignedBillboardMatrix((p0 + p1) * 0.5f, segDir, camPos, camRight, width, segLen * 1.55f),
+                glm::vec4(trailCol, alpha),
+                KIND_ARCANE_GLOW
+            );
+
+            // Trazos espirales y particulas magicas desprendiendose cada 2 muestras
+            if (i % 2 == 0) {
+                const float h1 = gx_hash11(seed + static_cast<float>(currentFrame - i) * 3.17f);
+                const float h2 = gx_hash11(seed + static_cast<float>(currentFrame - i) * 7.91f);
+                const glm::vec3 sUp = (std::abs(segDir.y) > 0.92f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+                const glm::vec3 sRight = glm::normalize(glm::cross(sUp, segDir));
+                const glm::vec3 sOrtho = glm::normalize(glm::cross(segDir, sRight));
+
+                // Pequena espiral orbitando la estela
+                const float spAng = u * 14.0f - age * 12.0f + seed;
+                const float spRad = (0.18f + 0.36f * u) * baseScale;
+                const glm::vec3 spPos = p1 + (sRight * std::cos(spAng) + sOrtho * std::sin(spAng)) * spRad;
+                const glm::vec3 spCol = (i % 4 == 0) ? glm::vec3(0.32f, 0.68f, 1.00f) : glm::vec3(0.86f, 0.42f, 1.00f);
+                renderer.submit(
+                    m_fireFlashMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(spPos, camRight, camUp, camForward, (0.28f + 0.16f * h1) * (1.0f - 0.55f * u) * baseScale, spAng),
+                    glm::vec4(spCol, (1.0f - u) * 0.84f),
+                    KIND_ARCANE_GLOW
+                );
+
+                // Fragmento / chispa desprendida con deriva radial
+                const float driftAng = h1 * GX_TAU;
+                const float driftR = (0.15f + u * (0.55f + 0.45f * h2)) * baseScale;
+                const glm::vec3 mPos = p1 + (sRight * std::cos(driftAng) + sOrtho * std::sin(driftAng)) * driftR + glm::vec3(0.0f, u * 0.35f, 0.0f);
+                renderer.submit(
+                    m_fireFlashMesh,
+                    m_whiteMaterial,
+                    makeRotatedBillboardMatrix(mPos, camRight, camUp, camForward, (0.18f + 0.16f * h2) * (1.0f - u * 0.6f), driftAng),
+                    glm::vec4(0.92f, 0.70f, 1.00f, (1.0f - u) * 0.80f),
+                    KIND_ARCANE_GLOW
+                );
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. Luz puntual violeta acompanando al proyectil
+        // ---------------------------------------------------------------------
+        renderer.submitLight({
+            e.transform.pos,
+            6.5f,
+            glm::vec3(0.62f, 0.28f, 1.00f),
+            2.4f * (0.88f + 0.12f * pulse)
+        });
+    }
+}
+
+void IceLanceVFX::submitArcaneRayImpact(
+    Renderer& renderer,
+    const ImpactVFX& impact,
+    float age,
+    bool isBounceOnly,
+    const glm::vec3& camPos,
+    const glm::vec3& camRight,
+    const glm::vec3& camUp,
+    const glm::vec3& camForward) const
+{
+    if (m_fireOrbMesh == INVALID_MESH || m_fireDecalMesh == INVALID_MESH ||
+        m_fireFlashMesh == INVALID_MESH || m_arcaneTorusMesh == INVALID_MESH)
+        return;
+
+    const float duration = isBounceOnly ? 0.40f : ((impact.duration > 0.2f) ? impact.duration : 1.40f);
+    const float progress = gx_clamp(age / duration, 0.0f, 1.0f);
+    if (progress >= 1.0f) return;
+
+    const glm::vec3 normal = (glm::length(impact.normal) > 0.001f)
+        ? glm::normalize(impact.normal)
+        : glm::vec3(0.0f, 1.0f, 0.0f);
+    const float scaleMult = isBounceOnly ? 0.48f : 1.0f;
+    const float alphaMult = isBounceOnly ? 0.72f : 1.0f;
+    const float seed = static_cast<float>((impact.startTick * 71) % 997)
+        + gx_hash11(impact.position.x * 13.3f + impact.position.z * 21.7f) * 43.0f;
+    const glm::vec3 center = impact.position + normal * (0.18f * scaleMult);
+
+    // 1. Destello inicial blanco-violeta (0..0.18 s)
+    if (age < 0.18f) {
+        const float fU = age / 0.18f;
+        const float fFade = (1.0f - fU) * (1.0f - fU);
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(center, camRight, camUp, camForward, (2.2f + fU * 2.4f) * scaleMult, seed + age * 6.0f),
+            glm::vec4(0.95f, 0.80f, 1.00f, 0.98f * fFade * alphaMult),
+            KIND_ARCANE_GLOW
+        );
+    }
+
+    // 2. Nucleo 3D compacto de energia arcana expansiva (mas contenido que arcane_nova)
+    if (age < 0.58f) {
+        const float eU = age / 0.58f;
+        const float easeOut = 1.0f - std::pow(1.0f - eU, 3.0f);
+        const float eFade = 1.0f - gx_smoothstep(0.28f, 1.0f, eU);
+        const float r = (0.30f + 1.38f * easeOut) * scaleMult;
+        glm::mat4 orbMat = glm::translate(glm::mat4(1.0f), center);
+        orbMat = glm::rotate(orbMat, age * 4.5f + seed, glm::vec3(0.2f, 1.0f, 0.3f));
+        orbMat = glm::scale(orbMat, glm::vec3(r));
+        renderer.submit(
+            m_fireOrbMesh,
+            m_whiteMaterial,
+            orbMat,
+            glm::vec4(age, 0.5f, eU, 0.88f * eFade * alphaMult),
+            KIND_ARCANE_DOME
+        );
+    }
+
+    // 3. Onda expansiva 3D toroidal en el punto de impacto + doble anillo en el suelo (sin planos flotantes)
+    if (age < 0.55f) {
+        const float tU = age / 0.55f;
+        const float easeOut = 1.0f - std::pow(1.0f - tU, 3.0f);
+        const float tFade = 1.0f - gx_smoothstep(0.25f, 1.0f, tU);
+        const float tR = (0.28f + 1.75f * easeOut) * scaleMult;
+        glm::mat4 torMat = glm::translate(glm::mat4(1.0f), center);
+        torMat = glm::rotate(torMat, 0.45f, glm::vec3(std::cos(seed), 0.0f, std::sin(seed)));
+        torMat = glm::rotate(torMat, age * 5.0f, glm::vec3(0.0f, 1.0f, 0.0f));
+        torMat = glm::scale(torMat, glm::vec3(tR, tR * 0.45f * (1.1f - 0.5f * tU), tR));
+        renderer.submit(
+            m_arcaneTorusMesh,
+            m_whiteMaterial,
+            torMat,
+            glm::vec4(age, 1.0f, tU, 0.85f * tFade * alphaMult),
+            KIND_ARCANE_DOME
+        );
+    }
+
+    glm::vec3 decalBasePos(0.0f);
+    glm::mat3 decalBasis(1.0f);
+    glm::vec3 decalNormal(0.0f, 1.0f, 0.0f);
+    const bool hasGroundDecal = resolveImpactDecalSurface(impact.position, normal, 0.0f, decalBasePos, decalBasis, decalNormal);
+
+    if (hasGroundDecal) {
+        // Anillo principal + eco retardado (tecnica sg_ring de glyphlux_bolt.gdshader)
+        if (age < 0.55f) {
+            const float w1 = age / 0.55f;
+            const float r1 = (0.55f + 3.25f * (1.0f - std::pow(1.0f - w1, 3.0f))) * scaleMult;
+            const float f1 = 1.0f - gx_smoothstep(0.32f, 1.0f, w1);
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.045f, decalNormal, r1),
+                glm::vec4(w1, gx_fract(seed * 0.31f), 0.0f, 0.92f * f1 * alphaMult),
+                KIND_ARCANE_RING
+            );
+        }
+        if (!isBounceOnly && age > 0.09f && age < 0.68f) {
+            const float w2 = (age - 0.09f) / 0.59f;
+            const float r2 = (0.45f + 2.65f * (1.0f - std::pow(1.0f - w2, 3.0f))) * scaleMult;
+            const float f2 = 1.0f - gx_smoothstep(0.28f, 1.0f, w2);
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.065f, decalNormal, r2),
+                glm::vec4(w2, gx_fract(seed * 0.67f), 1.0f, 0.72f * f2 * alphaMult),
+                KIND_ARCANE_RING
+            );
+        }
+        // Sello runico temporal compacto en el suelo (solo en impacto definitivo)
+        if (!isBounceOnly && age < 1.25f) {
+            const float ruU = age / 1.25f;
+            const float ruGrow = 1.0f - std::pow(1.0f - gx_smoothstep(0.0f, 0.14f, ruU), 3.0f);
+            const float ruFade = 1.0f - gx_smoothstep(0.48f, 1.0f, ruU);
+            renderer.submit(
+                m_fireDecalMesh,
+                m_whiteMaterial,
+                makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.025f, decalNormal, 2.55f * (0.45f + 0.55f * ruGrow)),
+                glm::vec4(age * 1.4f, 1.0f - ruU, gx_fract(seed * 0.23f), 0.84f * ruFade),
+                KIND_ARCANE_CIRCLE
+            );
+        }
+    }
+
+    // 4. Pequenos arcos magicos chisporroteando alrededor del impacto
+    if (!isBounceOnly && age < 0.48f) {
+        const float aFade = 1.0f - gx_smoothstep(0.18f, 0.48f, age);
+        const float stepT = std::floor(age * 18.0f);
+        constexpr int ARC_COUNT = 5;
+        for (int i = 0; i < ARC_COUNT; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + fi * 4.71f + stepT * 0.43f);
+            const float h2 = gx_hash11(seed + fi * 9.13f);
+            const float ang = (fi / static_cast<float>(ARC_COUNT)) * GX_TAU + h1 * 0.8f;
+            const glm::vec3 dir = glm::normalize(glm::vec3(std::cos(ang), (h2 - 0.2f) * 1.1f, std::sin(ang)));
+            const glm::vec3 pA = center + dir * (0.25f + age * 0.8f);
+            const glm::vec3 pB = center + dir * (1.15f + age * 1.9f);
+            const glm::vec3 seg = pB - pA;
+            const float len = glm::length(seg);
+            if (len < 0.05f) continue;
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeAlignedBillboardMatrix((pA + pB) * 0.5f, seg / len, camPos, camRight, 0.24f, len * 1.15f),
+                glm::vec4(seed + fi * 13.0f + stepT, 0.34f, 0.50f, 0.88f * aFade),
+                KIND_LIGHTNING_BOLT
+            );
+        }
+    }
+
+    // 5. Fragmentos radiales de energia + cristales 3D + particulas residuales
+    const int streakCount = isBounceOnly ? 6 : 10;
+    if (age < 0.62f) {
+        const float sU = age / 0.62f;
+        const float sFade = 1.0f - gx_smoothstep(0.25f, 1.0f, sU);
+        for (int i = 0; i < streakCount; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 101.0f + fi * 5.31f);
+            const float h2 = gx_hash11(seed + 151.0f + fi * 9.47f);
+            const glm::vec3 dir = sampleDirectionInCone(i, normal, 150.0f, seed + 23.0f);
+            const float dist = (0.22f + (1.85f + 1.25f * h1) * std::pow(sU, 0.58f)) * scaleMult;
+            const glm::vec3 p = center + dir * dist;
+            const glm::vec3 col = (i % 3 == 0) ? glm::vec3(0.38f, 0.72f, 1.00f) : glm::vec3(0.88f, 0.48f, 1.00f);
+            renderer.submit(
+                m_fireFlashMesh,
+                m_whiteMaterial,
+                makeAlignedBillboardMatrix(p, dir, camPos, camRight, (0.16f + 0.10f * h2) * scaleMult, (0.62f + 0.45f * h1) * (1.0f - 0.35f * sU) * scaleMult),
+                glm::vec4(col, 0.92f * sFade * alphaMult),
+                KIND_ARCANE_GLOW
+            );
+        }
+    }
+
+    if (!isBounceOnly && m_shardWedgeMesh != INVALID_MESH && age < 0.95f) {
+        const float cU = age / 0.95f;
+        const float cFade = 1.0f - gx_smoothstep(0.45f, 1.0f, cU);
+        constexpr int CRYS = 8;
+        for (int i = 0; i < CRYS; ++i) {
+            const float fi = static_cast<float>(i);
+            const float h1 = gx_hash11(seed + 211.0f + fi * 6.17f);
+            const float h2 = gx_hash11(seed + 263.0f + fi * 10.73f);
+            const glm::vec3 dir = sampleDirectionInCone(i, normal, 145.0f, seed + 59.0f);
+            const float dist = (0.18f + (1.65f + 1.10f * h1) * (1.0f - std::exp(-age * 3.2f)));
+            glm::vec3 cPos = center + dir * dist + glm::vec3(0.0f, age * 0.35f, 0.0f);
+            const float sc = (0.18f + 0.14f * h2) * cFade;
+            glm::mat4 cMat = glm::translate(glm::mat4(1.0f), cPos);
+            cMat = glm::rotate(cMat, age * (5.5f + 4.0f * h1) + fi, glm::vec3(0.4f, 1.0f, 0.3f));
+            cMat = glm::scale(cMat, glm::vec3(sc * 0.65f, sc * 1.55f, sc * 0.65f));
+            renderer.submit(
+                m_shardWedgeMesh,
+                m_whiteMaterial,
+                cMat,
+                glm::vec4(age, (i % 2 == 0) ? 0.5f : 1.0f, cU * 0.6f, 0.90f * cFade),
+                KIND_ARCANE_DOME
+            );
+        }
+    }
+
+    // Particulas residuales flotando suavemente hacia arriba
+    const int moteCount = isBounceOnly ? 5 : 14;
+    for (int i = 0; i < moteCount; ++i) {
+        const float fi = static_cast<float>(i);
+        const float h1 = gx_hash11(seed + 311.0f + fi * 4.37f);
+        const float h2 = gx_hash11(seed + 359.0f + fi * 8.91f);
+        const float mLife = duration * (0.68f + 0.32f * h1);
+        if (age > mLife) continue;
+        const float mU = age / mLife;
+        const float mFade = (1.0f - gx_smoothstep(0.35f, 1.0f, mU)) * alphaMult;
+        const glm::vec3 dir = sampleDirectionInCone(i, normal, 165.0f, seed + 97.0f);
+        const float dist = (0.20f + (1.55f + 1.25f * h2) * (1.0f - std::exp(-age * 2.6f))) * scaleMult;
+        glm::vec3 mPos = center + dir * dist;
+        mPos.y += age * (0.55f + 0.55f * h1);
+        if (mPos.y < 0.08f) mPos.y = 0.08f;
+        const glm::vec3 col = (i % 3 == 0) ? glm::vec3(0.42f, 0.76f, 1.00f) : glm::vec3(0.86f, 0.54f, 1.00f);
+        renderer.submit(
+            m_fireFlashMesh,
+            m_whiteMaterial,
+            makeRotatedBillboardMatrix(mPos, camRight, camUp, camForward, (0.22f + 0.18f * h2) * (1.0f - 0.45f * mU) * scaleMult, fi + age * 3.0f),
+            glm::vec4(col, 0.90f * mFade),
+            KIND_ARCANE_GLOW
+        );
+    }
+
+    // 6. Luz puntual violeta intensa de corta duracion
+    const float lightI = (isBounceOnly ? 2.6f : 5.2f) * std::exp(-age * 4.8f);
+    if (lightI > 0.05f) {
+        renderer.submitLight({
+            center,
+            isBounceOnly ? 5.5f : 9.0f,
+            glm::vec3(0.68f, 0.34f, 1.00f),
+            lightI
         });
     }
 }

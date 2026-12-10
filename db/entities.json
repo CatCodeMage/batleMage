@@ -90,5 +90,6 @@
     "zona_tornado":       { "scale": [2.0, 2.0, 2.0],  "asset": "rock_cone" },
     "zona_thunder_storm": { "scale": [4.5, 4.5, 4.5],  "asset": "fireball" },
     "zona_arcane_nova":   { "scale": [5.0, 5.0, 5.0],  "asset": "fireball" },
+    "zona_frost_nova":    { "scale": [6.0, 6.0, 6.0],  "asset": "ice_cube" },
     "dagger_barrage":  { "scale": [0.6, 0.6, 0.6], "asset": "fireball" }
 }

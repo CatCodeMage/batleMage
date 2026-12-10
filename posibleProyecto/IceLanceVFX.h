@@ -262,6 +262,36 @@ private:
         const glm::vec3& camForward,
         double timeSeconds) const;
 
+    void submitFrostNova(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitArcaneRayCastAndFlight(
+        Renderer& renderer,
+        const std::vector<std::vector<Entidad>>& combatFrames,
+        int currentFrame,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward,
+        double timeSeconds) const;
+
+    void submitArcaneRayImpact(
+        Renderer& renderer,
+        const ImpactVFX& impact,
+        float age,
+        bool isBounceOnly,
+        const glm::vec3& camPos,
+        const glm::vec3& camRight,
+        const glm::vec3& camUp,
+        const glm::vec3& camForward) const;
+
     void submitMeteorWarning(
         Renderer& renderer,
         const glm::vec3& impactPos,
@@ -308,5 +338,7 @@ private:
     MeshId m_dragonConeMesh    = INVALID_MESH;
     MeshId m_dragonTongueMesh  = INVALID_MESH;
     MeshId m_arcaneTorusMesh   = INVALID_MESH;
+    MeshId m_arcaneBoltCoreMesh = INVALID_MESH;
+    MeshId m_arcaneHelixMesh    = INVALID_MESH;
     GLuint m_whiteTexture      = 0;
 };

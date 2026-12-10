@@ -3,6 +3,7 @@
 #include "Collision.h"
 #include "Damage.h"
 #include "hechizoDatos.h"
+#include "hechizosGestor.h"
 #include "personaje.h"
 #include "asset.h"
 
@@ -38,4 +39,13 @@ public:
         const SphereCollider& hechizoCollider,
         Assets& asset
     );
+
+    // Devuelve informacion de colision si un proyectil enemigo toca un muro de fuego activo
+    CollisionInfo detectarBloqueoMuroEnemigo(
+        const SphereCollider& hechizoCollider,
+        int idLanzadorHechizo,
+        const HechizosGestor& gestor
+    );
+
+    static float duracionImpactoVFX(const std::string& spellName);
 };

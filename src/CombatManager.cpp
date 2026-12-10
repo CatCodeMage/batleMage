@@ -131,3 +131,57 @@ CollisionInfo CombatManager::procesarImpacto(
 
     return info;
 }
+
+CollisionInfo CombatManager::detectarBloqueoMuroEnemigo(
+    const SphereCollider& hechizoCollider,
+    int idLanzadorHechizo,
+    const HechizosGestor& gestor)
+{
+    const auto& catalogo = gestor.getCatalogoHechizos();
+    for (const EfectoZona& zona : gestor.getEfectosZona())
+    {
+        if (zona.idLanzador == idLanzadorHechizo)
+        {
+            continue;
+        }
+        const auto it = catalogo.find(zona.carga.idHechizo);
+        if (it == catalogo.end() || it->second.definition.name != "fire_wall")
+        {
+            continue;
+        }
+        const Caja* caja = std::get_if<Caja>(&zona.datos.forma);
+        if (!caja)
+        {
+            continue;
+        }
+        const float escala = zona.escalaActual();
+        const BoxZoneCollider box{
+            zona.posicion,
+            zona.direccion,
+            caja->ancho * escala,
+            caja->alto,
+            caja->largo * escala
+        };
+        const CollisionInfo info = m_collisionManager.getCollisionInfo(box, hechizoCollider);
+        if (info.collision)
+        {
+            return info;
+        }
+    }
+    return {};
+}
+
+float CombatManager::duracionImpactoVFX(const std::string& spellName)
+{
+    if (spellName == "ice_lance")      return 1.90f;
+    if (spellName == "fire_ball")      return 3.18f;
+    if (spellName == "lightning_bolt") return 2.50f;
+    if (spellName == "earth_spike")    return 1.60f;
+    if (spellName == "wind_blade")     return 1.20f;
+    if (spellName == "water_jet")      return 1.15f;
+    if (spellName == "dagger_barrage") return 1.10f;
+    if (spellName == "bomb")           return 2.20f;
+    if (spellName == "meteor")         return 3.80f;
+    if (spellName == "arcane_ray")     return 1.40f;
+    return 0.0f;
+}

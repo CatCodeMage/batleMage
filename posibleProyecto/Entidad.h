@@ -38,6 +38,8 @@ struct Entidad {
     bool   isThunderStorm = false;
     bool   isDragonBreath = false;
     bool   isArcaneNova = false;
+    bool   isFrostNova = false;
+    bool   isArcaneRay = false;
     double zoneDuration = 0.0;
     float  zoneRadius   = 0.0f;
     float  coneRange    = 0.0f;
