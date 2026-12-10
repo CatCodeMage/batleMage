@@ -189,6 +189,12 @@ void CombatSimulation::recordEnding()
 
 void CombatSimulation::step()
 {
+    // Homing: el gestor necesita saber dónde están los magos vivos antes de que disparen
+    m_spells.limpiarObjetivos();
+    for (const std::unique_ptr<Personaje>& player : m_players) {
+        if (player->getVida() > 0.0f) m_spells.setPosicionObjetivo(player->getId(), player->getPosicion());
+    }
+
     for ( const std::unique_ptr<Personaje>& player : m_players) {
         // la IA decide y mueve al jugador
         player->update(SECONDS_PER_TICK);

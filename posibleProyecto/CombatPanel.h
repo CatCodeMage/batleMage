@@ -1,3 +1,7 @@
 #pragma once
+
 struct FramesData;
-void drawCombatPanel(FramesData& framesInfo);
+
+enum class CombatPanelAction { None, ExportVideo };
+
+CombatPanelAction drawCombatPanel(FramesData& framesInfo, bool canExport);

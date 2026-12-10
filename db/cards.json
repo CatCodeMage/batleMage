@@ -7,6 +7,17 @@
                     "mods": { "speed_mult": 1.5 } },
   "ZigZag":       { "id": 103, "type": "modifier",  "mana": 10.0, "cast_delay": 0.5,
                     "mods": { "tags": ["zigzag"] } },
+  "duration_plus":  { "id": 104, "type": "modifier", "mana": 3.0, "cast_delay": 0.0,
+                    "mods": { "lifetime_extra": 2.0 } },
+  "duration_minus": { "id": 105, "type": "modifier", "mana": 0.0, "cast_delay": 0.0,
+                    "mods": { "lifetime_extra": -1.0 } },
+  "heavy":          { "id": 106, "type": "modifier", "mana": 2.0, "cast_delay": 0.0,
+                    "mods": { "gravity_extra": 1.0 } },
+  "levitate":       { "id": 107, "type": "modifier", "mana": 2.0, "cast_delay": 0.0,
+                    "mods": { "gravity_extra": -0.5 } },
+  "homing":         { "id": 108, "type": "modifier", "mana": 6.0, "cast_delay": 0.05,
+                    "mods": { "homing_turn": 120.0, "homing_delay": 0.15, "homing_cone": 90.0 } },
   "double_spell": { "id": 200, "type": "multicast", "mana": 0.0, "cast_delay": 0.0, "draws": 2 },
-  "triple_spell": { "id": 201, "type": "multicast", "mana": 2.0, "cast_delay": 0.03, "draws": 3 }
+  "triple_spell": { "id": 201, "type": "multicast", "mana": 2.0, "cast_delay": 0.03, "draws": 3 },
+  "deck_reset":   { "id": 300, "type": "reset",     "mana": 5.0, "cast_delay": 0.0 }
 }

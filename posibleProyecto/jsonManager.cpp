@@ -46,7 +46,7 @@ static CastType parseCastType(const std::string& s) {
     return CastType::Projectile;
 }
 
-// "zone": { "shape": "sphere"|"cone"|"box"|"tornado", medidas…, "scale_start"?, "duration"?, "tick_interval"?, "move_speed"? }
+// "zone": { "shape": "sphere"|"cone"|"box"|"tornado", medidas…, "scale_start"?, "duration"?, "tick_interval"?, "move_speed"?, "reflects"? }
 static DatosZona parseZona(const json& z, const std::string& nombreHechizo) {
     DatosZona d;
     const std::string shape = z.value("shape", std::string("sphere"));
@@ -67,6 +67,7 @@ static DatosZona parseZona(const json& z, const std::string& nombreHechizo) {
     d.duracion      = z.value("duration", 0.0f);
     d.intervaloDano = z.value("tick_interval", 0.0f);
     d.velocidadAvance = z.value("move_speed", 0.0f);
+    d.reflejaProyectiles = z.value("reflects", false);
     return d;
 }
 
@@ -176,15 +177,23 @@ void readCards(HechizosGestor& spellManager)
 				m.multVelocidad = mods.value("speed_mult", 1.0f);
 				m.lifetimeExtra = mods.value("lifetime_extra", 0.0f);
 				m.dispersionExtra = mods.value("spread_extra", 0.0f);
+				m.gravedadExtra = mods.value("gravity_extra", 0.0f);
+				m.homingGiro = mods.value("homing_turn", 0.0f);
+				m.homingRetardo = mods.value("homing_delay", 0.0f);
+				m.homingCono = mods.value("homing_cone", 0.0f);
 				m.rebotes = mods.value("bounces", 0);
 				for (const std::string& tag : mods.value("tags", std::vector<std::string>{}))
 					m.etiquetas |= parseEtiqueta(tag);
 				if (m.rebotes > 0) m.etiquetas |= ETQ_REBOTE;   // "bounces" ya implica rebote
+				if (m.homingGiro > 0.0f) m.etiquetas |= ETQ_HOMING;   // "homing_turn" ya implica homing
 				spellManager.registrarModificador(id, name, mana, castDelay, m);
 				
 			}
 			else if (type == "multicast") {
 				spellManager.registrarMulticast(id, name, mana, castDelay, card.at("draws").get<int>());
+			}
+			else if (type == "reset") {
+				spellManager.registrarReinicio(id, name, mana, castDelay);
 			}
 			else {
 				std::cerr << "[cartas.json] tipo desconocido en " << name << ": " << type << "\n";

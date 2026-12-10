@@ -68,8 +68,14 @@
     <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp" />
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp" />
     <ClCompile Include="UserInterface.cpp" />
+<<<<<<< HEAD
+=======
+    <ClCompile Include="varita.cpp" />
+>>>>>>> origin/master
     <ClCompile Include="varita.cpp" />
     <ClCompile Include="AudioManager.cpp" />
+    <ClCompile Include="AudioMixer.h" />
+    <ClCompile Include="AudioMixer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />

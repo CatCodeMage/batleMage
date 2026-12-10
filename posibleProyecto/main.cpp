@@ -243,11 +243,10 @@ void simulateCombatToReplay() {
 
 // true = PruebaHechizos (varitas con cartas, sin IA) | false = combate normal (CombatSimulation)
 // OJO: dejar en false antes de hacer commit, o a todo el equipo le arrancará la prueba
-constexpr bool USAR_PRUEBA_HECHIZOS = false;
+constexpr bool USAR_PRUEBA_HECHIZOS = true;
 
 int main(int argc, char* argv[])
 {
-    //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
     if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
         simulateCombatToReplay<PruebaHechizos>();
     else

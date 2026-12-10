@@ -160,6 +160,8 @@
     <ClCompile Include="..\src\logica\mapa.cpp" />
     <ClCompile Include="AssetLoadData.cpp" />
     <ClCompile Include="AudioManager.cpp" />
+    <ClCompile Include="AudioMixer.cpp" />
+    <ClCompile Include="AudioMixer.h" />
     <ClCompile Include="camera.cpp" />
     <ClCompile Include="CameraPath.cpp" />
     <ClCompile Include="CameraPathPanel.cpp" />

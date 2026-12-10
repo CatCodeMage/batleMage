@@ -70,6 +70,10 @@ struct ModificadoresDisparo {
     float    multVelocidad = 1.0f;
     float    lifetimeExtra = 0.0f;
     float    dispersionExtra = 0.0f;   // grados extra de separación en multicast
+    float    gravedadExtra = 0.0f;     // se suma al gravityMultiplier del hechizo (negativo = cae menos / sube)
+    float    homingGiro = 0.0f;        // grados/s que puede girar hacia el objetivo
+    float    homingRetardo = 0.0f;     // segundos de vuelo recto antes de empezar a perseguir
+    float    homingCono = 0.0f;        // grados del cono de visión; fuera de él no gira (0 = sin límite)
     int      rebotes = 0;
     uint32_t etiquetas = ETQ_NINGUNA;
 
@@ -78,6 +82,10 @@ struct ModificadoresDisparo {
         multVelocidad *= o.multVelocidad;
         lifetimeExtra += o.lifetimeExtra;
         dispersionExtra += o.dispersionExtra;
+        gravedadExtra += o.gravedadExtra;
+        homingGiro += o.homingGiro;
+        homingRetardo += o.homingRetardo;
+        homingCono = (o.homingCono > homingCono) ? o.homingCono : homingCono;   // el mayor
         rebotes += o.rebotes;
         etiquetas |= o.etiquetas;
         return *this;
@@ -104,11 +112,12 @@ struct EstadoDisparo {
 };
 
 //pensado para IA / interfaz / json
-enum class TipoCarta { Proyectil, Modificador, Multicast };
+enum class TipoCarta { Proyectil, Modificador, Multicast, Reinicio };
 
 // Cuántas cartas quedan por robar en este disparo
 struct LectorCartas {
     int robosPendientes = 1;   // la varita dispara 1 carta por defecto
+    bool saltarAlInicio = false;   // lo pone CartaReinicio: el lector vuelve al inicio del disparo
 };
 
 // Lo común a todas las cartas. Cada tipo implementa aplicar() (como la action() de Noita)
@@ -173,4 +182,15 @@ public:
     int getRobos() const { return m_robos; }
 private:
     int m_robos;
+};
+
+// Reinicio de baraja: al leerla, la lectura salta al inicio de este disparo y relee todo
+// (pagando otra vez el maná). La segunda vez que se llega a ella, se la salta. No gasta robo.
+class CartaReinicio : public Carta {
+public:
+    using Carta::Carta;
+    TipoCarta tipo() const override { return TipoCarta::Reinicio; }
+    void aplicar(EstadoDisparo&, LectorCartas& l) const override {
+        l.saltarAlInicio = true;   // el salto lo hace el bucle de LanzadorHechizos::leerCartas
+    }
 };
