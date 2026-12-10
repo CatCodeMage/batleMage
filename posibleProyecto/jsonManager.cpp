@@ -46,7 +46,7 @@ static CastType parseCastType(const std::string& s) {
     return CastType::Projectile;
 }
 
-// "zone": { "shape": "sphere"|"cone"|"box"|"tornado", medidas…, "scale_start"?, "duration"?, "tick_interval"?, "move_speed"? }
+// "zone": { "shape": "sphere"|"cone"|"box"|"tornado", medidas…, "scale_start"?, "duration"?, "tick_interval"?, "move_speed"?, "reflects"? }
 static DatosZona parseZona(const json& z, const std::string& nombreHechizo) {
     DatosZona d;
     const std::string shape = z.value("shape", std::string("sphere"));
@@ -67,6 +67,7 @@ static DatosZona parseZona(const json& z, const std::string& nombreHechizo) {
     d.duracion      = z.value("duration", 0.0f);
     d.intervaloDano = z.value("tick_interval", 0.0f);
     d.velocidadAvance = z.value("move_speed", 0.0f);
+    d.reflejaProyectiles = z.value("reflects", false);
     return d;
 }
 
@@ -147,7 +148,7 @@ void readSpells(HechizosGestor& spellManager) {
 
 static uint32_t parseEtiqueta(const std::string& tag) {
 	if (tag == "bounce") return ETQ_REBOTE;
-	if (tag == "homing") return ETQ_HOMING;   // reservada: aún no hace nada
+	if (tag == "homing") return ETQ_HOMING;
 	std::cerr << "[cartas.json] etiqueta desconocida: " << tag << "\n";
 	return ETQ_NINGUNA;
 }
@@ -175,15 +176,23 @@ void readCards(HechizosGestor& spellManager)
 				m.multVelocidad = mods.value("speed_mult", 1.0f);
 				m.lifetimeExtra = mods.value("lifetime_extra", 0.0f);
 				m.dispersionExtra = mods.value("spread_extra", 0.0f);
+				m.gravedadExtra = mods.value("gravity_extra", 0.0f);
+				m.homingGiro = mods.value("homing_turn", 0.0f);
+				m.homingRetardo = mods.value("homing_delay", 0.0f);
+				m.homingCono = mods.value("homing_cone", 0.0f);
 				m.rebotes = mods.value("bounces", 0);
 				for (const std::string& tag : mods.value("tags", std::vector<std::string>{}))
 					m.etiquetas |= parseEtiqueta(tag);
 				if (m.rebotes > 0) m.etiquetas |= ETQ_REBOTE;   // "bounces" ya implica rebote
+				if (m.homingGiro > 0.0f) m.etiquetas |= ETQ_HOMING;   // "homing_turn" ya implica homing
 				spellManager.registrarModificador(id, name, mana, castDelay, m);
 				
 			}
 			else if (type == "multicast") {
 				spellManager.registrarMulticast(id, name, mana, castDelay, card.at("draws").get<int>());
+			}
+			else if (type == "reset") {
+				spellManager.registrarReinicio(id, name, mana, castDelay);
 			}
 			else {
 				std::cerr << "[cartas.json] tipo desconocido en " << name << ": " << type << "\n";
@@ -229,10 +238,19 @@ static glm::vec3 replayVector(const json& values) {
 	return { values.at(0).get<float>(), values.at(1).get<float>(), values.at(2).get<float>() };
 }
 
-static ModelId entityModel(const json& definition, const ModelLibrary& models) {
-	const auto& asset = definition.at("asset").get_ref<const std::string&>();
-	if (!models.has(asset)) throw std::runtime_error("asset desconocido: '" + asset + "'");
-	return models.find(asset);
+static ModelId entityModel(const json& catalog, const std::string& key, const ModelLibrary& models) {
+	const json& definition = catalog.at(key);
+
+	if (definition.contains("asset")) {
+		const auto& asset = definition.at("asset").get_ref<const std::string&>();
+		if (!models.has(asset))
+			throw std::runtime_error("asset desconocido: '" + asset + "'");
+		return models.find(asset);
+	}
+
+	if (!models.has(key))
+		throw std::runtime_error("modelo no registrado en ModelLibrary: '" + key + "'");
+	return models.find(key);
 }
 
 // Los hechizos con efecto propio los dibuja IceLanceVFX; drawObjects deja de pintar su modelo simple
@@ -374,16 +392,17 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 					throw std::runtime_error("id o inicio de animacion invalido en el replay");
 				}
 
-				const auto& base = catalog.at(character.at("entity").get_ref<const std::string&>());
-				const ModelId baseModel = entityModel(base, modelLib);
+				const std::string key = character.at("entity").get_ref<const std::string&>();
+				const ModelId baseModel = entityModel(catalog, key, modelLib);
 				if (modelLib.get(baseModel).skinned) {
 					entity.model = baseModel;
-					definition = &base;
+					definition = &catalog.at(key);
 				}
 			}
 			if (!definition) {
-				definition = &catalog.at(record.at(2).get_ref<const std::string&>());
-				entity.model = entityModel(*definition, modelLib);
+				const std::string fallbackKey = record.at(2).get_ref<const std::string&>();
+				entity.model = entityModel(catalog, fallbackKey, modelLib);
+				definition = &catalog.at(fallbackKey);
 			}
 			entity.transform.scale = replayVector(definition->at("scale"));
 			const std::string& recordName = record.at(2).get_ref<const std::string&>();

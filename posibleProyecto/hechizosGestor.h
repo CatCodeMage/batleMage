@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <vector>
 #include <memory>
 #include <unordered_map>   // NUEVO: faltaba
@@ -40,6 +41,7 @@ public:
     void registrarModificador(int id, const std::string& nombre, float mana, float castDelay,
         const ModificadoresDisparo& mods);
     void registrarMulticast(int id, const std::string& nombre, float mana, float castDelay, int robos);
+    void registrarReinicio(int id, const std::string& nombre, float mana, float castDelay);
 
     // NUEVO: devuelve la carta o nullptr si no existe
     const Carta* getCarta(int id) const;
@@ -56,12 +58,21 @@ public:
     // Actualiza todos los hechizos activos (llama al update de cada uno)
     void update(float deltaTime);
 
+    // Homing: quien lleve la simulación indica al principio de cada tick dónde están los
+    // posibles objetivos (magos vivos). limpiarObjetivos() y luego setPosicionObjetivo() por cada uno.
+    void limpiarObjetivos() { numObjetivos = 0; }
+    void setPosicionObjetivo(int id, const glm::vec3& posicion);
+
     // Método destruya/desactive un hechizo específico
     void destroySpell(Hechizo* spell);
 
     // NUEVO: colisiones avisa de que un hechizo ha chocado con el mundo (suelo, pared, roca...).
     // El hechizo decide si rebota o desaparece; si desaparece, vuelve al pool.
     void procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& normal, float penetracion);
+
+    // Colisiones avisa de que un hechizo ha chocado con una zona que refleja (escudo).
+    // Rebota siempre y pasa a ser de idDuenoEscudo. No vuelve al pool.
+    void procesarReflejo(Hechizo* spell, const glm::vec3& normal, float penetracion, int idDuenoEscudo);
 
     // Obtener la lista de hechizos activos
     const std::vector<std::unique_ptr<Hechizo>>& getActiveHechizos() const;
@@ -90,6 +101,14 @@ private:
         const CargaEfecto& carga, int idLanzador);
     void crearZonaAlTerminar(const Hechizo* spell, const glm::vec3& posicion);
     void envejecerZonas(float deltaTime);
+
+    // Homing: posibles objetivos de este tick (array fijo, sin heap)
+    struct ObjetivoHoming { int id; glm::vec3 posicion; };
+    static constexpr int MAX_OBJETIVOS = 8;
+    std::array<ObjetivoHoming, MAX_OBJETIVOS> objetivos{};
+    int numObjetivos = 0;
+    const ObjetivoHoming* buscarObjetivo(int id) const;
+    int elegirObjetivo(const glm::vec3& origen, const glm::vec3& direccion, int idLanzador) const;
 
     std::vector<std::unique_ptr<Hechizo>> spellPool;
 

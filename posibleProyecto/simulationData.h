@@ -21,14 +21,24 @@
 #include "SceneCamera.h"
 #include <array>
 #include "SceneCameraPanel.h"
+#include "CombatPanel.h"
 #include "CameraPathPanel.h"
 #include "Mp4Exporter.h"
 #include "sistema_particulas/ParticleModule.h"
 #include "IceLanceVFX.h"
 #include "MaterialLibrary.h"
+#include "AudioMixer.h"
+#include <memory>
 
 enum class InteractionMode { Editing, ControllingCamera };
 inline bool g_pruebaHechizosMode = false;
+
+struct ExportConfig {
+    std::filesystem::path outputPath;
+    int fps = 60;
+    int audioSampleRate = 48000;
+    int audioChannels = 2;
+};
 
 struct simulationData
 {
@@ -75,6 +85,9 @@ struct simulationData
     std::vector<int> characterIds;   // los combatientes del replay, para elegir a quien sigue una camara
     int selectedViewIndex = 0;
     int freeCameraView = 0;          // la vista que mueve viewCamera (la ultima libre controlada)
+
+    void exportVideoOffline(const ExportConfig& cfg);
+
 private:
     struct ReplayAnimator {
         ModelId model;
@@ -100,6 +113,7 @@ private:
     void enterFullScreen(GLFWwindow* window);
 
     void handleCameraPathPanelAction(CameraPathPanelAction action);
+    void handleCombatPanelAction(CombatPanelAction action);
     void saveMontageFile() const;
     void loadMontageFile();
 
@@ -109,5 +123,9 @@ private:
     bm::particles::ParticleModule particleModule;
     std::unordered_map<int, ReplayAnimator> animators;
     IceLanceVFX iceLanceVfx;
+
+    // Exportador
+    int m_framebufferWidth;
+    int m_framebufferHeight;
 };
 

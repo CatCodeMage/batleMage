@@ -13,6 +13,8 @@ constexpr float DURACION_PRUEBA_S = 62.0f;   // segundos simulados
 constexpr bool  MAGOS_INMORTALES = true;    // los golpes se ven y se cuentan, pero no matan
 constexpr float ALTURA_SUELO = 0.0f;    // map.json: el suelo está en y = 0
 constexpr float DISTANCIA_MAGOS = 10.0f;   // los hechizos alcanzan 12-30 (velocidad x 3 s): en combat.json están a ~56
+constexpr float AMPLITUD_BLANCO = 4.0f;    // escenario 4: cuánto se aparta el mago azul a cada lado
+constexpr float PERIODO_BLANCO_S = 4.0f;   // escenario 4: segundos en ir y volver
 
 // Ids de las cartas de prueba (no chocan con los de spells.json, 0..15)
 constexpr int CARTA_MAS_DANO = 100;
@@ -185,7 +187,10 @@ void PruebaHechizos::crearVaritas() {
     const int triple = idPorNombre("triple_spell");
 
     // 1 = prueba de zonas (tornados, alientos, chorros, muros de fuego, bombas)
-    // 2 = showcase de los 8 proyectiles con gravedad (el mago azul se queda quieto)
+    // 2 = showcase de los 16 hechizos con VFX (el mago azul se queda quieto)
+    // 3 = modificadores de gravedad: cada hechizo normal y luego con heavy / levitate
+    // 4 = homing: disparos apuntando hacia arriba que se curvan hacia el mago azul
+    // 5 = reinicio de baraja: mismo disparo sin y con deck_reset (más velocidad / más proyectiles)
     constexpr int ESCENARIO_PRUEBA = 2;
 
     if (ESCENARIO_PRUEBA == 1) {
@@ -211,6 +216,70 @@ void PruebaHechizos::crearVaritas() {
         v2.castDelay = 3.5f;          // algo distinto del rojo para que no lancen siempre a la vez
         v2.recarga = 3.5f;
         v2.inclinacionY = 0.15f;      // la bomba de veneno cae cerca del rival
+    } else if (ESCENARIO_PRUEBA == 3) {
+        const int fireBall      = idPorNombre("fire_ball");
+        const int lightningBolt = idPorNombre("lightning_bolt");
+        const int earthSpike    = idPorNombre("earth_spike");
+        const int heavy         = idPorNombre("heavy");      // gravity_extra +1.0
+        const int levitate      = idPorNombre("levitate");   // gravity_extra -0.5
+
+        // Mago 1 (rojo): cada hechizo normal y justo después modificado, para comparar trayectorias.
+        // Los modificadores no gastan robo: {heavy, fireBall} es UN solo disparo.
+        VaritaPrueba& v1 = m_varitas[0];
+        v1.ranuras = {
+            fireBall,                   // referencia: cae muy poco (0.15)
+            heavy,    fireBall,         // cae antes (1.15)
+            levitate, fireBall,         // sube poco a poco (-0.35)
+            lightningBolt,              // referencia: recto (lineal)
+            heavy,    lightningBolt,    // ahora hace parábola (lineal -> parabólico)
+            earthSpike,                 // referencia: cae mucho (1.25)
+            levitate, earthSpike        // cae menos (0.75)
+        };
+        v1.castDelay = 2.5f;
+        v1.recarga = 2.5f;
+
+        // Mago 2 (azul): quieto como blanco
+        m_varitas[1].ranuras.clear();
+    } else if (ESCENARIO_PRUEBA == 4) {
+        const int fireBall = idPorNombre("fire_ball");
+        const int iceLance = idPorNombre("ice_lance");
+        const int homing   = idPorNombre("homing");
+
+        // Mago 1 (rojo): apunta hacia arriba a propósito; con homing los proyectiles se curvan hacia el azul
+        VaritaPrueba& v1 = m_varitas[0];
+        v1.ranuras = {
+            fireBall,                                       // referencia: se va hacia arriba
+            homing, fireBall,                               // se curva hacia el mago azul
+            triple, homing, iceLance, iceLance, iceLance    // abanico de 3 que converge en el azul
+        };
+        v1.castDelay = 2.5f;
+        v1.recarga = 2.5f;
+        v1.inclinacionY = 0.5f;
+
+        // Mago 2 (azul): se mueve de lado a lado para que se note el homing
+        m_varitas[1].ranuras.clear();
+        m_moverBlanco = true;
+        m_posicionInicialBlanco = m_players[1]->getPosicion();
+    } else if (ESCENARIO_PRUEBA == 5) {
+        const int fireBall = idPorNombre("fire_ball");
+        const int iceLance = idPorNombre("ice_lance");
+        const int speedUp  = idPorNombre("speed_up");
+        const int doble    = idPorNombre("double_spell");
+        const int reinicio = idPorNombre("deck_reset");
+
+        // Mago 1 (rojo): cada disparo, primero sin reinicio y luego con reinicio
+        VaritaPrueba& v1 = m_varitas[0];
+        v1.ranuras = {
+            speedUp, fireBall,                              // referencia: velocidad x1.5
+            speedUp, reinicio, fireBall,                    // speed_up se lee 2 veces: x2.25, va claramente más rápida
+            doble, iceLance, iceLance,                      // referencia: 2 lanzas
+            doble, reinicio, iceLance, iceLance, iceLance   // double se lee 2 veces: 3 robos -> 3 lanzas
+        };
+        v1.castDelay = 2.5f;
+        v1.recarga = 2.5f;
+
+        // Mago 2 (azul): quieto como blanco
+        m_varitas[1].ranuras.clear();
     } else {
         const int iceLance = idPorNombre("ice_lance");
         const int fireBall = idPorNombre("fire_ball");
@@ -263,6 +332,12 @@ void PruebaHechizos::crearVaritas() {
 // Bucle
 // =====================================================================
 void PruebaHechizos::step() {
+    moverBlanco();
+    // Homing: posiciones de los magos vivos antes de disparar
+    m_spells.limpiarObjetivos();
+    for (const auto& p : m_players) {
+        if (isAlive(*p)) m_spells.setPosicionObjetivo(p->getId(), p->getPosicion());
+    }
     dispararVaritas();
     m_spells.update(SECONDS_PER_TICK);
     aplicarSuelo();
@@ -271,6 +346,16 @@ void PruebaHechizos::step() {
     ++m_tick;
     recordFrame();
     countDownEffects();
+}
+
+// Escenario 4: el mago azul va y viene en el eje Z (perpendicular a la línea entre magos)
+void PruebaHechizos::moverBlanco() {
+    if (!m_moverBlanco || !isAlive(*m_players[1])) return;
+    constexpr float DOS_PI = 6.2831853f;
+    const float t = static_cast<float>(m_tick) * SECONDS_PER_TICK;
+    glm::vec3 pos = m_posicionInicialBlanco;
+    pos.z += AMPLITUD_BLANCO * std::sin(DOS_PI * t / PERIODO_BLANCO_S);
+    m_players[1]->setPosicion(pos);
 }
 
 bool PruebaHechizos::isFinished() const {
@@ -483,6 +568,8 @@ void PruebaHechizos::recordFrame() {
         } else if (m_varitas[i].castFrames > 0) {
             action = "cast";
             restart = m_varitas[i].castFrames == CAST_EFFECT_FRAMES;
+        } else if (m_moverBlanco && i == 1) {
+            action = "move";   // como CombatSimulation: animación de moverse mientras va de lado a lado
         }
 
         frame.push_back(replayEntity(p.getPosicion(), p.getRotacion().y, "players"));

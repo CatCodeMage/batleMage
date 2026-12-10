@@ -27,14 +27,6 @@ function buildCombatConfig(mode) {
       const CAST_DELAY_FIJO = 0.15;
       const RECHARGE_FIJO = 0.80;
       const DISPERSION_FIJA = 2.0;
-      
-      /*
-      let totalMana = 0;
-      w.spells.forEach(spellId => {
-        const sp = Data.spells[spellId];
-        if (sp) totalMana += (sp.manaCost || 0);
-      });
-      */
 
       return {
         nombre: `Varita ${wIdx + 1}`,
