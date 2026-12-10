@@ -161,7 +161,11 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         spell->setMaxLifeTime(t.defaultLifeTime + m.lifetimeExtra);
         spell->setLanzador(idLanzador);
         spell->setIdEntidad(m_ids.nuevo());
-        spell->setComportamientos(m.etiquetas, m.rebotes);
+        uint32_t etiquetasFinales = m.etiquetas;
+        if (t.definition.formaMovimiento == MovementPattern::Parabolic) {
+            etiquetasFinales &= ~ETQ_ZIGZAG;
+        }
+        spell->setComportamientos(etiquetasFinales, m.rebotes);
 
         // Abanico centrado: 3 proyectiles -> -8º, 0º, +8º
         const float angulo = posAbanico * separacion;
