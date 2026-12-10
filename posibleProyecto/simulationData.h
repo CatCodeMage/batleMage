@@ -31,6 +31,7 @@
 #include <memory>
 
 enum class InteractionMode { Editing, ControllingCamera };
+inline bool g_pruebaHechizosMode = false;
 
 struct ExportConfig {
     std::filesystem::path outputPath;

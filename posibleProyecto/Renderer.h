@@ -36,7 +36,9 @@ public:
     void submit(MeshId id, MaterialId matId, const glm::mat4& model, const glm::vec4& color, int kind = 0);
     // se puede llamar una vez por vista: no vacia nada; clearFrame cuando ya se han pintado todas
     void drawLighting(const MeshLibrary& lib, const MaterialLibrary& matLib, const glm::mat4& viewProj,
-        const glm::vec3& cameraPosition) const;
+        const glm::vec3& cameraPosition,
+        const glm::vec3& cameraRight = glm::vec3(1.0f, 0.0f, 0.0f),
+        const glm::vec3& cameraUp = glm::vec3(0.0f, 1.0f, 0.0f)) const;
     void clearFrame();
     void drawShadowGeometry(const MeshLibrary& lib) const;
 
@@ -52,6 +54,8 @@ private:
 
     GLint w_locViewProj = -1;
     GLint w_locCamPos = -1;
+    GLint w_locCamRight = -1;
+    GLint w_locCamUp = -1;
 
     GLint m_locAlbedoColor = -1;
     GLint m_locEmissive = -1;

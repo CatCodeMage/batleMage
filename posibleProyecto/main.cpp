@@ -243,13 +243,16 @@ void simulateCombatToReplay() {
 
 // true = PruebaHechizos (varitas con cartas, sin IA) | false = combate normal (CombatSimulation)
 // OJO: dejar en false antes de hacer commit, o a todo el equipo le arrancará la prueba
-constexpr bool USAR_PRUEBA_HECHIZOS = true;
+constexpr bool USAR_PRUEBA_HECHIZOS = false;
 
 int main(int argc, char* argv[])
 {
-    if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos"))
+    if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos")) {
+        g_pruebaHechizosMode = true;
         simulateCombatToReplay<PruebaHechizos>();
-    else
+    } else {
+        g_pruebaHechizosMode = false;
         simulateCombatToReplay<CombatSimulation>();
+    }
     return createSimulation();
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <vector>
 #include <memory>
 #include <unordered_map>   // NUEVO: faltaba
@@ -84,6 +85,7 @@ public:
 
     // Zonas activas: el gestor avanza 'tiempo' y las borra; colisiones marca golpes (no es const)
     std::vector<EfectoZona>& getEfectosZona() { return efectosZona; }
+    const std::vector<EfectoZona>& getEfectosZona() const { return efectosZona; }
     // Efectos sobre el lanzador de este tick: combate los aplica y llama a limpiar
     const std::vector<EfectoSobreLanzador>& getEfectosSobreLanzador() const { return efectosSobreLanzador; }
     void limpiarEfectosSobreLanzador() { efectosSobreLanzador.clear(); }

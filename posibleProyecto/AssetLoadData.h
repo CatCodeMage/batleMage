@@ -26,4 +26,4 @@ struct ObjPiece {
 std::vector<ObjPiece> loadObj(const std::filesystem::path& file);
 
 int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes, ModelLibrary& models,
-    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones);
+    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels = false);
