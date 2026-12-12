@@ -285,7 +285,7 @@ static Model loadSkinnedModel(const std::filesystem::path& file, const json& con
 }
 
 int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes, ModelLibrary& models,
-    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones) {
+    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels) {
 
     std::ifstream in(manifest);
     if (!in) throw std::runtime_error("no se puede abrir " + std::filesystem::absolute(manifest).string());
@@ -307,6 +307,9 @@ int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes
                 throw std::runtime_error("el tipo skinned requiere un archivo GLB, glTF o FBX");
 
             if (skinnedFormat) {
+                if (skipSkinnedModels) {
+                    continue;
+                }
                 models.add(name, loadSkinnedModel(file, config, textures, matLib, maxBones, name));
             } else {
                 models.add(name, registerPieces(name, loadObj(file), meshes, textures, matLib));

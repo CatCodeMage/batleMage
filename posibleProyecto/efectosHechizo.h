@@ -25,6 +25,7 @@ struct DatosZona {
     float duracion = 0.0f;           // segundos que dura / crece; 0 = instantánea
     float intervaloDano = 0.0f;      // 0 = cada mago recibe daño 1 vez; >0 = daño cada X s mientras esté dentro
     float velocidadAvance = 0.0f;    // >0 = la zona avanza en horizontal hacia 'direccion' (unidades/s)
+    bool  reflejaProyectiles = false; // true = escudo: los proyectiles que la tocan rebotan (lo resuelve colisiones)
     bool tieneZona() const { return !std::holds_alternative<std::monostate>(forma); }
 };
 

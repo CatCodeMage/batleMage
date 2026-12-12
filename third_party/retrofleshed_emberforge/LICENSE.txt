@@ -1,0 +1,14 @@
+EmberForge: 3D Fire, Smoke & Explosion VFX (Flaresmith 3D) — RetroFleshed
+https://retrofleshed.itch.io/flaresmith-3d
+
+RetroFleshed royalty-free asset licence:
+You may use and modify these assets royalty-free in personal and commercial
+games, videos, streams, and apps. No attribution is required. You may not
+resell or redistribute the assets standalone or inside another asset pack.
+
+Notes:
+- No raw files from the 40 MB archive are redistributed in this repository.
+- Visual architecture, 5-layer Dragon Breath Cone structure (throat_glow, forked_tongues,
+  bellows_fire, heat_sheath, smoke_lobes), Copper Wyrm fire palette, UV-scrolling FBM
+  erosion with glowing edge rim, and 3D sculpted curved tongues / spiral cone geometry
+  were adapted procedurally to C++, OpenGL, GLSL 330 core, and GLM in BattleMage.

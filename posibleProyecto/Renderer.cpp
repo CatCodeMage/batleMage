@@ -11,6 +11,8 @@ void Renderer::init(GLuint program) {
     w_program = program;
     w_locViewProj = glGetUniformLocation(program, "uViewProj");
     w_locCamPos = glGetUniformLocation(program, "uCamPos");
+    w_locCamRight = glGetUniformLocation(program, "uCamRight");
+    w_locCamUp = glGetUniformLocation(program, "uCamUp");
     glUniform1i(glGetUniformLocation(program, "uAlbedo"), ALBEDO_TEXTURE_UNIT);
 
     m_locAlbedoColor = glGetUniformLocation(w_program, "uAlbedoColor");
@@ -65,10 +67,12 @@ void Renderer::applyLights(GLuint program) const {
 } 
 
 void Renderer::drawLighting(const MeshLibrary& lib, const MaterialLibrary& matLib, const glm::mat4& viewProj,
-    const glm::vec3& cameraPosition) const {
+    const glm::vec3& cameraPosition, const glm::vec3& cameraRight, const glm::vec3& cameraUp) const {
     glUseProgram(w_program);   // tras cada vista queda activo el programa de los personajes
     glUniformMatrix4fv(w_locViewProj, 1, GL_FALSE, glm::value_ptr(viewProj));
-    if (w_locCamPos >= 0) glUniform3fv(w_locCamPos, 1, glm::value_ptr(cameraPosition));   // los brillos dependen de desde donde mira cada vista
+    if (w_locCamPos >= 0) glUniform3fv(w_locCamPos, 1, glm::value_ptr(cameraPosition));   // los brillos y billboards dependen de cada vista
+    if (w_locCamRight >= 0) glUniform3fv(w_locCamRight, 1, glm::value_ptr(cameraRight));
+    if (w_locCamUp >= 0) glUniform3fv(w_locCamUp, 1, glm::value_ptr(cameraUp));
     applyLights(w_program);
     glActiveTexture(GL_TEXTURE0 + ALBEDO_TEXTURE_UNIT);
 

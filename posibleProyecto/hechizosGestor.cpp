@@ -85,6 +85,14 @@ void HechizosGestor::registrarMulticast(int id, const std::string& nombre, float
 }
 
 // NUEVO
+void HechizosGestor::registrarReinicio(int id, const std::string& nombre, float mana, float castDelay) {
+    if (cartas.count(id)) {
+        std::cerr << "[HechizosManager] Aviso: id de carta repetido " << id << ", se sobrescribe.\n";
+    }
+    cartas[id] = std::make_unique<CartaReinicio>(id, nombre, mana, castDelay);
+}
+
+// NUEVO
 const Carta* HechizosGestor::getCarta(int id) const {
     auto it = cartas.find(id);
     return (it == cartas.end()) ? nullptr : it->second.get();
@@ -105,10 +113,13 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
     constexpr float SEPARACION_GRADOS = 8.0f;   // abanico del multicast
     constexpr float SEPARACION_ZONAS_GRADOS = 25.0f;   // las zonas son anchas: más separación
     constexpr float SEPARACION_ZONAS_METROS = 2.0f;    // desplazamiento lateral entre zonas
+    constexpr float DURACION_MINIMA = 0.1f;            // lifetime_extra negativo nunca deja menos de esto
     const ModificadoresDisparo& m = disparo.mods;
     const int n = disparo.numProyectiles;
     const float separacion = SEPARACION_GRADOS + m.dispersionExtra;
     int lanzados = 0;
+    // Homing: se fija el objetivo al lanzar (el mago más alineado con la dirección del disparo)
+    const int idObjetivo = (m.etiquetas & ETQ_HOMING) ? elegirObjetivo(origen, direccion, idLanzador) : -1;
 
     for (int i = 0; i < n; ++i) {
         auto it = hechizhosCatalog.find(disparo.proyectiles[i]);
@@ -134,11 +145,23 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
             if (t.zona.tieneZona()) {
                 DatosZona datos = t.zona;
                 datos.velocidadAvance *= m.multVelocidad;   // speed_up también acelera las zonas que avanzan
+                // La duración extra solo afecta a zonas que duran (las instantáneas, duracion = 0, siguen igual)
+                if (datos.duracion > 0.0f) {
+                    datos.duracion = std::max(DURACION_MINIMA, datos.duracion + m.lifetimeExtra);
+                }
                 const float anguloZona = posAbanico * (SEPARACION_ZONAS_GRADOS + m.dispersionExtra);
                 // Lateral = perpendicular a la dirección en el suelo (derecha si posAbanico > 0)
                 glm::vec3 lateral(-direccion.z, 0.0f, direccion.x);
                 if (glm::length(lateral) > 0.0001f) lateral = glm::normalize(lateral);
-                const glm::vec3 origenZona = origen + lateral * (posAbanico * SEPARACION_ZONAS_METROS);
+                glm::vec3 origenZona = origen + lateral * (posAbanico * SEPARACION_ZONAS_METROS);
+                if (t.definition.name == "thunder_storm" || t.definition.name == "arcane_nova" || t.definition.name == "frost_nova") {
+                    // La tormenta electrica, la explosion arcana y la nova de hielo se generan sobre la posicion objetivo delante del lanzador
+                    glm::vec3 dirHoriz(direccion.x, 0.0f, direccion.z);
+                    if (glm::length(dirHoriz) > 0.0001f) dirHoriz = glm::normalize(dirHoriz);
+                    else dirHoriz = glm::vec3(1.0f, 0.0f, 0.0f);
+                    const float targetDist = (t.definition.name == "thunder_storm") ? 8.0f : 9.0f;
+                    origenZona = glm::vec3(origenZona.x + dirHoriz.x * targetDist, 0.0f, origenZona.z + dirHoriz.z * targetDist);
+                }
                 crearZona(datos, origenZona, rotarEnXZ(direccion, anguloZona), carga, idLanzador);
             }
             ++lanzados;
@@ -154,18 +177,43 @@ int HechizosGestor::spawnDisparo(const EstadoDisparo& disparo, const glm::vec3& 
         // Aplicamos la "hoja de ajustes": (base + extra) * mult
         SpellDefinitionComponent def = t.definition;
         def.damage += m.danoExtra;
+        def.gravityMultiplier += m.gravedadExtra;
+        // Un hechizo lineal nunca aplica gravedad: si el modificador se la da, pasa a parabólico
+        if (def.gravityMultiplier != 0.0f && def.formaMovimiento == MovementPattern::Linear) {
+            def.formaMovimiento = MovementPattern::Parabolic;
+        }
         spell->setDefinition(def);
         spell->setSpeed(t.speed * m.multVelocidad);
         spell->setRadius(t.radius);
         spell->setScale(t.scale);                               // antes no se copiaba la escala
-        spell->setMaxLifeTime(t.defaultLifeTime + m.lifetimeExtra);
+        spell->setMaxLifeTime(std::max(DURACION_MINIMA, t.defaultLifeTime + m.lifetimeExtra));
         spell->setLanzador(idLanzador);
         spell->setIdEntidad(m_ids.nuevo());
-        spell->setComportamientos(m.etiquetas, m.rebotes);
+        uint32_t etiquetasFinales = m.etiquetas;
+        if (t.definition.formaMovimiento == MovementPattern::Parabolic) {
+            etiquetasFinales &= ~ETQ_ZIGZAG;
+        }
+        spell->setComportamientos(etiquetasFinales, m.rebotes);
+        spell->setHoming(idObjetivo, m.homingGiro, m.homingRetardo, m.homingCono);
 
         // Abanico centrado: 3 proyectiles -> -8º, 0º, +8º
         const float angulo = posAbanico * separacion;
-        spell->cast(origen, rotarEnXZ(direccion, angulo));      // isActive = true
+        const glm::vec3 dirDisparo = rotarEnXZ(direccion, angulo);
+        if (t.definition.name == "meteor") {
+            // Meteorito: fija la posicion objetivo al lanzar (esquivable) y cae inclinado desde el cielo
+            glm::vec3 dirHoriz(dirDisparo.x, 0.0f, dirDisparo.z);
+            if (glm::length(dirHoriz) > 0.0001f) dirHoriz = glm::normalize(dirHoriz);
+            else dirHoriz = glm::vec3(1.0f, 0.0f, 0.0f);
+            constexpr float METEOR_TARGET_DIST = 9.0f;
+            constexpr float METEOR_SKY_HEIGHT  = 14.5f;
+            constexpr float METEOR_SKY_BACK    = 4.4f;
+            const glm::vec3 targetPos(origen.x + dirHoriz.x * METEOR_TARGET_DIST, 0.0f, origen.z + dirHoriz.z * METEOR_TARGET_DIST);
+            const glm::vec3 skyPos = targetPos - dirHoriz * METEOR_SKY_BACK + glm::vec3(0.0f, METEOR_SKY_HEIGHT, 0.0f);
+            const glm::vec3 fallDir = glm::normalize(targetPos - skyPos);
+            spell->cast(skyPos, fallDir);
+        } else {
+            spell->cast(origen, dirDisparo);      // isActive = true
+        }
         ++lanzados;
     }
     return lanzados;
@@ -176,6 +224,11 @@ void HechizosGestor::update(float deltaTime) {
     envejecerZonas(deltaTime);   // antes de crear las de este tick
     for (auto& spell : spellPool) {
         if (!spell->IsActive()) continue;
+        // Homing: darle la posición actual de su objetivo (si ya no está registrado, deja de perseguir)
+        if (spell->getEtiquetas() & ETQ_HOMING) {
+            if (const ObjetivoHoming* o = buscarObjetivo(spell->getIdObjetivo())) spell->setPuntoObjetivo(o->posicion);
+            else spell->perderPuntoObjetivo();
+        }
         spell->update(deltaTime); // Mueve el hechizo y gestiona su propio tiempo de vida
         // Si se ha desactivado este tick (expiró), deja su zona (si tiene) y vuelve a la pool
         if (!spell->IsActive()) {
@@ -202,6 +255,11 @@ void HechizosGestor::procesarChoqueSuperficie(Hechizo* spell, const glm::vec3& n
         crearZonaAlTerminar(spell, spell->getPosition() + normal * penetracion);
         devolverAlPool(spell);
     }
+}
+
+void HechizosGestor::procesarReflejo(Hechizo* spell, const glm::vec3& normal, float penetracion, int idDuenoEscudo) {
+    if (!perteneceAlPool(spell) || !spell->IsActive()) return;
+    spell->reflejar(normal, penetracion, idDuenoEscudo);
 }
 
 int HechizosGestor::idPorNombre(const std::string& nombre) const
@@ -262,4 +320,35 @@ const std::unordered_map<int, hechizosTemplate>& HechizosGestor::getCatalogoHech
 
 const std::vector<std::unique_ptr<Hechizo>>& HechizosGestor::getActiveHechizos() const {
     return spellPool;
+}
+
+// Homing: alta o actualización de un posible objetivo
+void HechizosGestor::setPosicionObjetivo(int id, const glm::vec3& posicion) {
+    for (int i = 0; i < numObjetivos; ++i) {
+        if (objetivos[i].id == id) { objetivos[i].posicion = posicion; return; }
+    }
+    if (numObjetivos < MAX_OBJETIVOS) objetivos[numObjetivos++] = { id, posicion };
+}
+
+const HechizosGestor::ObjetivoHoming* HechizosGestor::buscarObjetivo(int id) const {
+    if (id < 0) return nullptr;
+    for (int i = 0; i < numObjetivos; ++i) {
+        if (objetivos[i].id == id) return &objetivos[i];
+    }
+    return nullptr;
+}
+
+// El objetivo más alineado con la dirección del disparo (nunca el propio lanzador). -1 si no hay.
+int HechizosGestor::elegirObjetivo(const glm::vec3& origen, const glm::vec3& direccion, int idLanzador) const {
+    int mejor = -1;
+    float mejorAlineacion = -2.0f;
+    for (int i = 0; i < numObjetivos; ++i) {
+        if (objetivos[i].id == idLanzador) continue;
+        const glm::vec3 hacia = objetivos[i].posicion - origen;
+        const float distancia = glm::length(hacia);
+        if (distancia < 0.0001f) continue;
+        const float alineacion = glm::dot(direccion, hacia / distancia);   // más alto = más delante
+        if (alineacion > mejorAlineacion) { mejorAlineacion = alineacion; mejor = objetivos[i].id; }
+    }
+    return mejor;
 }

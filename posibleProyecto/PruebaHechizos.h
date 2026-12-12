@@ -52,6 +52,7 @@ private:
     void aplicarSuelo();
     void aplicarImpactos();
     void informarZonas();   // provisional: informa de zonas y vacía efectos sobre el lanzador
+    void moverBlanco();     // escenario 4: el mago azul se mueve de lado a lado
     void countDownEffects();
     void recordImpactVFX(const std::string& type, const glm::vec3& position, const glm::vec3& normal, float duration = 1.9f);
     void recordFrame();
@@ -69,6 +70,9 @@ private:
     std::vector<float> m_danoRecibido;
     int m_disparos = 0;
     int m_proyectiles = 0;
+
+    bool      m_moverBlanco = false;           // lo activa el escenario que lo necesite
+    glm::vec3 m_posicionInicialBlanco{ 0.0f };
 
     GeneradorIds     m_ids;        // antes que m_spells
     HechizosGestor   m_spells;

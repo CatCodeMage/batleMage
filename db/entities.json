@@ -46,6 +46,9 @@
   "zona_fire_wall":     { "scale": [6.0, 2.0, 0.27], "asset": "ice_cube" },
   "zona_dragon_breath": { "scale": [2.1, 1.0, 2.5],  "asset": "rock_cone" },
   "zona_tornado":       { "scale": [2.0, 2.0, 2.0],  "asset": "rock_cone" },
+  "zona_thunder_storm": { "scale": [4.5, 4.5, 4.5],  "asset": "fireball" },
+  "zona_arcane_nova":   { "scale": [5.0, 5.0, 5.0],  "asset": "fireball" },
+  "zona_frost_nova":    { "scale": [6.0, 6.0, 6.0],  "asset": "ice_cube" },
 
   "spirit":       { "scale": [1, 1, 1], "asset": "spirit" },
   "spirit_red":   { "scale": [1, 1, 1], "asset": "spirit_red" },
