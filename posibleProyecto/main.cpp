@@ -68,7 +68,6 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
         audio.LoadConfig(dataPath("db/audio_config.json").string());
         audio.PlayMusic("main_theme");
     }
-    // Parte temporar, cuando leamos el JSON de luces deberia hacerse en el init de simData
 
     const float secondsPerCombatFrame = 1.0f / simData.framesInfo.ticksPerSecond;
     float unplayedSeconds = 0.0f;   // tiempo real que aun no se ha convertido en frames del combate
@@ -92,13 +91,27 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
         for (const auto& e : entidadesFrame) {
             if (sonidosDisparados.count(e.id)) continue;
             const char* sfxId = nullptr;
-            if (e.isFireBall)           sfxId = "fire_spell";
-            else if (e.isIceLance)      sfxId = "ice_spell";
-            else if (e.isEarthSpike)    sfxId = "earth_spell";
-            else if (e.isLightningBolt) sfxId = "lightning_bolt";
-            else if (e.isWaterBolt)     sfxId = "water_spell";
-            else if (e.isWindBlade)     sfxId = "wind_spell";
-            else if (e.isDaggerBarrage) sfxId = "dagger_throw";
+            if (e.isFireBall) {
+                sfxId = "fire_spell";
+            }
+            else if (e.isIceLance) {
+                sfxId = "ice_spell";
+            }
+            else if (e.isEarthSpike) {
+                sfxId = "earth_spell";
+            }
+            else if (e.isLightningBolt) {
+                sfxId = "lightning_bolt";
+            }
+            else if (e.isWaterBolt) {
+                sfxId = "water_spell";
+            }
+            else if (e.isWindBlade) {
+                sfxId = "wind_spell";
+            }
+            else if (e.isDaggerBarrage) {
+                sfxId = "dagger_throw";
+            }
             if (sfxId != nullptr) {
                 audio.PlaySFX3D(sfxId, e.transform.pos);
                 sonidosDisparados.insert(e.id);
