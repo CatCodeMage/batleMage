@@ -84,6 +84,14 @@ std::vector<SceneLight> simulationData::setLights() {
 }
 
 void simulationData::init(GLFWwindow* window) {
+	// Leer musica principal desde combat_1.json
+	if (std::ifstream f(dataPath("db/combat_1.json")); f.is_open()) {
+		nlohmann::json j;
+		f >> j;
+		if (j.contains("metadata") && j["metadata"].contains("music") && j["metadata"]["music"].is_string()) {
+			musicTrack = j["metadata"]["music"].get<std::string>();
+		}
+	}
 	textures.init();
 	if (!g_pruebaHechizosMode) {
 		skinnedRenderer.initialize();
@@ -463,7 +471,7 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 	}
 
 	const double duration = double(framesInfo.combat.size()) / framesInfo.ticksPerSecond;
-	mixer.addMusic({ "main_theme", 0.0, duration, true });
+	mixer.addMusic({ musicTrack, 0.0, duration, true });
 
 	collectSfxEventsFromReplay(framesInfo, mixer);
 
