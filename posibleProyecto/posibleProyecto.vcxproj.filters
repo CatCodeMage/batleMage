@@ -229,6 +229,9 @@
     <ClCompile Include="sistema_particulas\logica\EfectosParticulasAmbiente.cpp">
       <Filter>sistema_particulas\logica</Filter>
     </ClCompile>
+    <ClCompile Include="sistema_particulas\logica\ConfiguracionAmbiente.cpp">
+      <Filter>sistema_particulas\logica</Filter>
+    </ClCompile>
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp">
       <Filter>sistema_particulas\logica</Filter>
     </ClCompile>
@@ -455,6 +458,9 @@
       <Filter>sistema_particulas\logica</Filter>
     </ClInclude>
     <ClInclude Include="sistema_particulas\logica\EfectosParticulasAmbiente.h">
+      <Filter>sistema_particulas\logica</Filter>
+    </ClInclude>
+    <ClInclude Include="sistema_particulas\logica\ConfiguracionAmbiente.h">
       <Filter>sistema_particulas\logica</Filter>
     </ClInclude>
     <ClInclude Include="sistema_particulas\logica\ParticleJson.h">

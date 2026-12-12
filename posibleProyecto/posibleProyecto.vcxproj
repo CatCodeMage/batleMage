@@ -246,6 +246,7 @@
     <ClCompile Include="sistema_particulas\logica\GestorParticulasLogica.cpp" />
     <ClCompile Include="sistema_particulas\logica\EfectosParticulasCombate.cpp" />
     <ClCompile Include="sistema_particulas\logica\EfectosParticulasAmbiente.cpp" />
+    <ClCompile Include="sistema_particulas\logica\ConfiguracionAmbiente.cpp" />
     <ClCompile Include="sistema_particulas\logica\ParticleJson.cpp" />
     <ClCompile Include="UserInterface.cpp" />
     <ClCompile Include="varita.cpp" />
@@ -302,6 +303,7 @@
     <ClInclude Include="sistema_particulas\logica\GestorParticulasLogica.h" />
     <ClInclude Include="sistema_particulas\logica\EfectosParticulasCombate.h" />
     <ClInclude Include="sistema_particulas\logica\EfectosParticulasAmbiente.h" />
+    <ClInclude Include="sistema_particulas\logica\ConfiguracionAmbiente.h" />
     <ClInclude Include="sistema_particulas\logica\ParticleJson.h" />
     <ClInclude Include="sistema_particulas\logica\ValidacionParticulas.h" />
     <ClInclude Include="UserInterface.h" />

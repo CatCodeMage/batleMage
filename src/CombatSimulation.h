@@ -21,7 +21,7 @@
 // No toca OpenGL, para poder ejecutarse sin ventana.
 class CombatSimulation {
 public:
-    explicit CombatSimulation(bool ambiente = false);
+    explicit CombatSimulation(bool demostracionAmbiente = false);
     bm::particles::EfectosParticulasAmbiente* ambiente() {
         return m_ambiente ? &*m_ambiente : nullptr;
     }
@@ -47,7 +47,7 @@ private:
     void recordDeathAsh(std::size_t frameIndex);
     void loadPlayerVisuals();
     std::string describeWinner() const;
-    void createPlayers(const std::filesystem::path& combatConfigFile);
+    void createPlayers(const nlohmann::json& config, const std::filesystem::path& combatConfigFile);
     void connectOpponents();
     size_t opponentIndexOf(size_t playerIndex) const;
 

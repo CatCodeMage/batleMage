@@ -106,7 +106,7 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 		skinnedRenderer.maxBones(), g_pruebaHechizosMode, combatants);
 	iceLanceVfx.init(libMesh, textures, libMaterial);
 
-	map.load(dataPath("db/map.json"), libModel);
+	map.load(mapDataPath(), libModel);
 
 	lights = setLights();
 

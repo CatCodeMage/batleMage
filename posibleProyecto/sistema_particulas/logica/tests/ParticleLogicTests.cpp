@@ -1,5 +1,6 @@
 #include "../GestorParticulasLogica.h"
 #include "../EfectosParticulasAmbiente.h"
+#include "../ConfiguracionAmbiente.h"
 #include "../ParticleJson.h"
 #include "../../ParticlePlayback.h"
 #include "../../ParticleSystem.h"
@@ -307,6 +308,93 @@ void probarAmbiente() {
               limitado.particles()[1].styleId == Explosion, "El ambiente cede capacidad al combate");
 }
 
+void probarConfiguracionAmbiente() {
+    using namespace presets;
+    const auto zona = json::parse(R"({"center":[3,1,7],"halfExtents":[2,4],"heights":[0.5,2]})");
+    const auto grupo = json::parse(R"({"type":"firefly_group","position":[12,0,-6],"radius":1.5})");
+    const json mapa{
+        {"ambientZones", {{"pollen", json::array({zona})}, {"leaves", json::array({zona})}, {"fog", zona}}},
+        {"ambientEmitters", {{"oro", grupo}, {"verde", {{"type","firefly_group"},
+            {"position", {-9,0,8}}, {"radius", 2}, {"color","green"}}}}}
+    };
+    const auto registrar = [](const json& ambienteCombate, const json& mapa) {
+        GestorParticulasLogica gestor(makeAmbientCombatCatalog());
+        EfectosParticulasAmbiente ambiente(gestor);
+        const auto config = ConfiguracionAmbiente::leer({{"environment", ambienteCombate}}, mapa);
+        config.aplicar(ambiente);
+        std::vector<ParticleFrame> frames;
+        for (std::size_t tick = 0; tick < 240; ++tick) {
+            ambiente.actualizar(tick);
+            auto frame = gestor.registrarFrame(tick);
+            frame.mist = ambiente.niebla();
+            frames.push_back(std::move(frame));
+        }
+        return frames;
+    };
+    const auto contiene = [](const auto& frames, ParticleStyleId estilo) {
+        for (const auto& frame : frames)
+            for (const auto& burst : frame.bursts)
+                if (burst.styleId == estilo) return true;
+        return false;
+    };
+    comprobar(!ConfiguracionAmbiente::leer(json::object(), json::object()).activa(), "Mapa antiguo sin ambiente");
+    comprobar(ConfiguracionAmbiente::leer(json::object(), mapa).activa(), "Grupos sin environment");
+    const auto grupos = registrar(json::object(), mapa);
+    comprobar(contiene(grupos, AmbientFirefly) && contiene(grupos, AmbientMagicMote) &&
+        !contiene(grupos, AmbientPollen) && !contiene(grupos, AmbientLeaf) && !grupos.back().mist,
+        "Los grupos funcionan con los controles apagados");
+    for (const auto& frame : grupos)
+        for (const auto& burst : frame.bursts) {
+            const auto centro = burst.styleId == AmbientFirefly ? glm::vec2(12, -6) : glm::vec2(-9, 8);
+            const auto delta = glm::vec2(burst.position.x, burst.position.z) - centro;
+            comprobar(delta.x * delta.x + delta.y * delta.y <= 4 && burst.position.y >= .25f &&
+                burst.position.y <= 1.25f, "Nacimientos dentro del grupo configurado");
+        }
+
+    for (const int porcentaje : {0, 25, 50, 75, 100}) {
+        const auto frames = registrar({{"fog", porcentaje}}, mapa);
+        for (std::size_t i = 0; i < frames.size(); ++i)
+            comprobar(particleJson::escribirFrames({frames[i]})[0]["bursts"] ==
+                particleJson::escribirFrames({grupos[i]})[0]["bursts"], "Niebla independiente de otros nacimientos");
+        if (porcentaje == 0) comprobar(!frames.back().mist, "Niebla cero sin estado");
+        else comprobar(frames.front().mist->intensity < frames.back().mist->intensity &&
+            frames.back().mist->intensity == porcentaje / 100.0f &&
+            frames.back().mist->min == glm::vec3(1,1.5f,3) &&
+            frames.back().mist->max == glm::vec3(5,3,11), "Rampa y limites de niebla desde JSON");
+    }
+
+    auto defectuoso = mapa;
+    defectuoso["ambientZones"]["pollen"].insert(defectuoso["ambientZones"]["pollen"].begin(), json{{"center", {0, 1}}});
+    defectuoso["ambientZones"]["pollen"].push_back({{"center",{3,1,7}},{"halfExtents",{2,4}},
+        {"heights",{1,2}},{"intensity",2}});
+    defectuoso["ambientEmitters"]["color_invalido"] = grupo;
+    defectuoso["ambientEmitters"]["color_invalido"]["color"] = "blue";
+    defectuoso["ambientEmitters"]["radio_invalido"] = grupo;
+    defectuoso["ambientEmitters"]["radio_invalido"]["radius"] = .1;
+    const auto polen = registrar({{"pollen", true},{"leaves", "true"},{"fog", -3}}, defectuoso);
+    comprobar(contiene(polen, AmbientPollen) && !contiene(polen, AmbientLeaf) && !polen.back().mist,
+        "Una zona invalida no invalida a las demas y los booleanos son estrictos");
+    const auto hojas = registrar({{"leaves", true},{"fog", 200}}, mapa);
+    comprobar(!contiene(hojas, AmbientPollen) && contiene(hojas, AmbientLeaf) && hojas.back().mist->intensity == 1,
+        "Hojas independientes y porcentaje acotado");
+    comprobar(!registrar({{"fog", "50"}}, mapa).back().mist &&
+        !registrar({{"fog", (std::numeric_limits<double>::infinity)()}}, mapa).back().mist &&
+        !contiene(registrar("true", mapa), AmbientLeaf), "Preferencias invalidas seguras");
+    comprobar(!registrar({{"pollen", true},{"leaves", true},{"fog", 50}}, json::object()).back().mist,
+        "Mapa antiguo sin volumen inventado");
+
+    json lleno;
+    for (std::size_t i = 0; i < EfectosParticulasAmbiente::MaxZonas + 2; ++i)
+        lleno["ambientEmitters"][std::to_string(i + 100)] = grupo;
+    const auto saturado = registrar(json::object(), lleno);
+    for (const auto& frame : saturado) {
+        if (frame.bursts.empty()) continue;
+        comprobar(frame.bursts.size() == EfectosParticulasAmbiente::MaxZonas, "Limite por zonas activas");
+        return;
+    }
+    throw std::runtime_error("No se registraron los grupos del caso saturado");
+}
+
 }
 
 int main() {
@@ -316,7 +404,8 @@ int main() {
         probarJsonYReproduccion();
         probarValidacion();
         probarAmbiente();
-        std::cout << "5 suites de logica, JSON y reproduccion de particulas superadas\n";
+        probarConfiguracionAmbiente();
+        std::cout << "6 suites de logica, JSON y reproduccion de particulas superadas\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

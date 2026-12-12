@@ -1,5 +1,6 @@
 #include "CombatSimulation.h"
 #include "Transform.h"
+#include "sistema_particulas/logica/ConfiguracionAmbiente.h"
 #include "sistema_particulas/logica/ParticleJson.h"
 
 
@@ -37,10 +38,10 @@ constexpr const char* REPLAY_DEAD_ENTITIES[] = {
 };
 
 
-CombatSimulation::CombatSimulation(bool ambiente) : m_spells(SPELL_POOL_SIZE, m_ids),
-    m_particulas(ambiente ? bm::particles::presets::makeAmbientCombatCatalog() :
-                            bm::particles::presets::makeCombatCatalog()) {
-    if (ambiente) m_ambiente.emplace(m_particulas);
+CombatSimulation::CombatSimulation(bool demostracionAmbiente) : m_spells(SPELL_POOL_SIZE, m_ids),
+    m_particulas(demostracionAmbiente ? bm::particles::presets::makeAmbientCombatCatalog() :
+                                        bm::particles::ParticleStyleCatalog{}) {
+    if (demostracionAmbiente) m_ambiente.emplace(m_particulas);
     m_spells.setObservadorProyectiles([this](EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto) {
         notificarProyectil(evento, hechizo, contacto);
     });
@@ -220,11 +221,26 @@ static json replaySpellEntity(
 void CombatSimulation::setup(
     const std::filesystem::path& combatConfigFile)
 {
+    std::ifstream in(combatConfigFile);
+    if (!in) throw std::runtime_error("no se puede abrir " + combatConfigFile.string());
+    const auto config = json::parse(in);
+    if (!m_ambiente) {
+        const auto ruta = mapDataPath();
+        std::ifstream mapa(ruta);
+        if (!mapa) throw std::runtime_error("no se puede abrir " + ruta.string());
+        const auto ambiente = bm::particles::ConfiguracionAmbiente::leer(config, json::parse(mapa));
+        m_particulas = bm::particles::GestorParticulasLogica(ambiente.activa()
+            ? bm::particles::presets::makeAmbientCombatCatalog() : bm::particles::presets::makeCombatCatalog());
+        if (ambiente.activa()) {
+            ambiente.aplicar(m_ambiente.emplace(m_particulas));
+        }
+    }
+
     // antes que la IA:
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
     readCards(m_spells);    
-    createPlayers(combatConfigFile);
+    createPlayers(config, combatConfigFile);
     connectOpponents();
     m_hitFrames.assign(m_players.size(), 0);
     loadPlayerVisuals();
@@ -347,11 +363,7 @@ std::vector<Varita> CombatSimulation::createWands() {
 
 }
 
-void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFile) {
-    std::ifstream in(combatConfigFile);
-    if (!in) throw std::runtime_error("no se puede abrir " + combatConfigFile.string());
-    const json config = json::parse(in);
-
+void CombatSimulation::createPlayers(const json& config, const std::filesystem::path& combatConfigFile) {
     std::unordered_map<std::string, int> nameToId;
     for (const auto& [id, t] : m_spells.getCatalogoHechizos()) {
         nameToId[t.definition.name] = t.definition.id;

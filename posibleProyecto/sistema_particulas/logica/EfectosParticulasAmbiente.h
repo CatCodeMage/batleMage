@@ -22,7 +22,9 @@ enum class ColorLuciernagas { Dorado, Verde };
 class EfectosParticulasAmbiente {
 public:
     using ZonaId = std::uint32_t;
+    static constexpr std::size_t MaxZonas = 24;
     static constexpr std::size_t MaxParticulas = 120;
+    static constexpr float RadioMinimoLuciernagas = 0.65f;
     static constexpr int TicksPorSegundo = 60;
 
     explicit EfectosParticulasAmbiente(GestorParticulasLogica& gestor) : gestor_(gestor) {}

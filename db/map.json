@@ -9,6 +9,25 @@
       [[[-3.0, 2.0, 0.0], 6.0, [0.3, 0.5, 1.0], 2.0], false], 
       [[[-80.0, 200.0, -60.0], 1000.0, [1.0, 0.95, 0.85], 1.2], false]
     ],
+  "ambientZones": {
+    "pollen": [
+      { "center": [0, 0.05, 0], "halfExtents": [19, 15], "heights": [0.65, 3.4],
+        "wind": [1, 0.3], "intensity": 0.78 }
+    ],
+    "leaves": [
+      { "center": [32, 0, 18], "halfExtents": [4.5, 4], "heights": [3.1, 5],
+        "wind": [-1, -0.38], "intensity": 0.75 },
+      { "center": [-32, 0, -18], "halfExtents": [4.5, 4], "heights": [3.1, 5],
+        "wind": [1, 0.38], "intensity": 0.70 }
+    ],
+    "fog": { "center": [0, 0, 0], "halfExtents": [44, 44], "heights": [0, 1.6], "wind": [1, 0.2] }
+  },
+  "ambientEmitters": {
+    "noreste": { "type": "firefly_group", "position": [32.5, 0, 8.5], "radius": 2.4,
+      "intensity": 0.82, "color": "gold", "heights": [0.25, 1.2] },
+    "oeste": { "type": "firefly_group", "position": [-28.8, 0, 18.5], "radius": 2.15,
+      "intensity": 0.72, "color": "green", "heights": [0.25, 1.25] }
+  },
   "entities": {
     "arena_floor": { "asset": "path_stoneCircle", "position": [ 0, 0, 0 ], "rotation": [ 0, 0, 0 ], "scale": [ 60, 1, 60 ] },
     "arena_column_01": { "asset": "statue_column", "position": [ 34, 0, 0 ], "rotation": [ 0, 0, 0 ], "scale": [ 5, 5, 5 ] },

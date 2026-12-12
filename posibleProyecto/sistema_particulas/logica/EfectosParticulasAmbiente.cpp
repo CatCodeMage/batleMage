@@ -13,9 +13,7 @@
 namespace bm::particles {
 namespace {
 
-constexpr std::size_t MaxZonas = 24;
 constexpr float AlturaMinimaHojas = 1.95f; // Recorrido vertical maximo del estilo en 255 ticks.
-constexpr float DerivaLuciernaga = 0.65f;
 
 float intensidadValida(float intensidad) {
     if (!std::isfinite(intensidad)) throw std::invalid_argument("Intensidad ambiental no finita");
@@ -63,8 +61,9 @@ EfectosParticulasAmbiente::ZonaId EfectosParticulasAmbiente::crearHojas(const Zo
 
 EfectosParticulasAmbiente::ZonaId EfectosParticulasAmbiente::crearGrupoLuciernagas(
     glm::vec3 centro, float radio, float intensidad, ColorLuciernagas color, glm::vec2 alturas) {
-    if (!std::isfinite(radio) || radio < DerivaLuciernaga) throw std::invalid_argument("Radio de luciernagas insuficiente");
-    return crear({centro, glm::vec2(radio - DerivaLuciernaga), alturas, {}},
+    if (!std::isfinite(radio) || radio < RadioMinimoLuciernagas) throw std::invalid_argument("Radio de luciernagas insuficiente");
+    // Reservar el recorrido del estilo dentro del radio pedido.
+    return crear({centro, glm::vec2(radio - RadioMinimoLuciernagas), alturas, {}},
         color == ColorLuciernagas::Dorado ? presets::AmbientFirefly : presets::AmbientMagicMote, 2.1f, intensidad);
 }
 
