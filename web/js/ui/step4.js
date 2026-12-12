@@ -79,9 +79,7 @@ function renderMusicPicker() {
       </select>
     </label>
     <audio id="music-preview" controls preload="none"
-           style="display:block;margin-top:8px;width:100%"></audio>
-    <p class="hint"><small>La app C++ reproducirá esta pista con
-      <code>audio.PlayMusic("&lt;id&gt;")</code>.</small></p>`;
+           style="display:block;margin-top:8px;width:100%"></audio>`;
 
   const select = cont.querySelector('#music-select');
   const audio = cont.querySelector('#music-preview');
