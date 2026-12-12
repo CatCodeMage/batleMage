@@ -22,14 +22,30 @@ namespace {
 			for (const auto& e : frames.combat[f]) {
 				if (seen.count(e.id)) continue;
 				const char* id = nullptr;
-				if (e.isFireBall)      id = "fire_spell";
-				else if (e.isIceLance)      id = "ice_spell";
-				else if (e.isEarthSpike)    id = "earth_spell";
-				else if (e.isLightningBolt) id = "lightning_bolt";
-				else if (e.isWaterBolt)     id = "water_spell";
-				else if (e.isWindBlade)     id = "wind_spell";
-				else if (e.isDaggerBarrage) id = "dagger_throw";
-				if (!id) continue;
+				if (e.isFireBall) {
+					id = "fire_spell";
+				}
+				else if (e.isIceLance) {
+					id = "ice_spell";
+				}
+				else if (e.isEarthSpike) {
+					id = "earth_spell";
+				}
+				else if (e.isLightningBolt) {
+					id = "lightning_bolt";
+				}
+				else if (e.isWaterBolt) {
+					id = "water_spell";
+				}
+				else if (e.isWindBlade) {
+					id = "wind_spell";
+				}
+				else if (e.isDaggerBarrage) {
+					id = "dagger_throw";
+				}
+				if (!id) {
+					continue;
+				}
 				mixer.addSfx({ id, e.transform.pos, f * tick });
 				seen.insert(e.id);
 			}
@@ -454,7 +470,7 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 		L.position = glm::vec3(glm::inverse(v.view)[3]);
 		L.forward = -glm::normalize(glm::vec3(v.view[0][2], v.view[1][2], v.view[2][2]));
 		return L;
-		});
+	});
 
 	std::vector<int16_t> audioPcm = mixer.render(duration);
 

@@ -2,7 +2,8 @@
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
-    "mode": "simulate"
+    "mode": "train_model",
+    "music": "main_theme"
   },
   "players": {
     "player_1": {
@@ -11,8 +12,8 @@
         1,
         0
       ],
-      "type": "tank_mage",
-      "model": "demonio",
+      "type": "fire_mage",
+      "model": "trump",
       "wands": [],
       "basicSpell": null,
       "aiWands": true
@@ -23,12 +24,35 @@
         1,
         0
       ],
-      "type": "dwarf",
-      "model": "maga_kaykit",
+      "type": "tank_mage",
+      "model": "demonio",
       "wands": [],
       "basicSpell": null,
       "aiWands": true
     }
   },
-  "spells": "../db/spells.json"
+  "spells": "../db/spells.json",
+  "spellsZone": "../db/spells_zone.json",
+  "training": {
+    "outputName": "web_training",
+    "updates": 1000,
+    "episodesPerBatch": 64,
+    "learningRate": 0.0003,
+    "entropyWeight": 0.01,
+    "discount": 0.999,
+    "hiddenLayers": [
+      128,
+      128
+    ],
+    "episodeSeconds": 300,
+    "decisionIntervalSeconds": 0.25,
+    "rewards": {
+      "damageDealt": 1,
+      "damageReceived": 1,
+      "win": 1,
+      "loss": 1,
+      "timePenaltyPerSecond": 0.002
+    },
+    "seed": 21
+  }
 }

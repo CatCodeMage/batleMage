@@ -1,10 +1,6 @@
 const MIN_WAND_SLOTS = 4;
 const MAX_WAND_SLOTS = 10;
 const MAX_WANDS_PER_CHAR = 8;
-const VFX_SPELLS = new Set([
-  'ice_lance', 'fire_ball', 'lightning_bolt', 'earth_spike',
-  'wind_blade', 'water_jet', 'dagger_barrage'
-]);
 
 function renderStep3() {
   const root = document.getElementById('step-3');
@@ -41,7 +37,7 @@ function renderAllWands() {
 function hasVisualEffect(spellId) {
   if (Data.cards && Data.cards[spellId]) return false;
   if (Data.spellsZone && Data.spellsZone[spellId]) return true;
-  return VFX_SPELLS.has(spellId);
+  return !!(Data.spells && Data.spells[spellId]);
 }
 function buildCharacterBlock(team, charIdx, char) {
   
@@ -205,7 +201,6 @@ function buildSpellPool(char) {
   const list = pool.querySelector('.spell-pool-list');
 
   Object.entries(Data.spells).forEach(([sid, sp]) => {
-    if (!VFX_SPELLS.has(sid)) return;
     const chip = document.createElement('div');
     chip.className = `spell-chip element-${sp.element} has-vfx`;
     chip.draggable = true;
@@ -217,6 +212,7 @@ function buildSpellPool(char) {
   });
 
   Object.entries(Data.spellsZone || {}).forEach(([sid, sp]) => {
+    if (Data.spells && Data.spells[sid]) return;
     const chip = document.createElement('div');
     chip.className = `spell-chip element-${sp.element || 'neutral'} has-vfx zone-chip`;
     chip.draggable = true;

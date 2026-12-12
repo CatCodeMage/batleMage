@@ -1,4 +1,5 @@
 function renderStep6() {
+  console.log(State)
   const root = document.getElementById('step-6');
   root.innerHTML = `
     <h2>Revisión y lanzamiento</h2>

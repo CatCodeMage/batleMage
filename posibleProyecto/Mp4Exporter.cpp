@@ -14,36 +14,41 @@ namespace {
         uint8_t* uvPlane = nv12 + ySize;
 
         for (int row = 0; row < height; ++row) {
-            const uint8_t* srcRow = rgba + size_t(row) * width * 4;
-            uint8_t* yRow = yPlane + size_t(row) * width;
+            const uint8_t* srcRow = rgba + std::size_t(row) * width * 4;
+            uint8_t* yRow = yPlane + std::size_t(row) * width;
             for (int col = 0; col < width; ++col) {
                 const int r = srcRow[col * 4 + 0];
                 const int g = srcRow[col * 4 + 1];
                 const int b = srcRow[col * 4 + 2];
-                yRow[col] = uint8_t(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16);
+
+                yRow[col] = static_cast<uint8_t>(((47 * r + 157 * g + 16 * b + 128) >> 8) + 16);
             }
         }
 
         for (int row = 0; row < height; row += 2) {
+            uint8_t* uvRow = uvPlane + std::size_t(row / 2) * width;
+
             for (int col = 0; col < width; col += 2) {
                 int sumR = 0, sumG = 0, sumB = 0;
-                for (int dy = 0; dy < 2; ++dy) {
-                    for (int dx = 0; dx < 2; ++dx) {
-                        const uint8_t* p = rgba
-                            + size_t(row + dy) * width * 4
-                            + size_t(col + dx) * 4;
-                        sumR += p[0]; sumG += p[1]; sumB += p[2];
-                    }
-                }
-                const int r = sumR / 4;
-                const int g = sumG / 4;
-                const int b = sumB / 4;
-                const int u = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
-                const int v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
 
-                const int uvOffset = (row / 2) * width + (col / 2) * 2;
-                uvPlane[uvOffset + 0] = uint8_t(u < 0 ? 0 : (u > 255 ? 255 : u));
-                uvPlane[uvOffset + 1] = uint8_t(v < 0 ? 0 : (v > 255 ? 255 : v));
+                for (int dy = 0; dy < 2; ++dy) {
+                    const uint8_t* p = rgba + std::size_t(row + dy) * width * 4 + std::size_t(col) * 4;
+                    sumR += p[0] + p[4];
+                    sumG += p[1] + p[5];
+                    sumB += p[2] + p[6];
+                }
+                const int r = sumR >> 2;
+                const int g = sumG >> 2;
+                const int b = sumB >> 2;
+
+                int u = ((-26 * r - 86 * g + 112 * b + 128) >> 8) + 128;
+                int v = ((112 * r - 102 * g - 10 * b + 128) >> 8) + 128;
+
+                u = u < 0 ? 0 : (u > 255 ? 255 : u);
+                v = v < 0 ? 0 : (v > 255 ? 255 : v);
+
+                uvRow[col + 0] = static_cast<uint8_t>(u);
+                uvRow[col + 1] = static_cast<uint8_t>(v);
             }
         }
     }

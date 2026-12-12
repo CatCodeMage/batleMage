@@ -55,30 +55,39 @@ function buildCombatConfig(mode) {
     playerCounter++;
   });
 
-
-
-  return {
-    "map": "../db/map.json",
-    "metadata": {
-      "combatType": State.combat.combatType,
-      "mode": mode
+  const cfg = {
+    map: '../db/map.json',
+    metadata: {
+      combatType: State.combat.combatType,
+      mode: mode,
+      music: State.music || null
     },
-    "players": playersObj,
-    "spells": "../db/spells.json"
-  };
+    players: playersObj,
+    spells: '../db/spells.json',
+    spellsZone: '../db/spells_zone.json'
+  }
+
+  if (mode === 'train_model') {
+    cfg.training = JSON.parse(JSON.stringify(State.ai.training));
+  }
+
+  if (mode === 'evolve_wands') {
+    cfg.wandEvolution = JSON.parse(JSON.stringify(State.ai.wandEvolution));
+  }
+
+  return cfg;
 }
 
 function cleanChar(c) {
   return {
     playerType: c.playerType,
     simType: c.simType,
-    model: c.model, 
+    model: c.model,
     entity: c.entity,
+    controller: c.controller || 'fsm',
+    policyFile: c.policyFile || null,
     aiWands: c.aiWands || false,
-    wands: c.aiWands ? [] : c.wands.map(w => ({
-      slots: w.slots,
-      spells: [...w.spells]
-    })),
+    wands: c.aiWands ? [] : c.wands.map(w => ({ slots: w.slots, spells: [...w.spells] })),
     basicSpell: c.basicSpell || null,
   };
 }

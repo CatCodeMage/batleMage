@@ -48,9 +48,15 @@ bool AudioMixer::loadConfig(const std::string& jsonPath) {
 
     if (cfg.contains("buses")) {
         const auto& b = cfg["buses"];
-        if (b.contains("master")) m_masterVolume = b["master"].value("volume", 1.0f);
-        if (b.contains("music"))  m_musicVolume = b["music"].value("volume", 1.0f);
-        if (b.contains("sfx"))    m_sfxVolume = b["sfx"].value("volume", 1.0f);
+        if (b.contains("master")) {
+            m_masterVolume = b["master"].value("volume", 1.0f);
+        }
+        if (b.contains("music"))  {
+            m_musicVolume = b["music"].value("volume", 1.0f);
+        }
+        if (b.contains("sfx")) {
+            m_sfxVolume = b["sfx"].value("volume", 1.0f);
+        }
     }
     if (cfg.contains("assets")) {
         const auto& a = cfg["assets"];
@@ -128,9 +134,7 @@ std::vector<int16_t> AudioMixer::render(double totalDurationSeconds) {
             const glm::vec3 toSrc = s.position - L.position;
             const float dist = glm::length(toSrc);
 
-            const float att = dist <= MIN_D ? 1.0f
-                : dist >= MAX_D ? 0.0f
-                : 1.0f - (dist - MIN_D) / (MAX_D - MIN_D);
+            const float att = dist <= MIN_D ? 1.0f : dist >= MAX_D ? 0.0f : 1.0f - (dist - MIN_D) / (MAX_D - MIN_D);
 
             const glm::vec3 dir = dist > 1e-5f ? toSrc / dist : L.forward;
             const glm::vec3 right = glm::normalize(glm::cross(L.forward, L.up));
@@ -141,7 +145,7 @@ std::vector<int16_t> AudioMixer::render(double totalDurationSeconds) {
         }
         const float base = m_masterVolume * m_sfxVolume * r->second.volume;
         mixInto(mix, *pcm, size_t(s.timeSeconds * SAMPLE_RATE),
-            gainL * base, gainR * base, /*loop=*/false, totalFrames);
+            gainL * base, gainR * base, false, totalFrames);
     }
 
     std::vector<int16_t> pcm(mix.size());
