@@ -36,7 +36,9 @@ function renderStep(n) {
 
   document.getElementById(`step-${n}`).classList.add('active');
   document.getElementById('btn-prev').disabled = (n === 1);
-  document.getElementById('btn-next').textContent = (n === 6) ? 'Revisar' : 'Siguiente';
+  document.getElementById('btn-prev').style.visibility = (n === 1) ? 'hidden' : 'visible';
+  document.getElementById('btn-next').textContent = (n === 5) ? 'Revisar' : 'Siguiente';
+  document.getElementById('btn-next').style.visibility = (n === 6) ? 'hidden' : 'visible';
 
   ({
     1: renderStep1,

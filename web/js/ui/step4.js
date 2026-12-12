@@ -21,6 +21,8 @@ function renderStep4() {
     <h3>Elige la música ambiente</h3>
     <div id="music-picker" class="music-picker"></div>
     <div id="spawn-options-container"></div>
+    <h3>Ambiente</h3>
+    <div id="environment-controls" class="environment-controls"></div>
   `;
 
   root.querySelectorAll('.map-card').forEach(card => {
@@ -32,6 +34,7 @@ function renderStep4() {
 
   renderMusicPicker();
   renderSpawnOptions();
+  renderEnvironmentControls();
 }
 
 function renderMapCard(mapEntry, isSelected) {
@@ -108,7 +111,7 @@ function renderSpawnOptions() {
   const container = document.createElement('div');
   container.className = 'spawn-options';
   container.innerHTML = `
-    <h3>Distribución inicial <small>(opcional)</small></h3>
+    <h3>Distribución inicial</h3>
     <label>
       <input type="radio" name="spawn-mode" value="auto"
         ${(State.spawn?.mode ?? 'auto') === 'auto' ? 'checked' : ''} />
@@ -168,6 +171,67 @@ function renderManualSpawnEditor(container) {
         State.spawn.positions[key][Number(input.dataset.axis)] = Number(input.value) || 0;
       });
     });
+  });
+}
+
+function renderEnvironmentControls() {
+  const cont = document.getElementById('environment-controls');
+  if (!cont) return;
+
+  State.environment = State.environment || { pollen: false, leaves: false, fog: 0 };
+  const env = State.environment;
+
+  const fogValue = (() => {
+    const n = Number(env.fog);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  })();
+
+  cont.innerHTML = `
+    <label class="env-row">
+      <input type="checkbox" id="env-pollen" ${env.pollen ? 'checked' : ''} />
+      <span>Polen</span>
+    </label>
+    <label class="env-row">
+      <input type="checkbox" id="env-leaves" ${env.leaves ? 'checked' : ''} />
+      <span>Hojas</span>
+    </label>
+    <div class="env-slider">
+      <label for="env-fog"><strong>Niebla:</strong></label>
+      <input type="range" id="env-fog" min="0" max="100" step="1" value="${fogValue}" />
+      <output id="env-fog-output" for="env-fog">${fogValue} / 100</output>
+    </div>
+    <div>
+      <button type="button" id="env-reset" class="btn-ghost">Restablecer</button>
+    </div>
+  `;
+
+  const pollenEl = cont.querySelector('#env-pollen');
+  const leavesEl = cont.querySelector('#env-leaves');
+  const fogEl    = cont.querySelector('#env-fog');
+  const fogOut   = cont.querySelector('#env-fog-output');
+  const resetBtn = cont.querySelector('#env-reset');
+
+  pollenEl.addEventListener('change', () => {
+    State.environment.pollen = pollenEl.checked;
+  });
+
+  leavesEl.addEventListener('change', () => {
+    State.environment.leaves = leavesEl.checked;
+  });
+
+  fogEl.addEventListener('input', () => {
+    const v = Math.max(0, Math.min(100, Math.round(Number(fogEl.value) || 0)));
+    State.environment.fog = v;
+    fogOut.textContent = `${v} / 100`;
+  });
+
+  resetBtn.addEventListener('click', () => {
+    State.environment = { pollen: false, leaves: false, fog: 0 };
+    pollenEl.checked = false;
+    leavesEl.checked = false;
+    fogEl.value = 0;
+    fogOut.textContent = '0 / 100';
   });
 }
 

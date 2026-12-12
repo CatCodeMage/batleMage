@@ -63,6 +63,11 @@ function buildCombatConfig(mode) {
       music: State.music || null
     },
     players: playersObj,
+    environment: {
+      pollen: !!State.environment?.pollen,
+      leaves: !!State.environment?.leaves,
+      fog: clampFog(State.environment?.fog),
+    },
     spells: '../db/spells.json',
     spellsZone: '../db/spells_zone.json'
   }
@@ -76,6 +81,12 @@ function buildCombatConfig(mode) {
   }
 
   return cfg;
+}
+
+function clampFog(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
 }
 
 function cleanChar(c) {

@@ -2,8 +2,8 @@
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
-    "mode": "train_model",
-    "music": "main_theme"
+    "mode": "evolve_wands",
+    "music": "main_theme4"
   },
   "players": {
     "player_1": {
@@ -24,35 +24,26 @@
         1,
         0
       ],
-      "type": "tank_mage",
-      "model": "demonio",
+      "type": "dwarf",
+      "model": "maga_kaykit",
       "wands": [],
       "basicSpell": null,
       "aiWands": true
     }
   },
+  "environment": {
+    "pollen": true,
+    "leaves": true,
+    "fog": 25
+  },
   "spells": "../db/spells.json",
   "spellsZone": "../db/spells_zone.json",
-  "training": {
-    "outputName": "web_training",
-    "updates": 1000,
-    "episodesPerBatch": 64,
-    "learningRate": 0.0003,
-    "entropyWeight": 0.01,
-    "discount": 0.999,
-    "hiddenLayers": [
-      128,
-      128
-    ],
-    "episodeSeconds": 300,
-    "decisionIntervalSeconds": 0.25,
-    "rewards": {
-      "damageDealt": 1,
-      "damageReceived": 1,
-      "win": 1,
-      "loss": 1,
-      "timePenaltyPerSecond": 0.002
-    },
-    "seed": 21
+  "wandEvolution": {
+    "policyFile": "models/battle_mage_rl.bin",
+    "outputName": "web_wands",
+    "generations": 15,
+    "populationSize": 24,
+    "episodesPerWand": 96,
+    "seed": 9
   }
 }

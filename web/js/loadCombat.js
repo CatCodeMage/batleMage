@@ -73,6 +73,12 @@ function applyConfigToState (cfg) {
     State.teams = { A: [], B: [] };
     State.spawn = { mode: 'auto', positions: {} };
     State.music = cfg.metadata.music || null;
+    const env = cfg.environment || {};
+    State.environment = {
+        pollen: env.pollen === true,
+        leaves: env.leaves === true,
+        fog: clampFog(env.fog ?? 0),
+    };
     State.ai = { mode, training: null, wandEvolution: null };
 
     playerKeys.forEach((key, i) => {

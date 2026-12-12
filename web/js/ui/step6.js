@@ -1,5 +1,4 @@
 function renderStep6() {
-  console.log(State)
   const root = document.getElementById('step-6');
   root.innerHTML = `
     <h2>Revisión y lanzamiento</h2>
@@ -42,6 +41,14 @@ function renderSummary() {
     <div class="summary-teams">
       ${renderTeamSummary('A', State.teams.A)}
       ${renderTeamSummary('B', State.teams.B)}
+    </div>
+
+    <div class="summary-block">
+  
+    <h3>Ambiente</h3>
+      <p>Polen: <strong>${State.environment.pollen ? 'Sí' : 'No'}</strong></p>
+      <p>Hojas: <strong>${State.environment.leaves ? 'Sí' : 'No'}</strong></p>
+      <p>Niebla: <strong>${State.environment.fog}</strong> / 100</p>
     </div>
   `;
 }

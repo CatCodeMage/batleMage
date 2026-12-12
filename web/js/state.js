@@ -5,6 +5,11 @@ const State = {
   mapId: null,
   spawn: { mode: 'auto', positions: {} },
   music: null,
+  enviroment: {
+    pollen: false,
+    leaves: false,
+    fog: 0,
+  },
   ai: {
     mode: 'simulate',
     training: null,
@@ -19,5 +24,6 @@ function resetState() {
   State.mapId  = null;
   State.spawn  = { mode: 'auto', positions: {} };
   State.music  = null;
+  State.environment = { pollen: false, leaves: false, fog: 0 };
   State.ai     = { mode: 'simulate', training: null, wandEvolution: null };
 }
