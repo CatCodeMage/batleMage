@@ -27,14 +27,6 @@ function buildCombatConfig(mode) {
       const CAST_DELAY_FIJO = 0.15;
       const RECHARGE_FIJO = 0.80;
       const DISPERSION_FIJA = 2.0;
-      
-      /*
-      let totalMana = 0;
-      w.spells.forEach(spellId => {
-        const sp = Data.spells[spellId];
-        if (sp) totalMana += (sp.manaCost || 0);
-      });
-      */
 
       return {
         nombre: `Varita ${wIdx + 1}`,
@@ -63,30 +55,50 @@ function buildCombatConfig(mode) {
     playerCounter++;
   });
 
-
-
-  return {
-    "map": "../db/map.json",
-    "metadata": {
-      "combatType": State.combat.combatType,
-      "mode": mode
+  const cfg = {
+    map: '../db/map.json',
+    metadata: {
+      combatType: State.combat.combatType,
+      mode: mode,
+      music: State.music || null
     },
-    "players": playersObj,
-    "spells": "../db/spells.json"
-  };
+    players: playersObj,
+    environment: {
+      pollen: !!State.environment?.pollen,
+      leaves: !!State.environment?.leaves,
+      fog: clampFog(State.environment?.fog),
+    },
+    spells: '../db/spells.json',
+    spellsZone: '../db/spells_zone.json'
+  }
+
+  if (mode === 'train_model') {
+    cfg.training = JSON.parse(JSON.stringify(State.ai.training));
+  }
+
+  if (mode === 'evolve_wands') {
+    cfg.wandEvolution = JSON.parse(JSON.stringify(State.ai.wandEvolution));
+  }
+
+  return cfg;
+}
+
+function clampFog(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(100, Math.round(n)));
 }
 
 function cleanChar(c) {
   return {
     playerType: c.playerType,
     simType: c.simType,
-    model: c.model, 
+    model: c.model,
     entity: c.entity,
+    controller: c.controller || 'fsm',
+    policyFile: c.policyFile || null,
     aiWands: c.aiWands || false,
-    wands: c.aiWands ? [] : c.wands.map(w => ({
-      slots: w.slots,
-      spells: [...w.spells]
-    })),
+    wands: c.aiWands ? [] : c.wands.map(w => ({ slots: w.slots, spells: [...w.spells] })),
     basicSpell: c.basicSpell || null,
   };
 }

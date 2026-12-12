@@ -3,23 +3,46 @@
 
 EstadoDisparo LanzadorHechizos::leerCartas(const std::vector<int>& ranuras, int& indice,
     float manaDisponible) const {
+    return leerCartas(m_gestor, ranuras, indice, manaDisponible);
+}
+
+// Lectura de izquierda a derecha. Reglas:
+// - Cada carta paga su maná; si no hay maná para la siguiente, se deja de leer y sale lo que haya.
+// - deck_reset (CartaReinicio) salta al inicio de ESTE disparo y se relee todo (pagándolo otra vez);
+//   la segunda vez que se llega a ese reinicio, se lo salta. Los multicast releídos vuelven a sumar robos.
+EstadoDisparo LanzadorHechizos::leerCartas(const HechizosGestor& gestor, const std::vector<int>& ranuras,
+    int& indice, float manaDisponible) {
     EstadoDisparo estado;
     LectorCartas lector;
     const int total = static_cast<int>(ranuras.size());
+    const int inicioDisparo = indice;   // a donde salta el reinicio
+    uint64_t reiniciosUsados = 0;       // un bit por ranura: cada reinicio salta una sola vez
 
-    // Lectura secuencial izquierda -> derecha, sin wrap: al llegar al final se corta
     while (lector.robosPendientes > 0 && indice < total) {
+        const int ranura = indice;
         const int idCarta = ranuras[indice++];
         if (idCarta < 0) continue;                                       // ranura vacía (-1)
 
-        const Carta* carta = m_gestor.getCarta(idCarta);
+        const Carta* carta = gestor.getCarta(idCarta);
         if (!carta) continue;                                            // id desconocido
-        if (estado.mana + carta->getMana() > manaDisponible) continue;   // sin maná: se salta
+
+        // Reinicio ya usado en este disparo: se lo salta sin cobrarlo
+        const uint64_t bit = (ranura < 64) ? (1ull << ranura) : 0;
+        if (carta->tipo() == TipoCarta::Reinicio && (bit == 0 || (reiniciosUsados & bit))) continue;
+
+        // Sin maná para la siguiente carta: deja de leer y sale lo que haya
+        if (estado.mana + carta->getMana() > manaDisponible) break;
 
         estado.mana += carta->getMana();
         estado.castDelay += carta->getCastDelay();
         estado.recarga += carta->getRecarga();
         carta->aplicar(estado, lector);                                  // cada carta hace lo suyo
+
+        if (lector.saltarAlInicio) {                                     // lo ha pedido un reinicio (jump)
+            lector.saltarAlInicio = false;
+            reiniciosUsados |= bit;
+            indice = inicioDisparo;
+        }
     }
     return estado;
 }

@@ -21,6 +21,8 @@
 #include <cmath>
 #include <stdexcept>
 #include <string_view>
+#include "AudioManager.hpp"
+#include <unordered_set>
 
 int shouldContinue(GLFWwindow* window) {
     return glfwWindowShouldClose(window) == 0;
@@ -63,6 +65,13 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo, const std
     simulationData simData;
     simData.init(window, replay);
 
+    std::unordered_set<int> sonidosDisparados;
+    AudioManager audio;
+    if (audio.Init())
+    {
+        audio.LoadConfig(dataPath("db/audio_config.json").string());
+        audio.PlayMusic("main_theme");
+    }
     // Parte temporar, cuando leamos el JSON de luces deberia hacerse en el init de simData
 
     const float secondsPerCombatFrame = 1.0f / simData.framesInfo.ticksPerSecond;
@@ -81,10 +90,32 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo, const std
         if (simData.framesInfo.frame >= simData.framesInfo.combat.size()) {
             simData.framesInfo.frame = 0;
             combatEnded = true;
+            sonidosDisparados.clear();
         }
-
+        const auto& entidadesFrame = simData.framesInfo.combat[simData.framesInfo.frame];
+        for (const auto& e : entidadesFrame) {
+            if (sonidosDisparados.count(e.id)) continue;
+            const char* sfxId = nullptr;
+            if (e.isFireBall)           sfxId = "fire_spell";
+            else if (e.isIceLance)      sfxId = "ice_spell";
+            else if (e.isEarthSpike)    sfxId = "earth_spell";
+            else if (e.isLightningBolt) sfxId = "lightning_bolt";
+            else if (e.isWaterBolt)     sfxId = "water_spell";
+            else if (e.isWindBlade)     sfxId = "wind_spell";
+            else if (e.isDaggerBarrage) sfxId = "dagger_throw";
+            if (sfxId != nullptr) {
+                audio.PlaySFX3D(sfxId, e.transform.pos);
+                sonidosDisparados.insert(e.id);
+            }
+        }
         simData.procesMainBodyLoopRealTime(window, sysInfo);
+        const CameraPose camPose = simData.viewCamera.getPose();
+        audio.SetListenerTransform(
+            camPose.position,
+            frontFromYawPitch(camPose.yaw, camPose.pitch)
+        );
     }
+    audio.Shutdown();
 }
 
 int guranteWindowCreated(GLFWwindow* window) {
@@ -247,7 +278,6 @@ constexpr bool USAR_PRUEBA_HECHIZOS = false;
 
 int main(int argc, char* argv[])
 {
-    //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
     if (argc > 1 && std::string_view(argv[1]) == "--prueba-ambiente") {
         try {
             return pruebaAmbiente(argc, argv);

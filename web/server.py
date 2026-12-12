@@ -1,4 +1,3 @@
-# server.py — servidor local con soporte para guardar combat.json y servir db/
 import http.server
 import socketserver
 import json

@@ -238,6 +238,7 @@ void CombatSimulation::loadPlayerVisuals() {
     const auto assets = json::parse(assetsFile);
     for (size_t i = 0; i < m_playerReplayStates.size(); ++i) {
         auto& state = m_playerReplayStates[i];
+        state.model = m_players[i]->getModel();
         const auto& entity = entities.at(REPLAY_PLAYER_ENTITIES[i]);
         auto selected = assets.find(state.model);
         if (selected == assets.end() || selected->value("type", "") != "skinned" ||
@@ -287,20 +288,19 @@ void CombatSimulation::recordEnding()
 
 void CombatSimulation::step()
 {
-    for (
-        const std::unique_ptr<Personaje>& player :
-        m_players)
-    {
+    // Homing: el gestor necesita saber dónde están los magos vivos antes de que disparen
+    m_spells.limpiarObjetivos();
+    for (const std::unique_ptr<Personaje>& player : m_players) {
+        if (player->getVida() > 0.0f) m_spells.setPosicionObjetivo(player->getId(), player->getPosicion());
+    }
+
+    for ( const std::unique_ptr<Personaje>& player : m_players) {
         // la IA decide y mueve al jugador
-        player->update(
-            SECONDS_PER_TICK
-        );
+        player->update(SECONDS_PER_TICK);
     }
 
     // mueve los hechizos en vuelo
-    m_spells.update(
-        SECONDS_PER_TICK
-    );
+    m_spells.update(SECONDS_PER_TICK);
 
     applySpellHits();
 
@@ -359,9 +359,7 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
 
     for (const json& player : config.at("players"))   // player_1, player_2 (nlohmann los ordena)
     {
-        const auto model = player.find("model");
-        m_playerReplayStates.emplace_back().model = model != player.end() && model->is_string()
-            ? model->get<std::string>() : std::string{};
+        m_playerReplayStates.emplace_back();
         std::vector<Varita> playerWands;
         if (player.at("aiWands")) {
             playerWands = createWands(); // Generara varetes de forma random, caldria modificar-ho en un futur
@@ -396,12 +394,17 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
         //m_players.back()->setGestorHechizos(&m_spells);   // el personaje crea sus propios hechizos al lanzar
         m_players.push_back(std::make_unique<Personaje>(m_ids.nuevo(), readPosition(player), 1.0f, &m_spells, playerWands));
         // TODO: Afegir més obj, de moment no es toca
-        const std::string playerType = player.value("type", "sphere"); 
+        const std::string playerType = player.value("type", "sphere");
+        const auto model = player.find("model");
+        const std::string playerModel = model != player.end() && model->is_string()
+            ? model->get<std::string>() : playerType;
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), playerType))
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
         m_players.back()->setObservadorVida([this](const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo) {
             notificarVida(personaje, vidaAnterior, fuente, ritmo);
         });
+
+        m_players.back()->setModel(playerModel);
     }
 
     if (m_players.size() != PLAYERS_IN_1V1)
@@ -473,16 +476,35 @@ void CombatSimulation::applySpellHits()
             continue;
         }
 
-        // Primero comprobar impacto contra personajes
+        const SphereCollider spellCollider{
+            spell->getPosition(),
+            SPELL_HIT_RADIUS
+        };
+
+        // Comprobar primero si un muro de fuego enemigo bloquea y destruye el proyectil
+        const CollisionInfo wallHit = m_combat.detectarBloqueoMuroEnemigo(
+            spellCollider,
+            spell->getLanzador(),
+            m_spells);
+        if (wallHit.collision)
+        {
+            const std::string spellName = spell->getName();
+            const float fullDuration = CombatManager::duracionImpactoVFX(spellName);
+            if (fullDuration > 0.0f)
+            {
+                const glm::vec3 hitPos = spell->getPosition() + wallHit.normal * (wallHit.penetration - SPELL_HIT_RADIUS);
+                recordImpactVFX(spellName, hitPos, wallHit.normal, fullDuration);
+            }
+            m_spells.destroySpell(spell.get());
+            continue;
+        }
+
+        // Comprobar impacto contra personajes
         if (tryHitAnyPlayer(*spell))
         {
             continue;
         }
 
-        const SphereCollider spellCollider{
-            spell->getPosition(),
-            SPELL_HIT_RADIUS
-        };
         const CollisionInfo info =
             m_collisionManager.getGroundCollisionInfo(spellCollider, GROUND_HEIGHT);
         if (info.collision)
@@ -493,16 +515,9 @@ void CombatSimulation::applySpellHits()
 
             m_spells.procesarChoqueSuperficie(spell.get(), info.normal, info.penetration, hitPos);
 
-            if (spellName == "ice_lance" || spellName == "fire_ball" || spellName == "lightning_bolt" || spellName == "earth_spike" || spellName == "wind_blade" || spellName == "water_jet" || spellName == "dagger_barrage" || spellName == "bomb" || spellName == "meteor")
+            const float fullDuration = CombatManager::duracionImpactoVFX(spellName);
+            if (fullDuration > 0.0f)
             {
-                const float fullDuration = (spellName == "fire_ball") ? 3.18f
-                    : ((spellName == "lightning_bolt") ? 2.50f
-                    : ((spellName == "earth_spike") ? 1.60f
-                    : ((spellName == "wind_blade") ? 1.20f
-                    : ((spellName == "water_jet") ? 1.15f
-                    : ((spellName == "dagger_barrage") ? 1.10f
-                    : ((spellName == "bomb") ? 2.20f
-                    : ((spellName == "meteor") ? 3.80f : 1.90f)))))));
                 if (!spell->IsActive())
                 {
                     recordImpactVFX(spellName, hitPos, info.normal, fullDuration);
@@ -581,16 +596,8 @@ bool CombatSimulation::tryHitAnyPlayer(
             const glm::vec3 hitPos = player.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * player.getRadio();
             m_efectosParticulas.alImpactarPersonaje({datos, hitPos, hitNormal, dir, player.getId()});
 
-            if (spell.getName() == "ice_lance" || spell.getName() == "fire_ball" || spell.getName() == "lightning_bolt" || spell.getName() == "earth_spike" || spell.getName() == "wind_blade" || spell.getName() == "water_jet" || spell.getName() == "dagger_barrage" || spell.getName() == "bomb" || spell.getName() == "meteor")
-            {
-                const float fullDuration = (spell.getName() == "fire_ball") ? 3.18f
-                    : ((spell.getName() == "lightning_bolt") ? 2.50f
-                    : ((spell.getName() == "earth_spike") ? 1.60f
-                    : ((spell.getName() == "wind_blade") ? 1.20f
-                    : ((spell.getName() == "water_jet") ? 1.15f
-                    : ((spell.getName() == "dagger_barrage") ? 1.10f
-                    : ((spell.getName() == "bomb") ? 2.20f
-                    : ((spell.getName() == "meteor") ? 3.80f : 1.90f)))))));
+            const float fullDuration = CombatManager::duracionImpactoVFX(spell.getName());
+            if (fullDuration > 0.0f) {
                 recordImpactVFX(spell.getName(), hitPos, hitNormal, fullDuration);
             }
 

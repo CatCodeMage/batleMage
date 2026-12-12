@@ -268,6 +268,91 @@ bool CollisionManager::checkCollision(
 }
 
 bool CollisionManager::checkCollision(
+    const BoxZoneCollider& box,
+    const SphereCollider& sphere)
+{
+    return getCollisionInfo(box, sphere).collision;
+}
+
+CollisionInfo CollisionManager::getCollisionInfo(
+    const BoxZoneCollider& box,
+    const SphereCollider& sphere)
+{
+    CollisionInfo info;
+    if (box.width < 0.0f || box.height < 0.0f || box.length < 0.0f || sphere.radius < 0.0f)
+    {
+        return info;
+    }
+
+    const glm::vec2 dirXZ(box.direction.x, box.direction.z);
+    const float dirLenSq = glm::dot(dirXZ, dirXZ);
+    if (dirLenSq <= 1e-12f)
+    {
+        return info;
+    }
+    const glm::vec2 fwd = dirXZ / std::sqrt(dirLenSq);
+    const glm::vec2 right(-fwd.y, fwd.x);
+
+    const glm::vec2 relXZ(sphere.center.x - box.origin.x, sphere.center.z - box.origin.z);
+    const float localX = glm::dot(relXZ, right);
+    const float localY = sphere.center.y - box.origin.y;
+    const float localZ = glm::dot(relXZ, fwd);
+
+    const float halfW = box.width * 0.5f;
+    const float halfH = box.height * 0.5f;
+    const float clampedX = glm::clamp(localX, -halfW, halfW);
+    const float clampedY = glm::clamp(localY, -halfH, halfH);
+    const float clampedZ = glm::clamp(localZ, 0.0f, box.length);
+
+    const float dx = localX - clampedX;
+    const float dy = localY - clampedY;
+    const float dz = localZ - clampedZ;
+    const float distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq > sphere.radius * sphere.radius)
+    {
+        return info;
+    }
+
+    info.collision = true;
+    const float dist = std::sqrt(distSq);
+    if (dist > 0.0001f)
+    {
+        const float lx = dx / dist;
+        const float ly = dy / dist;
+        const float lz = dz / dist;
+        info.normal = glm::vec3(
+            right.x * lx + fwd.x * lz,
+            ly,
+            right.y * lx + fwd.y * lz);
+        info.penetration = sphere.radius - dist;
+        return info;
+    }
+
+    // Centro de la esfera dentro de la caja: elegir la cara mas cercana
+    const float dLeft = localX + halfW;
+    const float dRight = halfW - localX;
+    const float dBottom = localY + halfH;
+    const float dTop = halfH - localY;
+    const float dBack = localZ;
+    const float dFront = box.length - localZ;
+
+    float minDist = dLeft;
+    glm::vec3 localNormal(-1.0f, 0.0f, 0.0f);
+    if (dRight < minDist)  { minDist = dRight;  localNormal = glm::vec3(1.0f, 0.0f, 0.0f); }
+    if (dBottom < minDist) { minDist = dBottom; localNormal = glm::vec3(0.0f, -1.0f, 0.0f); }
+    if (dTop < minDist)    { minDist = dTop;    localNormal = glm::vec3(0.0f, 1.0f, 0.0f); }
+    if (dBack < minDist)   { minDist = dBack;   localNormal = glm::vec3(0.0f, 0.0f, -1.0f); }
+    if (dFront < minDist)  { minDist = dFront;  localNormal = glm::vec3(0.0f, 0.0f, 1.0f); }
+
+    info.normal = glm::vec3(
+        right.x * localNormal.x + fwd.x * localNormal.z,
+        localNormal.y,
+        right.y * localNormal.x + fwd.y * localNormal.z);
+    info.penetration = sphere.radius + minDist;
+    return info;
+}
+
+bool CollisionManager::checkCollision(
     const ConeCollider& cone,
     const CylinderCollider& cylinder)
 {

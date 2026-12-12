@@ -2,7 +2,8 @@
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
-    "mode": "simulate"
+    "mode": "evolve_wands",
+    "music": "main_theme4"
   },
   "players": {
     "player_1": {
@@ -12,29 +13,10 @@
         0
       ],
       "type": "fire_mage",
-      "model": "demonio",
-      "wands": [
-        {
-          "nombre": "Varita 1",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
-          "capacidad": 5,
-          "dispersion": 2,
-          "ranuras": [
-            "ice_lance",
-            "bounce",
-            "double_spell",
-            "fire_ball"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        }
-      ],
+      "model": "trump",
+      "wands": [],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true
     },
     "player_2": {
       "position": [
@@ -42,31 +24,26 @@
         1,
         0
       ],
-      "type": "ice_mage",
-      "model": "elaina",
-      "wands": [
-        {
-          "nombre": "Varita 1",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
-          "capacidad": 5,
-          "dispersion": 2,
-          "ranuras": [
-            "lightning_bolt",
-            "ice_lance",
-            "earth_spike",
-            "wind_blade"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        }
-      ],
+      "type": "dwarf",
+      "model": "maga_kaykit",
+      "wands": [],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true
     }
   },
-  "spells": "../db/spells.json"
+  "environment": {
+    "pollen": true,
+    "leaves": true,
+    "fog": 25
+  },
+  "spells": "../db/spells.json",
+  "spellsZone": "../db/spells_zone.json",
+  "wandEvolution": {
+    "policyFile": "models/battle_mage_rl.bin",
+    "outputName": "web_wands",
+    "generations": 15,
+    "populationSize": 24,
+    "episodesPerWand": 96,
+    "seed": 9
+  }
 }

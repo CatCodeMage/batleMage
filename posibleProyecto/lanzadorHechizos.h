@@ -25,6 +25,11 @@ public:
     // Solo lee cartas y monta el paquete (no crea nada). Útil para pruebas y para la IA.
     EstadoDisparo leerCartas(const std::vector<int>& ranuras, int& indice, float manaDisponible) const;
 
+    // Igual, pero sin necesitar un LanzadorHechizos: la usa Varita (con gestor const) para que
+    // la IA prediga exactamente lo mismo que se dispara.
+    static EstadoDisparo leerCartas(const HechizosGestor& gestor, const std::vector<int>& ranuras,
+        int& indice, float manaDisponible);
+
     // Lee + lanza. Es lo único que necesita llamar la varita.
     ResultadoDisparo disparar(const std::vector<int>& ranuras, int indiceInicial, float manaDisponible,
         const glm::vec3& origen, const glm::vec3& direccion, int idLanzador);

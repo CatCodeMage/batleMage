@@ -1,6 +1,12 @@
 
 #include "hechizos.h"
 
+// GLM exige activar esta extensión para glm::rotate(vec3, ángulo, eje) (igual que en AnimationClip.cpp)
+#ifndef GLM_ENABLE_EXPERIMENTAL
+#define GLM_ENABLE_EXPERIMENTAL
+#endif
+#include <glm/gtx/rotate_vector.hpp>
+
 Hechizo::Hechizo(int id, const std::string& name, ElementType element,
     float cost, float damage, float cooldown,
     float speed, float radius)
@@ -33,11 +39,53 @@ void Hechizo::cast(const glm::vec3& initialPosition,
 {
     movement.translacio = initialPosition;
     const float length = glm::length(direction);
-    movement.velocity = length > 0.0f ? direction * (rapidezInicial / length) : glm::vec3(0.0f);
+    if (length > 0.0f) {
+        movement.velocity = direction * (rapidezInicial / length);
+    } else {
+        movement.velocity = glm::vec3(0.0f);
+    }
+
+    zigzagTramo2 = false;
+    if ((etiquetas & ETQ_ZIGZAG) && hechizo.formaMovimiento != MovementPattern::Parabolic) {
+        glm::vec3 forward(0.0f, 0.0f, 1.0f);
+        if (length > 0.0f) {
+            forward = direction / length;
+        }
+
+        glm::vec3 forwardXZ(forward.x, 0.0f, forward.z);
+        if (glm::length(forwardXZ) > 0.0001f) {
+            forwardXZ = glm::normalize(forwardXZ);
+        } else {
+            forwardXZ = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+
+        const glm::vec3 rawRight = glm::cross(forwardXZ, glm::vec3(0.0f, 1.0f, 0.0f));
+        if (glm::length(rawRight) > 0.0001f) {
+            zigzagRight = glm::normalize(rawRight);
+        } else {
+            zigzagRight = glm::vec3(1.0f, 0.0f, 0.0f);
+        }
+
+        constexpr float amplitud = 2.0f;
+        float distTotal = 10.0f;
+        if (length > 1.5f) {
+            distTotal = length;
+        }
+
+        zigzagP0 = initialPosition;
+        zigzagP1 = zigzagP0 + forwardXZ * (distTotal * 0.5f) + zigzagRight * amplitud;
+        zigzagP2 = zigzagP0 + forwardXZ * distTotal;
+
+        const glm::vec3 dirTramo1 = zigzagP1 - zigzagP0;
+        const float len1 = glm::length(dirTramo1);
+        if (len1 > 0.0001f) {
+            movement.velocity = (dirTramo1 / len1) * rapidezInicial;
+        }
+    }
+
     currentLifeTime = 0.0f;
     isActive = true;
 }
-
 // calculo movimiento lineal
 void Hechizo::moverLineal(float dt) {
     movement.translacio += movement.velocity * dt;
@@ -61,16 +109,68 @@ glm::vec3 Hechizo::getDirection() const {
     return movement.velocity / v;
 }
 
+void Hechizo::setHoming(int idObjetivo, float giroGrados, float retardo, float conoGrados) {
+    homing.idObjetivo = idObjetivo;
+    homing.tienePunto = false;
+    homing.giroRad = glm::radians(giroGrados);
+    homing.retardo = retardo;
+    homing.conoCos = (conoGrados > 0.0f) ? std::cos(glm::radians(conoGrados * 0.5f)) : -1.0f;
+}
+
+// Giro limitado: mantiene la rapidez y gira como mucho giroRad * dt hacia el objetivo
+void Hechizo::perseguir(float dt) {
+    if (!(etiquetas & ETQ_HOMING) || !homing.tienePunto) return;
+    if (currentLifeTime < homing.retardo) return;               // aún vuela recto
+
+    const float rapidez = glm::length(movement.velocity);
+    if (rapidez < 0.0001f) return;
+    const glm::vec3 dir = movement.velocity / rapidez;
+
+    const glm::vec3 haciaObjetivo = homing.punto - movement.translacio;
+    const float distancia = glm::length(haciaObjetivo);
+    if (distancia < 0.0001f) return;
+    const glm::vec3 deseada = haciaObjetivo / distancia;
+
+    const float cosAngulo = glm::clamp(glm::dot(dir, deseada), -1.0f, 1.0f);
+    if (cosAngulo < homing.conoCos) return;                     // fuera del cono: no gira
+
+    const float angulo = std::acos(cosAngulo);
+    const float maxAngulo = homing.giroRad * dt;
+    if (angulo <= maxAngulo) {                                  // le da tiempo a encararlo del todo
+        movement.velocity = deseada * rapidez;
+        return;
+    }
+    glm::vec3 eje = glm::cross(dir, deseada);
+    if (glm::length(eje) < 1e-5f) eje = glm::vec3(0.0f, 1.0f, 0.0f);   // opuestos: gira en horizontal
+    movement.velocity = glm::rotate(dir, maxAngulo, glm::normalize(eje)) * rapidez;
+}
+
 
 // CAMBIAR: segun el tipo de movimiento y tipo de casteo, de momento como un proectil
 // (sin cambios: el rebote ya no se comprueba aquí, lo avisa colisiones)
 void Hechizo::update(float deltaTime) {
     if (!isActive) return;
 
+    perseguir(deltaTime);   // homing: primero gira la dirección, luego se mueve (y cae si tiene gravedad)
+
     switch (hechizo.formaMovimiento) {
         case MovementPattern::Parabolic: moverParabolico(deltaTime); break;
         case MovementPattern::Static:    break;
         default:                         moverLineal(deltaTime);   break;
+    }
+
+    if ((etiquetas & ETQ_ZIGZAG) && hechizo.formaMovimiento != MovementPattern::Parabolic && !zigzagTramo2) {
+        const float dotXZ = (zigzagP1.x - movement.translacio.x) * (zigzagP1.x - zigzagP0.x) +
+                            (zigzagP1.z - movement.translacio.z) * (zigzagP1.z - zigzagP0.z);
+        if (dotXZ <= 0.0f) {
+            zigzagTramo2 = true;
+            const glm::vec3 dirTramo2 = zigzagP2 - movement.translacio;
+            const float len2 = glm::length(dirTramo2);
+            const float rapidez = glm::length(movement.velocity);
+            if (len2 > 0.0001f && rapidez > 0.0001f) {
+                movement.velocity = (dirTramo2 / len2) * rapidez;
+            }
+        }
     }
 
     currentLifeTime += deltaTime;
@@ -160,6 +260,19 @@ void Hechizo::alChocarSuperficie(const glm::vec3& normal, float penetracion) {
     rebotesRestantes--;
 }
 
+void Hechizo::reflejar(const glm::vec3& normal, float penetracion, int nuevoLanzador) {
+    if (!isActive) return;
+    // Si ya se está alejando del escudo (acaba de reflejarse), no hacer nada
+    if (glm::dot(movement.velocity, normal) >= 0.0f) return;
+
+    movement.velocity = glm::reflect(movement.velocity, normal);
+    movement.translacio += normal * penetracion;   // sacarlo del escudo
+    idLanzador = nuevoLanzador;
+    // Sin homing: si no, volvería a girar hacia su objetivo y chocaría otra vez con el escudo
+    etiquetas &= ~ETQ_HOMING;
+    homing = DatosHoming{};
+}
+
 void Hechizo::reset() {
     // Reiniciamos el movimiento a valores nulos/ceros
     movement.translacio = glm::vec3(0.0f);
@@ -177,6 +290,7 @@ void Hechizo::reset() {
     idEntidad = INVALID_ENTITY;   // el id era de ese lanzamiento: al volver al pool deja de valer
     etiquetas = ETQ_NINGUNA;
     rebotesRestantes = 0;
+    homing = DatosHoming{};   // que el siguiente lanzamiento no herede el objetivo
 }
 
 void Hechizo::setDefinition(SpellDefinitionComponent hechizoDatos) {
