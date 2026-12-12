@@ -15,7 +15,7 @@ struct WandTipPose {
     glm::vec3 direction;
 };
 
-// Evalua solo los antepasados de la malla rigida, con el mismo clip que Animator.
+// Evalua la cadena del nodo rigido o del hueso de la varita con el mismo clip que Animator.
 class WandCastPose {
 public:
     static std::optional<WandCastPose> find(std::shared_ptr<const ImportedModel> model,

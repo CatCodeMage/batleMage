@@ -1,4 +1,5 @@
 #include "ParticleSystem.h"
+#include "logica/ValidacionParticulas.h"
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -12,30 +13,6 @@
 
 namespace bm::particles {
 namespace {
-
-bool isFinite(const glm::vec3& value) {
-    return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
-}
-
-bool isValidColor(const glm::vec4& color) {
-    return isFinite(glm::vec3(color)) && color.a >= 0.0f && color.a <= 1.0f;
-}
-
-bool isNonnegative(float value) {
-    return std::isfinite(value) && value >= 0.0f;
-}
-
-bool isValidStyle(const ParticleStyle& style) {
-    return isNonnegative(style.particlesPerSecond) &&
-        isNonnegative(style.sway) &&
-        style.textureFrames >= 1 && style.textureFrames <= 32 &&
-        style.minLifeTicks > 0 && style.maxLifeTicks >= style.minLifeTicks &&
-        isNonnegative(style.minSpeed) && isNonnegative(style.maxSpeed) && style.maxSpeed >= style.minSpeed &&
-        isNonnegative(style.coneAngleRadians) && style.coneAngleRadians <= glm::pi<float>() &&
-        isFinite(style.direction) && isFinite(style.acceleration) &&
-        isNonnegative(style.startSize) && isNonnegative(style.endSize) &&
-        isValidColor(style.startColor) && isValidColor(style.endColor);
-}
 
 // Mezcla SplitMix64 con enteros de ancho fijo para evitar un estado aleatorio global.
 std::uint64_t mixBits(std::uint64_t value) {
@@ -63,7 +40,7 @@ struct Random {
 };
 
 glm::vec3 unitDirection(const glm::vec3& direction, const glm::vec3& fallback) {
-    if (!isFinite(direction)) return fallback;
+    if (!detalle::esFinito(direction)) return fallback;
     const float scale = std::max({std::abs(direction.x), std::abs(direction.y), std::abs(direction.z)});
     if (scale == 0.0f) return fallback;
     return glm::normalize(direction / scale);
@@ -77,7 +54,7 @@ ParticleSystem::ParticleSystem(std::size_t capacity) : capacity_(capacity) {
 
 void ParticleSystem::setStyles(ParticleStyleCatalog styles) {
     for (const auto& [id, style] : styles) {
-        if (!isValidStyle(style)) throw std::invalid_argument("Estilo de particulas invalido: " + std::to_string(id));
+        if (!detalle::estiloValido(style)) throw std::invalid_argument("Estilo de particulas invalido: " + std::to_string(id));
     }
     styles_ = std::move(styles);
     reset();
@@ -123,7 +100,7 @@ void ParticleSystem::step(const ParticleFrame& frame, int tick, int ticksPerSeco
     // Dentro de cada grupo se respeta el orden del fotograma.
     const auto spawnBurst = [&](const ParticleBurst& burst) {
         const auto style = styles_.find(burst.styleId);
-        if (style == styles_.end() || !isFinite(burst.position)) return;
+        if (style == styles_.end() || !detalle::esFinito(burst.position)) return;
         spawn(burst.styleId, style->second, burst.position, burst.position, burst.direction,
               burst.count, makeEmissionKey(burst.seed, burst.eventId, tick, true));
     };
@@ -143,7 +120,7 @@ void ParticleSystem::step(const ParticleFrame& frame, int tick, int ticksPerSeco
         }
 
         const auto style = styles_.find(emitter.styleId);
-        if (style == styles_.end() || emitter.startTick < 0 || emitter.startTick > tick || !isFinite(emitter.position)) continue;
+        if (style == styles_.end() || emitter.startTick < 0 || emitter.startTick > tick || !detalle::esFinito(emitter.position)) continue;
 
         glm::vec3 previousPosition = emitter.position;
         if (active == activeEmitters_.end()) {

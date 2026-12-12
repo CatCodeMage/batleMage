@@ -276,6 +276,42 @@ void testExplosionScene() {
     require(system.particles().empty(), "burst particles expire");
 }
 
+void testReplayEndsWithLiveParticles() {
+    using namespace presets;
+    ParticleSystem system;
+    system.setStyles(makeAmbientCombatCatalog());
+    ParticlePlayback playback(system);
+    std::vector<ParticleFrame> frames(2);
+    frames[0].emitters.push_back({.emitterId = 1, .styleId = FireBallTrailCinders, .seed = 31});
+    frames[1].emitters = frames[0].emitters;
+    frames[1].bursts = {{.eventId = 2, .styleId = GroundResidualFlame, .count = 1, .seed = 23},
+                       {.eventId = 3, .styleId = GroundResidualEmber, .count = 1, .seed = 59},
+                       {.eventId = 4, .styleId = AmbientPollen, .count = 1, .seed = 73}};
+    frames[1].mist = AmbientMistState{{-5, 0, -5}, {5, 1, 5}, {0, 0, 0}, .5f};
+    playback.setFrames(frames, 60);
+    playback.seek(1);
+    const auto last = snapshot(system);
+    require(last.size() > 3, "the last tick retains bursts and particles from a continuous emitter");
+    for (int i = 0; i < 3; ++i) {
+        playback.seek(900);
+        require(playback.currentTick() == 1 && sameParticles(last, system.particles()) &&
+            playback.mist() && playback.mist()->intensity == .5f, "the last tick clamps time and emissions");
+        playback.seek(0);
+        require(!playback.mist(), "rewind discards the last tick's mist");
+        playback.seek(1);
+        require(sameParticles(last, system.particles()), "rewinding after the end is deterministic");
+        playback.reset();
+        require(system.particles().empty() && !playback.mist(), "reset clears the final state");
+        playback.seek(1);
+        require(sameParticles(last, system.particles()), "restart reconstructs the continuous emitter");
+        playback.setFrames(std::vector<ParticleFrame>(1), 60);
+        playback.seek(0);
+        require(system.particles().empty() && !playback.mist(), "a new replay starts clean");
+        playback.setFrames(frames, 60);
+        playback.seek(1);
+    }
+}
+
 }
 
 int main() {
@@ -288,7 +324,22 @@ int main() {
         testOneTickLifeAndBurstPriority();
         testReplayAndSeeds();
         testExplosionScene();
-        std::cout << "8 CPU particle tests passed\n";
+        testReplayEndsWithLiveParticles();
+        for (const bool invalidBlend : {true, false}) {
+            ParticleSystem system;
+            auto styles = presets::makeCatalog();
+            auto& style = styles.at(presets::Fire);
+            if (invalidBlend) style.blend = static_cast<ParticleBlend>(99);
+            else style.emission = static_cast<ParticleEmission>(99);
+            bool rejected = false;
+            try {
+                system.setStyles(std::move(styles));
+            } catch (const std::invalid_argument&) {
+                rejected = true;
+            }
+            require(rejected, "Invalid style enums are rejected by the CPU entry point");
+        }
+        std::cout << "10 CPU particle tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

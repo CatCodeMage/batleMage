@@ -182,17 +182,18 @@ void EfectosParticulasCombate::registrarDescargas() {
 }
 
 void EfectosParticulasCombate::alLanzarHechizo(const DatosHechizoParticulas& hechizo) {
-    efectoHechizo({Fase::Lanzamiento, hechizo});
+    if (hechizo.nombre != "fire_ball") return;
+    iniciarEstelaBolaDeFuego(hechizo);
+    // Guardamos el origen del proyectil hasta conocer la pose visible de este mismo tick.
+    descargasPendientes_.push_back({hechizo.lanzador, hechizo.posicion, hechizo.direccion});
 }
 
 void EfectosParticulasCombate::actualizarHechizo(const DatosHechizoParticulas& hechizo) {
     if (hechizo.nombre == "fire_ball") actualizarEstelaBolaDeFuego(hechizo);
-    efectoHechizo({Fase::Vuelo, hechizo});
 }
 
-void EfectosParticulasCombate::alFinalizarHechizo(const DatosHechizoParticulas& hechizo, MotivoFinHechizo motivo) {
+void EfectosParticulasCombate::alFinalizarHechizo(const DatosHechizoParticulas& hechizo, MotivoFinHechizo) {
     if (hechizo.nombre == "fire_ball") detenerEstelaBolaDeFuego(hechizo.instancia);
-    efectoHechizo({Fase::Fin, hechizo, nullptr, motivo});
 }
 
 void EfectosParticulasCombate::alImpactarPersonaje(const DatosImpactoParticulas& impacto) {
@@ -203,50 +204,16 @@ void EfectosParticulasCombate::alImpactarPersonaje(const DatosImpactoParticulas&
     });
     if (danio != daniosPendientes_.end())
         danio->contacto = ContactoDanio{impacto.posicion, impacto.normal};
-    efectoHechizo({Fase::ImpactoPersonaje, impacto.hechizo, &impacto});
 }
 
-void EfectosParticulasCombate::alImpactarAsset(const DatosImpactoParticulas& impacto, std::string_view tipoAsset) {
-    efectoHechizo({Fase::ImpactoAsset, impacto.hechizo, &impacto, std::nullopt, tipoAsset});
-}
+void EfectosParticulasCombate::alImpactarAsset(const DatosImpactoParticulas&, std::string_view) {}
 
 void EfectosParticulasCombate::alImpactarSuelo(const DatosImpactoParticulas& impacto) {
     efectoContactoSuelo(impacto, false);
-    efectoHechizo({Fase::ImpactoSuelo, impacto.hechizo, &impacto});
 }
 
 void EfectosParticulasCombate::alRebotarHechizo(const DatosImpactoParticulas& impacto) {
     efectoContactoSuelo(impacto, true);
-    efectoHechizo({Fase::Rebote, impacto.hechizo, &impacto});
-}
-
-void EfectosParticulasCombate::efectoHechizo(const Evento& evento) {
-    const auto nombre = evento.hechizo.nombre;
-    if (nombre == "fire_ball" && evento.fase == Fase::Lanzamiento) {
-        const auto& hechizo = evento.hechizo;
-        iniciarEstelaBolaDeFuego(hechizo);
-        // Guardamos el origen del proyectil hasta conocer la pose visible de este mismo tick.
-        descargasPendientes_.push_back({hechizo.lanzador, hechizo.posicion, hechizo.direccion});
-        return;
-    }
-    if (nombre == "fire_ball" && evento.fase == Fase::ImpactoPersonaje) {
-        impactoBolaDeFuego(*evento.impacto);
-        return;
-    }
-
-    // El catalogo de combate no distingue tierra, arcano ni veneno como elementos.
-    if (nombre == "earth_spike") return efectoTierra(evento);
-    if (nombre == "arcane_ray" || nombre == "arcane_nova") return efectoArcano(evento);
-    if (nombre == "poison_cloud" || nombre == "poison_bomb") return efectoVeneno(evento);
-
-    switch (evento.hechizo.elemento) {
-    case ElementType::Fire:      return efectoFuego(evento);
-    case ElementType::ICE:       return efectoHielo(evento);
-    case ElementType::Lightning: return efectoElectrico(evento);
-    case ElementType::Wind:      return efectoViento(evento);
-    case ElementType::Water:     return efectoAgua(evento);
-    case ElementType::Physical:  return efectoFisico(evento);
-    }
 }
 
 void EfectosParticulasCombate::lanzamientoBolaDeFuego(const DescargaBolaDeFuego& descarga, bool destello) {
@@ -306,21 +273,6 @@ void EfectosParticulasCombate::detenerEstelaBolaDeFuego(EntityId instancia) {
     gestor_.detenerEmisor(it->second.chispas);
     estelasBolaDeFuego_.erase(it);
 }
-
-// Cada familia recibe la fase y la identidad del hechizo para poder definir efectos distintos.
-// TODO: Definir las particulas de cada familia y fase.
-void EfectosParticulasCombate::efectoFuego(const Evento&) {}
-void EfectosParticulasCombate::efectoHielo(const Evento&) {}
-void EfectosParticulasCombate::efectoElectrico(const Evento&) {}
-void EfectosParticulasCombate::efectoTierra(const Evento&) {}
-void EfectosParticulasCombate::efectoViento(const Evento&) {}
-void EfectosParticulasCombate::efectoAgua(const Evento&) {}
-void EfectosParticulasCombate::efectoFisico(const Evento&) {}
-void EfectosParticulasCombate::efectoArcano(const Evento&) {}
-void EfectosParticulasCombate::efectoVeneno(const Evento&) {}
-
-// TODO: Definir el impacto de fire_ball contra un personaje.
-void EfectosParticulasCombate::impactoBolaDeFuego(const DatosImpactoParticulas&) {}
 
 void EfectosParticulasCombate::alRecibirDanio(const DatosVidaParticulas& cambio, RitmoDanio ritmo,
                                              const glm::vec3& frente) {

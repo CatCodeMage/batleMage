@@ -11,6 +11,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 
 namespace {
 
@@ -54,6 +55,83 @@ void checkPose(const char* path, double duration) {
             previous = pose.position;
         }
         check(distance > .5f, "The visible first 18 ticks move the wand");
+    }
+}
+
+void checkSkinnedWands() {
+    struct Reference {
+        const char* model;
+        int variant;
+        const char* bone;
+        glm::vec4 tip;
+        glm::vec4 grip;
+    };
+    // Centros de los extremos del GLB medidos en coordenadas POSITION mediante
+    // el eje principal de sus vertices. La referencia usa las matrices de render.
+    const Reference references[] = {
+        {"maga_kaykit", 1, "hand.r",
+            {-1.17669934f, 0.857270982f, -0.181639307f, 1.0f}, {-0.570717592f, 0.733744239f, 0.0193492054f, 1.0f}},
+        {"maga_kaykit", 2, "hand.r",
+            {-1.17964754f, 0.859303167f, -0.181830977f, 1.0f}, {-0.582755001f, 0.697903785f, 0.0269572087f, 1.0f}},
+        {"maga_kaykit", 3, "hand.r",
+            {-1.17728348f, 0.85773695f, -0.180957505f, 1.0f}, {-0.569186865f, 0.729098592f, 0.0126096516f, 1.0f}},
+        {"maga_kaykit", 4, "hand.r",
+            {-1.10885392f, 0.86383392f, -0.152286901f, 1.0f}, {-0.508364913f, 0.71010287f, 0.0356506202f, 1.0f}},
+        {"scarlet_mage", 1, "J_Bip_R_Hand",
+            {-1.175242f, 1.49122087f, -0.200198956f, 1.0f}, {-0.573934938f, 1.34666465f, 0.000797068516f, 1.0f}},
+        {"scarlet_mage", 2, "J_Bip_R_Hand",
+            {-1.17811835f, 1.49334763f, -0.200397777f, 1.0f}, {-0.587187826f, 1.31125046f, 0.00838253154f, 1.0f}},
+        {"scarlet_mage", 3, "J_Bip_R_Hand",
+            {-1.17580625f, 1.49172329f, -0.199515848f, 1.0f}, {-0.57257225f, 1.34195002f, -0.00593406631f, 1.0f}},
+        {"scarlet_mage", 4, "J_Bip_R_Hand",
+            {-1.10571747f, 1.50055988f, -0.164590026f, 1.0f}, {-0.510956748f, 1.32597217f, 0.02330858f, 1.0f}},
+        {"trump", 1, "DEF-hand.R",
+            {-1.10006089f, 0.810829049f, -0.119768578f, 1.0f}, {-0.539555873f, 1.07857391f, 0.0726186466f, 1.0f}},
+        {"trump", 2, "DEF-hand.R",
+            {-1.10359949f, 0.810723911f, -0.120088358f, 1.0f}, {-0.527492042f, 1.0428346f, 0.0803418697f, 1.0f}},
+        {"trump", 3, "DEF-hand.R",
+            {-1.10080153f, 0.810879709f, -0.119110613f, 1.0f}, {-0.535589127f, 1.07562474f, 0.0659367873f, 1.0f}},
+        {"trump", 4, "DEF-hand.R",
+            {-1.11512855f, 0.832212677f, -0.108409229f, 1.0f}, {-0.540880442f, 1.0726377f, 0.0704236721f, 1.0f}},
+    };
+    for (const auto& reference : references) {
+        const std::string variant = std::to_string(reference.variant);
+        const auto path = dataPath(std::string("posibleProyecto/assets/") + reference.model +
+            "_varita" + variant + ".glb");
+        auto model = std::make_shared<const ImportedModel>(AssimpModelLoader::load(path));
+        const auto wand = WandCastPose::find(model, "cast_spell");
+        check(wand.has_value() && wand->durationSeconds() > 0, "Skinned wand and cast clip");
+        const auto mesh = std::ranges::find_if(model->meshes, [&](const ImportedMesh& part) {
+            return model->nodes.at(part.attachedNode).name == "Varita_" + variant;
+        });
+        check(mesh != model->meshes.end() && mesh->bones.size() == 1, "Wand mesh has one bone");
+        check(model->nodes.at(mesh->bones.front().nodeIndex).name == reference.bone, "Wand follows the right hand");
+        const auto clip = std::ranges::find(model->clips, "cast_spell", &ImportedClip::name);
+        const auto meshIndex = static_cast<std::size_t>(mesh - model->meshes.begin());
+        Animator animator(std::make_shared<Skeleton>(model));
+        animator.play(std::make_shared<AnimationClip>(model, clip - model->clips.begin()), false);
+        float maxError = 0.0f;
+        float minAlignment = 1.0f;
+        for (const float yaw : {0.0f, 1.57f, -2.40f}) {
+            const auto world = Transform{{4, 1, -3}, {0, yaw, 0}, {1.1f, 1.2f, .9f}}.toMatrix();
+            for (int tick = 0; tick <= std::ceil(60.0 * wand->durationSeconds()); ++tick) {
+                const double seconds = tick / 60.0;
+                animator.setTime(seconds);
+                const auto rendered = world * animator.meshTransform(meshIndex) * animator.boneMatrices(meshIndex)[0];
+                const auto pose = wand->sample(seconds, world);
+                const float error = glm::length(pose.position - glm::vec3(rendered * reference.tip));
+                const float alignment = glm::dot(pose.direction,
+                    glm::normalize(glm::vec3(rendered * (reference.tip - reference.grip))));
+                check(std::isfinite(error) && std::isfinite(alignment), "Skinned wand pose must be finite");
+                maxError = (std::max)(maxError, error);
+                minAlignment = (std::min)(minAlignment, alignment);
+            }
+        }
+        const float maxDegrees = glm::degrees(std::acos(std::clamp(minAlignment, -1.0f, 1.0f)));
+        std::cout << reference.model << ' ' << variant << " max error " << maxError << ", "
+                  << maxDegrees << " degrees\n";
+        check(maxError < .002f, "Skinned wand tip matches rendered geometry");
+        check(maxDegrees < 2.0f, "Skinned wand direction matches rendered geometry");
     }
 }
 
@@ -190,6 +268,7 @@ int main() {
     try {
         checkPose("posibleProyecto/assets/mago_fuego_varita1.glb", 5.0 / 3.0);
         checkPose("posibleProyecto/assets/maga_hielo_varita1.glb", 4.0 / 3.0);
+        checkSkinnedWands();
         checkShotEvents();
         checkPlayback();
         checkFireBallRelease();

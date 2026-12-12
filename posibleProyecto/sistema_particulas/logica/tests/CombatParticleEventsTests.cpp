@@ -4,10 +4,14 @@
 #include "../../ParticlePlayback.h"
 #include "../../ParticleSystem.h"
 #include "CombatManager.h"
+#include "Paths.h"
+#include "skeleton_animation/AssimpModelLoader.h"
 #include "hechizosGestor.h"
 #include "personaje.h"
 
 #include <algorithm>
+#include <cmath>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -240,6 +244,45 @@ void probarImpactosSuelo() {
         "El retroceso reconstruye el suelo de forma determinista");
 }
 
+void probarModelosDePisadas() {
+    using namespace bm;
+    struct Marcha {
+        const char* modelo;
+        int ticks;
+        int primerApoyo;
+    };
+    constexpr Marcha marchas[] = {
+        {"demonio", 80, 6}, {"elaina", 0, 0}, {"kaykit", 100, 16},
+        {"maga_arcano", 80, 12}, {"maga_fuego", 80, 12}, {"maga_hielo", 80, 12},
+        {"maga_tierra", 80, 12}, {"maga_veneno", 80, 12},
+        {"mago_arcano", 100, 16}, {"mago_fuego", 100, 16}, {"mago_hielo", 100, 16},
+        {"mago_tierra", 100, 16}, {"mago_veneno", 100, 16},
+        {"scarlet_mage", 100, 16}, {"trump", 80, 12},
+    };
+    std::ifstream manifest(dataPath("db/assets.json"));
+    const auto assets = nlohmann::json::parse(manifest);
+    for (const auto& marcha : marchas) {
+        const auto& asset = assets.at(marcha.modelo);
+        const auto path = dataPath(asset.at("path").get<std::string>());
+        const auto model = std::make_shared<const anim::ImportedModel>(anim::AssimpModelLoader::load(path));
+        const auto steps = particles::PisadasAnimadas::leer(model, asset.at("animations").at("move").get<std::string>());
+        const auto failed = [&](const char* reason) {
+            throw std::runtime_error(std::string(marcha.modelo) + ": " + reason);
+        };
+        if (marcha.ticks == 0) {
+            if (steps) failed("Un clip sin ciclo de marcha no genera apoyos");
+            continue;
+        }
+        if (!steps || std::abs(steps->duracion * 60 - marcha.ticks) > 0.01)
+            failed("Duracion del ciclo de marcha inesperada");
+        const auto& [first, second] = steps->apoyos;
+        if (std::abs(first.segundos * 60 - marcha.primerApoyo) > 0.01 ||
+            std::abs(second.segundos * 60 - marcha.primerApoyo - marcha.ticks / 2) > 0.01 ||
+            !(first.posicionLocal.x * second.posicionLocal.x < 0))
+            failed("Los dos apoyos deben alternar entre pies en los instantes medidos");
+    }
+}
+
 void probarPisadas() {
     using namespace bm::particles;
     GestorParticulasLogica gestor(presets::makeCombatCatalog());
@@ -402,6 +445,7 @@ int main() {
         probarVida();
         probarEventosSinEfectoPropio();
         probarImpactosSuelo();
+        probarModelosDePisadas();
         probarPisadas();
         probarCuracion();
         probarDescargaBolaDeFuego();

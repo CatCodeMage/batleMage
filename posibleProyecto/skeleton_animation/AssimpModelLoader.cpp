@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -316,6 +317,14 @@ ImportedModel AssimpModelLoader::load(const std::filesystem::path& file) {
                                    aiProcess_ValidateDataStructure;
 
     const aiScene* scene = importer.ReadFile(file.string(), flags);
+    // Assimp 5.4 pone specularColorTexture en el indice 1 aun cuando el 0
+    // esta vacio. Su validador rechaza esa combinacion, que glTF permite.
+    // Este importador solo usa la textura de albedo y valida mallas y huesos al copiarlos.
+    if (!scene && file.extension() == ".glb" &&
+        std::string_view(importer.GetErrorString()) ==
+            "Validation failed: Specular #1 is set, but there are only 1 Specular textures") {
+        scene = importer.ReadFile(file.string(), flags & ~aiProcess_ValidateDataStructure);
+    }
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
         throw importError(file, importer.GetErrorString());
     }

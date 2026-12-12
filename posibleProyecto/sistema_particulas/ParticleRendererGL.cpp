@@ -119,8 +119,12 @@ void main() {
     const int steps = 6;
     float stepLength = (end - begin) / float(steps);
     vec3 point = uEye + rayDir * (begin + 0.5 * stepLength);
+    const float maxOpacity = 0.72;
+    const float extinction = 1.37;
+    // Las muestras restantes no cambian la opacidad una vez alcanzado el limite.
+    float saturatedColumn = -log(1.0 - maxOpacity) / (extinction * stepLength);
     float column = 0.0;
-    for (int i = 0; i < steps; ++i) {
+    for (int i = 0; i < steps && column < saturatedColumn; ++i) {
         vec3 uvw = (point - uMin) / (uMax - uMin);
         vec2 edge = smoothstep(vec2(0), vec2(0.12), min(uvw.xz, 1.0 - uvw.xz));
         vec2 world = point.xz - uDrift;
@@ -132,7 +136,7 @@ void main() {
         column += edge.x * edge.y * vertical * density;
         point += rayDir * stepLength;
     }
-    float opacity = uIntensity * min(0.72, 1.0 - exp(-1.37 * column * stepLength));
+    float opacity = uIntensity * min(maxOpacity, 1.0 - exp(-extinction * column * stepLength));
     fragmentColor = vec4(0.61, 0.71, 0.75, opacity);
 }
 )GLSL";

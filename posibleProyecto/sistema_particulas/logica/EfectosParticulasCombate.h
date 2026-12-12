@@ -139,23 +139,12 @@ private:
     };
     void detenerLanzamiento(const LanzamientoVarita& lanzamiento);
 
-    enum class Fase { Lanzamiento, Vuelo, ImpactoPersonaje, ImpactoAsset, ImpactoSuelo, Rebote, Fin };
-    struct Evento {
-        Fase fase;
-        const DatosHechizoParticulas& hechizo;
-        const DatosImpactoParticulas* impacto = nullptr;
-        std::optional<MotivoFinHechizo> motivo = std::nullopt;
-        std::string_view tipoAsset{};
-    };
-
-    void efectoHechizo(const Evento& evento);
     struct DescargaBolaDeFuego {
         EntityId lanzador;
         glm::vec3 origen;
         glm::vec3 direccion;
     };
     void lanzamientoBolaDeFuego(const DescargaBolaDeFuego& descarga, bool destello);
-    void impactoBolaDeFuego(const DatosImpactoParticulas& impacto);
     struct EstelaBolaDeFuego {
         EmitterId brasas = 0;
         EmitterId chispas = 0;
@@ -164,15 +153,6 @@ private:
     void iniciarEstelaBolaDeFuego(const DatosHechizoParticulas& hechizo);
     void actualizarEstelaBolaDeFuego(const DatosHechizoParticulas& hechizo);
     void detenerEstelaBolaDeFuego(EntityId instancia);
-    void efectoFuego(const Evento& evento);
-    void efectoHielo(const Evento& evento);
-    void efectoElectrico(const Evento& evento);
-    void efectoTierra(const Evento& evento);
-    void efectoViento(const Evento& evento);
-    void efectoAgua(const Evento& evento);
-    void efectoFisico(const Evento& evento);
-    void efectoArcano(const Evento& evento);
-    void efectoVeneno(const Evento& evento);
 
     GestorParticulasLogica& gestor_;
     std::vector<FocoSuelo> focosSuelo_;
