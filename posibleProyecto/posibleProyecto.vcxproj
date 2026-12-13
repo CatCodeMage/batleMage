@@ -400,6 +400,7 @@
     <ClInclude Include="..\src\logica\asset.h" />
     <ClInclude Include="..\src\logica\luz.h" />
     <ClInclude Include="..\src\logica\mapa.h" />
+    <ClInclude Include="..\src\ZonaReplay.h" />
     <ClInclude Include="AudioManager.hpp" />
     <ClInclude Include="AudioMixer.h" />
     <ClInclude Include="CameraPath.h" />

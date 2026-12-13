@@ -111,7 +111,13 @@ private:
     void printSpellsInFlight() const;
 
     void applySpellHits();
+
     bool tryBlockWithEnemyFireWall(Hechizo& spell);
+    void applyZoneDamage();
+    void applyCasterEffects();
+    void recordZoneEntities(nlohmann::json& frame) const;
+    bool isTouchingZone(const EfectoZona& zone, const Personaje& player);
+    void damageFromZone(const EfectoZona& zone, size_t playerIndex);
     bool tryHitAnyPlayer(Hechizo& spell);
     void notificarProyectil(EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto);
     void notificarZona(EventoZona evento, const EfectoZona& zona);

@@ -1,5 +1,6 @@
 #include "CombatSimulation.h"
 #include "Transform.h"
+#include "ZonaReplay.h"
 #include "sistema_particulas/logica/ConfiguracionAmbiente.h"
 #include "sistema_particulas/logica/ParticleJson.h"
 #include <algorithm>
@@ -470,6 +471,8 @@ void CombatSimulation::step()
     m_spells.update(SECONDS_PER_TICK);
 
     applySpellHits();
+    applyZoneDamage();
+    applyCasterEffects();
 
     ++m_tick;
 
@@ -716,6 +719,123 @@ bool CombatSimulation::tryBlockWithEnemyFireWall(Hechizo& spell)
     recordImpactVFX(spellName, hitPos, wallHit.normal, CombatManager::duracionImpactoVFX(spellName));
     m_spells.destroySpell(&spell);
     return true;
+}
+
+// Embudo: a una altura h sobre la punta, su radio es radioArriba * h / altura.
+// La punta va en el suelo, igual que el cuerpo de colliderOf: el tornado nace a la "y" del mago (1 en el JSON),
+// y medido desde ahi el embudo apenas mide 0,25 a la altura de la cabeza y no tocaria a nadie.
+// Se mide en la parte mas alta del mago que queda dentro, que es donde el embudo es mas ancho
+static bool isInsideTornado(const EfectoZona& zone, const Tornado& tornado, const CylinderCollider& body)
+{
+    const float tipHeight = GROUND_HEIGHT;
+    const float feetAboveTip = body.center.y - body.halfHeight - tipHeight;
+    const float headAboveTip = body.center.y + body.halfHeight - tipHeight;
+    const bool overlapsVertically = headAboveTip >= 0.0f && feetAboveTip <= tornado.altura;
+    if (!overlapsVertically) return false;
+
+    const float highestPointInside = std::min(headAboveTip, tornado.altura);
+    const float funnelRadius = tornado.radioArriba * zone.escalaActual() * highestPointInside / tornado.altura;
+    const float horizontalDistance = glm::length(glm::vec2(body.center.x - zone.posicion.x, body.center.z - zone.posicion.z));
+    return horizontalDistance <= funnelRadius + body.radius;
+}
+
+// La caja crece de ancho y de largo como en CombatManager::detectarBloqueoMuroEnemigo
+bool CombatSimulation::isTouchingZone(const EfectoZona& zone, const Personaje& player)
+{
+    const CylinderCollider body = colliderOf(player);
+    const float scale = zone.escalaActual();
+    if (const Esfera* sphere = std::get_if<Esfera>(&zone.datos.forma))
+        return m_collisionManager.checkCollision(SphereCollider{ zone.posicion, sphere->radio * scale }, body);
+    if (const Caja* box = std::get_if<Caja>(&zone.datos.forma))
+        return m_collisionManager.checkCollision(
+            BoxZoneCollider{ zone.posicion, zone.direccion, box->ancho * scale, box->alto, box->largo * scale }, body);
+    if (const Cono* cone = std::get_if<Cono>(&zone.datos.forma))
+        return m_collisionManager.checkCollision(
+            ConeCollider{ zone.posicion, zone.direccion, cone->alcance * scale, cone->angulo, cone->altura }, body);
+    if (const Tornado* tornado = std::get_if<Tornado>(&zone.datos.forma))
+        return isInsideTornado(zone, *tornado, body);
+    return false;
+}
+
+// Con las reglas de dano de CombatManager (crearDamage: el fisico pega un 25 % mas).
+// Solo el golpe unico enseña el modelo "hit": en una zona periodica el mago parpadearia sin parar
+void CombatSimulation::damageFromZone(const EfectoZona& zone, size_t playerIndex)
+{
+    Personaje& player = *m_players[playerIndex];
+    SpellDefinitionComponent definition = m_spells.getCatalogoHechizos().at(zone.carga.idHechizo).definition;
+    definition.damage = zone.carga.dano;   // ya con los modificadores de la varita
+    const float damage = m_combat.crearDamage(definition).getAmount();
+    const bool hitsPeriodically = zone.datos.intervaloDano > 0.0f;
+    player.recibirDano(damage, INVALID_ENTITY, hitsPeriodically ? RitmoDanio::Periodico : RitmoDanio::Directo);
+    if (!hitsPeriodically) m_hitFrames[playerIndex] = HIT_EFFECT_FRAMES;
+    ++m_hitsLandedByCaster[zone.idLanzador];
+    if (isRecordingReplay())
+        std::cout << "[Zona] " << definition.name << " dana al jugador " << player.getId() << ": " << damage << '\n';
+}
+
+// Las zonas activas danan a los rivales que tocan: una vez a cada mago,
+// o a todos los que esten dentro cada intervaloDano segundos
+void CombatSimulation::applyZoneDamage()
+{
+    for (EfectoZona& zone : m_spells.getEfectosZona())
+    {
+        const bool hurts = zone.carga.dano > 0.0f;   // arcane_shield no hace dano: solo refleja
+        if (!hurts) continue;
+        const bool hitsPeriodically = zone.datos.intervaloDano > 0.0f;
+        const bool isTimeToHit = !hitsPeriodically || zone.tiempo >= zone.proximoGolpe;
+        if (!isTimeToHit) continue;
+
+        for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
+        {
+            const Personaje& player = *m_players[playerIndex];
+            const bool isTarget = isAlive(player) && player.getId() != zone.idLanzador;
+            if (!isTarget) continue;
+            if (!hitsPeriodically && zone.haGolpeado(player.getId())) continue;
+            if (!isTouchingZone(zone, player)) continue;
+
+            damageFromZone(zone, playerIndex);
+            if (!hitsPeriodically) zone.marcarGolpeado(player.getId());
+        }
+        if (hitsPeriodically) zone.proximoGolpe += zone.datos.intervaloDano;
+    }
+}
+
+// Hechizos que el mago se lanza a si mismo (healing, self_heal): dano negativo = cura.
+// Se vacian cada tick para que una cura no se aplique dos veces
+void CombatSimulation::applyCasterEffects()
+{
+    for (const EfectoSobreLanzador& effect : m_spells.getEfectosSobreLanzador())
+    {
+        const bool heals = effect.carga.dano < 0.0f;
+        if (!heals) continue;
+        for (const std::unique_ptr<Personaje>& player : m_players)
+        {
+            if (player->getId() != effect.idLanzador) continue;
+            const float healing = -effect.carga.dano;
+            player->aumentarVida(healing);
+            if (isRecordingReplay())
+                std::cout << "[Cura] jugador " << player->getId() << " se cura " << healing
+                << ", vida " << player->getVida() << '\n';
+        }
+    }
+    m_spells.limpiarEfectosSobreLanzador();
+}
+
+// Las zonas se dibujan con los modelos provisionales de PruebaHechizos (ZonaReplay.h).
+// El meteorito ya dibuja su explosion en IceLanceVFX, y el tornado va con la punta
+// en el suelo, igual que su dano (isInsideTornado)
+void CombatSimulation::recordZoneEntities(json& frame) const
+{
+    for (const EfectoZona& zone : m_spells.getEfectosZona())
+    {
+        const std::string& spellName = m_spells.getCatalogoHechizos().at(zone.carga.idHechizo).definition.name;
+        if (spellName == "meteor") continue;
+        EfectoZona drawnZone = zone;
+        if (std::holds_alternative<Tornado>(zone.datos.forma)) drawnZone.posicion.y = GROUND_HEIGHT;
+        const ZonaReplay entity = entidadDeZona(drawnZone, m_spells);
+        const float yaw = entity.giroX != 0.0f ? 0.0f : yawOf(zone.direccion);   // con giro en X el cono es simetrico
+        frame.push_back(replaySpellEntity(entity.posicion, entity.giroX, yaw, entity.nombre.c_str()));
+    }
 }
 
 // pushOutOfCircle da penetration = radio del obstaculo + SPELL_HIT_RADIUS - distancia al eje,
@@ -969,6 +1089,7 @@ void CombatSimulation::recordFrame(bool ending) {
         entry.push_back(json{ { "id", spell->getIdEntidad() } });
         frame.push_back(std::move(entry));
     }
+    recordZoneEntities(frame);
 
     // El indice del replay tambien avanza durante recordEnding(), aunque m_tick no cambie.
     m_efectosParticulas.registrarDescargas();
