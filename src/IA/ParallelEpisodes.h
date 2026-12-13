@@ -2,6 +2,7 @@
 // Solo en Entrenamiento|x64 (OpenMP), como PolicyTrainer y PolicyEvaluator
 #include <exception>
 #include <vector>
+#include <omp.h>
 
 // Llama a playEpisode(i) para cada i de [0, episodeCount), repartiendo entre `threads` hilos (5.4).
 // Una excepcion no puede salir de un bloque OpenMP: se guarda la de cada episodio y se relanza la primera al acabar

@@ -1,0 +1,70 @@
+{
+  "_nota": "TEMPORAL (P4 del entrenamiento desde la app): copia de combat_training.json con un bloque training corto, para probar trainBySelfPlay. Se borra al acabar el P4.",
+  "map": "../db/map.json",
+  "metadata": {
+    "combatType": "1v1",
+    "mode": "simulate"
+  },
+  "wandEvolution": {
+    "outputName": "prueba_p6c",
+    "generations": 3,
+    "populationSize": 24,
+    "episodesPerWand": 96
+  },
+  "training": {
+    "outputName": "prueba_p5b",
+    "updates": 25,
+    "decisionIntervalSeconds": 0.5,
+    "episodesPerBatch": 16,
+    "episodeSeconds": 60
+  },
+  "players": {
+    "player_1": {
+      "position": [ 20, 1, 0 ],
+      "type": "fire_mage",
+      "controller": "rl",
+      "policyFile": "models/battle_mage_rl.bin",
+      "model": "demonio",
+      "wands": [
+        {
+          "nombre": "Varita 1",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [ "ice_lance", "bounce", "double_spell", "fire_ball" ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        }
+      ],
+      "basicSpell": null,
+      "aiWands": true
+    },
+    "player_2": {
+      "position": [ -20, 1, 0 ],
+      "type": "ice_mage",
+      "model": "elaina",
+      "wands": [
+        {
+          "nombre": "Varita 1",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [ "lightning_bolt", "ice_lance", "earth_spike", "wind_blade" ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        }
+      ],
+      "basicSpell": null,
+      "aiWands": false
+    }
+  },
+  "spells": "../db/spells.json"
+}

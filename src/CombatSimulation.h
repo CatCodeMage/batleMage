@@ -19,7 +19,13 @@ class TacticController;
 class PolicyWeights;
 
 // Quien maneja a un mago, segun su "controller" en combat_X.json (4.8)
-enum class ControllerType { StateMachine, TrainedPolicy };
+enum class ControllerType
+{
+    StateMachine,         // "fsm"
+    TrainedPolicy,        // "rl": una red ya entrenada, la de su policyFile
+    NewlyTrainedPolicy    // "train": la red que se acaba de entrenar en la app antes de este combate
+};
+
 struct ControllerChoice
 {
     ControllerType type = ControllerType::StateMachine;
@@ -75,6 +81,13 @@ public:
     bool hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const;
 
     int getHitsLandedBy(int casterId) const;   // hechizos de ese mago que han dado a un rival
+    
+    // Al acabar de entrenar en la app: la red que usan los magos "train". Antes de setup
+    void useNewlyTrainedPolicy(const std::filesystem::path& policyFile);
+
+    // Al acabar de generar varitas en la app: las cartas de cada varita de ese mago ("aiWands": true).
+    // Antes de setup
+    void useEvolvedWands(const std::string& playerName, std::vector<std::vector<std::string>> wandsCards);
 private:
     void recordFrame(bool ending = false);
     std::string describeWinner() const;
@@ -141,11 +154,15 @@ private:
     bm::particles::GestorParticulasLogica m_particulas;
     std::vector<bm::particles::ParticleFrame> m_particleFrames;
 
-    std::vector<Varita> createWands();
-
     std::vector<glm::vec3> playerPositions() const;
     void updatePlayerVelocities(const std::vector<glm::vec3>& positionsBeforeMoving);
     std::vector<glm::vec3> m_playerVelocities;   // lo que se movio cada mago en el ultimo tick, por segundo
 
     std::unordered_map<int, int> m_hitsLandedByCaster;   // id del lanzador -> impactos
+
+    // sin valor: no se ha entrenado nada en esta ejecucion
+    std::optional<std::filesystem::path> m_newlyTrainedPolicyFile;  
+    // player_1 -> cartas de cada varita
+    std::unordered_map<std::string, std::vector<std::vector<std::string>>> m_evolvedWandCardsByPlayer;   
+    std::filesystem::path policyFileFor(const ControllerChoice& choice) const;
 }; 

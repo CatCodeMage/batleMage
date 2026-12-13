@@ -30,6 +30,12 @@ struct TrainingSettings
 
 TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile);
 
+// El ritmo con el que se entreno una red viaja con ella: policy_info.json en la misma carpeta que su .bin
+void writePolicyInfo(const std::filesystem::path& policyFolder, const TrainingSettings& settings);
+
+// Cada cuantos ticks decide la red de policyFile, segun el policy_info.json de su carpeta
+int ticksPerDecisionOf(const std::filesystem::path& policyFile);
+
 // Cartas de la primera varita de cada lado (4.9). Vacias: la varita del JSON
 struct WandCardOverrides
 {

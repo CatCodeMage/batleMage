@@ -9,6 +9,7 @@
 #include <format>
 #include <iostream>
 #include <deque>
+#include <atomic>
 
 namespace
 {
@@ -394,23 +395,42 @@ namespace
 
     // Se reescribe en cada generacion por el mismo motivo
     void writeBestWands(const std::filesystem::path& bestWandsFile, int generation,
-        const std::vector<ScoredWand>& rankedWands, int wandCount, const std::deque<WandGenome>& hallOfFame)
+        const std::vector<ScoredWand>& bestWands, const std::deque<WandGenome>& hallOfFame)
     {
-        nlohmann::json bestWands = nlohmann::json::array();
-        for (int rank = 0; rank < wandCount; ++rank)
-        {
-            const ScoredWand& wand = rankedWands[rank];
-            bestWands.push_back({ { "cards", wand.genome.cards },{ "fitness", wand.fitness },
+        nlohmann::json bestWandsJson = nlohmann::json::array();
+        for (const ScoredWand& wand : bestWands)
+            bestWandsJson.push_back({ { "cards", wand.genome.cards },{ "fitness", wand.fitness },
                 { "wins", wand.result.winFraction },{ "losses", wand.result.lossFraction },
                 { "draws", wand.result.drawFraction } });
-        }
 
         nlohmann::json hallOfFameCards = nlohmann::json::array();
         for (const WandGenome& member : hallOfFame)
             hallOfFameCards.push_back(member.cards);
         std::ofstream out(bestWandsFile);
-        out << nlohmann::json{ { "generation", generation },{ "wands", bestWands },
+        out << nlohmann::json{ { "generation", generation },{ "wands", bestWandsJson },
             { "hallOfFame", hallOfFameCards } }.dump(2) << '\n';
+    }
+
+    // De mejor a peor, saltando las repetidas (mismas cartas en el mismo orden: el orden importa).
+    // Si la generacion tiene pocas varitas distintas, devuelve menos
+    std::vector<ScoredWand> bestDistinctWands(const std::vector<ScoredWand>& rankedWands, int wandCount)
+    {
+        std::vector<ScoredWand> distinctWands;
+        for (const ScoredWand& wand : rankedWands)
+        {
+            if (distinctWands.size() == static_cast<size_t>(wandCount)) break;
+            const bool isRepeated = std::ranges::any_of(distinctWands,
+                [&](const ScoredWand& chosen) { return chosen.genome.cards == wand.genome.cards; });
+            if (!isRepeated) distinctWands.push_back(wand);
+        }
+        return distinctWands;
+    }
+
+    void printBestWands(const std::vector<ScoredWand>& bestWands)
+    {
+        for (size_t rank = 0; rank < bestWands.size(); ++rank)
+            std::cout << std::format("[Varitas IA] {}: aptitud {:+.3f}: {}\n",
+                rank + 1, bestWands[rank].fitness, describeCards(bestWands[rank].genome.cards));
     }
 
     void printGenerationSummary(int generation, size_t rivalCount, const std::vector<ScoredWand>& rankedWands,
@@ -424,8 +444,8 @@ namespace
     }
 }
 
-WandGenome evolveWands(std::shared_ptr<const PolicyWeights> policy, const TrainingSettings& environmentSettings,
-    const WandCardCatalog& catalog, const WandEvolutionSettings& settings)
+std::vector<WandGenome> evolveWands(std::shared_ptr<const PolicyWeights> policy, const TrainingSettings& environmentSettings,
+    const WandCardCatalog& catalog, const WandEvolutionSettings& settings, WandEvolutionProgress& progress)
 {
     std::filesystem::create_directories(settings.outputFolder);
     const std::filesystem::path logFile = settings.outputFolder / "evolution_log.csv";
@@ -440,24 +460,38 @@ WandGenome evolveWands(std::shared_ptr<const PolicyWeights> policy, const Traini
         population.push_back(randomWandGenome(catalog, random));
 
     std::deque<WandGenome> hallOfFame;
-    std::vector<ScoredWand> rankedWands;
+    std::vector<ScoredWand> bestWands;
     for (int generation = 0; generation < settings.generations; ++generation)
     {
+        const bool hasWandsToKeep = !bestWands.empty();   // Parar antes de acabar la primera generacion espera a que acabe
+        if (progress.stopRequested && hasWandsToKeep)
+        {
+            std::cout << "[Varitas IA] parada en la generacion " << generation << " de " << settings.generations << '\n';
+            break;
+        }
+
         const auto startTime = std::chrono::steady_clock::now();
         // Semillas nuevas en cada generacion: ninguna varita gana solo por conocer unos combates concretos
         const unsigned firstEpisodeSeed = FIRST_EVOLUTION_EPISODE_SEED + static_cast<unsigned>(generation * settings.episodesPerWand);
         const std::vector<WandGenome> rivalGenomes = rivalsForGeneration(hallOfFame);
-        rankedWands = evaluatePopulation(population, rivalGenomes, policy, environmentSettings,
+        const std::vector<ScoredWand> rankedWands = evaluatePopulation(population, rivalGenomes, policy, environmentSettings,
             settings.episodesPerWand, firstEpisodeSeed);
         const double elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime).count();
 
+        bestWands = bestDistinctWands(rankedWands, EVOLVED_WANDS_PER_MAGE);
         const GenerationStats stats = summarizeGeneration(rankedWands);
         writeLogLine(log, generation, rankedWands, stats, elapsedSeconds);
-        writeBestWands(settings.outputFolder / "best_wands.json", generation, rankedWands, settings.eliteCount, hallOfFame);
+        writeBestWands(settings.outputFolder / "best_wands.json", generation, bestWands, hallOfFame);
         printGenerationSummary(generation, rivalGenomes.size(), rankedWands, stats, elapsedSeconds);
 
         addToHallOfFame(hallOfFame, rankedWands.front().genome, settings.hallOfFameSize);
         population = nextGeneration(rankedWands, catalog, settings, random);
+        progress.generationsDone = generation + 1;
     }
-    return rankedWands.front().genome;
+
+    printBestWands(bestWands);
+    std::vector<WandGenome> bestGenomes;
+    for (const ScoredWand& wand : bestWands)
+        bestGenomes.push_back(wand.genome);
+    return bestGenomes;
 }

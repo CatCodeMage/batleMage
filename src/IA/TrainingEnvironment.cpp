@@ -36,6 +36,40 @@ TrainingSettings readTrainingSettings(const std::filesystem::path& settingsFile)
     }
 }
 
+namespace
+{
+    constexpr const char* POLICY_INFO_FILE = "policy_info.json";
+}
+
+void writePolicyInfo(const std::filesystem::path& policyFolder, const TrainingSettings& settings)
+{
+    const std::filesystem::path infoFile = policyFolder / POLICY_INFO_FILE;
+    std::ofstream out(infoFile);
+    if (!out)
+        throw std::runtime_error("no se puede escribir " + infoFile.string());
+    out << nlohmann::json{ { "decisionIntervalSeconds", settings.decisionIntervalSeconds } }.dump(2) << '\n';
+}
+
+int ticksPerDecisionOf(const std::filesystem::path& policyFile)
+{
+    const std::filesystem::path infoFile = policyFile.parent_path() / POLICY_INFO_FILE;
+    std::ifstream in(infoFile);
+    if (!in)
+        throw std::runtime_error("no se puede abrir " + infoFile.string()
+            + ": cada red lleva al lado el policy_info.json que escribe trainBySelfPlay");
+
+    TrainingSettings settings;
+    try
+    {
+        settings.decisionIntervalSeconds = nlohmann::json::parse(in).at("decisionIntervalSeconds").get<float>();
+    }
+    catch (const nlohmann::json::exception& error)
+    {
+        throw std::runtime_error(infoFile.string() + ": " + error.what());   // si no, no se sabe que fichero falla
+    }
+    return settings.ticksPerDecision();
+}
+
 TrainingEnvironment::TrainingEnvironment(const TrainingSettings& settings, const RivalPool* rivalPool,
     WandCardOverrides wandCards)
     : m_settings(settings),

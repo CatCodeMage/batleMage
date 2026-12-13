@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include "Paths.h"
 
 namespace
 {
@@ -72,10 +73,27 @@ namespace
     }
 }
 
-void trainBySelfPlay(const SelfPlaySettings& settings, const std::filesystem::path& environmentFile)
+SelfPlaySettings selfPlaySettingsFor(const TrainingRequest& request)
+{
+    SelfPlaySettings settings;
+    settings.updates = request.updates;
+    settings.seed = request.seed;
+    settings.hiddenLayers = request.hiddenLayers;
+    settings.trainer.episodesPerBatch = request.episodesPerBatch;
+    settings.trainer.learningRate = request.learningRate;
+    settings.trainer.entropyWeight = request.entropyWeight;
+    settings.trainer.discount = request.discount;
+    settings.outputFolder = dataPath("models/" + request.outputName);
+    return settings;
+}
+
+int trainBySelfPlay(const SelfPlaySettings& settings, const TrainingSettings& environmentSettings,
+    const std::atomic<bool>& stopRequested)
 {
     std::filesystem::create_directories(settings.outputFolder);
-    const TrainingSettings environmentSettings = readTrainingSettings(environmentFile);
+    // antes de entrenar: si se para, la red ya lo tiene al lado
+    writePolicyInfo(settings.outputFolder, environmentSettings);   
+
     const std::filesystem::path currentWeights = settings.outputFolder / "current.bin";
     const std::filesystem::path logFile = settings.outputFolder / "training_log.csv";
 
@@ -92,8 +110,11 @@ void trainBySelfPlay(const SelfPlaySettings& settings, const std::filesystem::pa
     std::vector<PolicyPointer> snapshots;   // todas, para la evaluacion; en la reserva solo las maxCopies ultimas
     std::mt19937 random(settings.seed);
     float rewardSinceLastEvaluation = 0.0f;
+    int updatesDone = 0;
     for (int update = 1; update <= settings.updates; ++update)
     {
+        if (stopRequested) break;   // entre actualizaciones, para no dejar current.bin a medias
+
         rewardSinceLastEvaluation += trainer.trainOneBatch(random);
         rivals.setCurrentPolicy(trainer.getPlayingPolicy());   // el rival "actual" juega con los pesos recien actualizados
 
@@ -119,5 +140,8 @@ void trainBySelfPlay(const SelfPlaySettings& settings, const std::filesystem::pa
             printProgress(update, trainingReward, vsStateMachine, vsOldCopy);
             rewardSinceLastEvaluation = 0.0f;
         }
+
+        updatesDone = update;
     }
+    return updatesDone;
 }

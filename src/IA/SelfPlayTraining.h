@@ -3,6 +3,8 @@
 #include <filesystem>
 #include <vector>
 #include "PolicyTrainer.h"
+#include <atomic>
+#include "RunRequest.h"
 
 struct SelfPlaySettings
 {
@@ -20,3 +22,12 @@ struct SelfPlaySettings
 
 // 4.7d: entrena contra la reserva de rivales y evalua cada evaluateEvery actualizaciones
 void trainBySelfPlay(const SelfPlaySettings& settings, const std::filesystem::path& environmentFile);
+
+// El bloque "training" de la web pasado a los ajustes del entrenamiento; la salida va a models/<outputName>/
+SelfPlaySettings selfPlaySettingsFor(const TrainingRequest& request);
+
+// 4.7d: entrena contra la reserva de rivales y evalua cada evaluateEvery actualizaciones.
+// Si stopRequested pasa a true, para antes de la siguiente actualizacion: current.bin ya tiene los pesos de la ultima.
+// Devuelve cuantas actualizaciones ha hecho
+int trainBySelfPlay(const SelfPlaySettings& settings, const TrainingSettings& environmentSettings,
+    const std::atomic<bool>& stopRequested);

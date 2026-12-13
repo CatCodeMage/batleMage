@@ -5,6 +5,7 @@
 #include "IA/PolicyController.h"
 #include "IA/TacticController.h"
 #include "IA/TrainingEnvironment.h"   // readTrainingSettings: el ritmo de decision de la red
+#include <optional>
 
 static json readJsonFile(const std::filesystem::path& file);
 static CylinderCollider obstacleCylinder(const json& entity, const json& collider);
@@ -337,44 +338,9 @@ void CombatSimulation::step()
     countDownHitEffects();
 }
 
-std::vector<Varita> CombatSimulation::createWands() {
-    std::vector<Varita> aiWands;
-    int numWands = 1 + rand() % 4;
-
-    const auto& catalog = m_spells.getCatalogoHechizos();
-    if (catalog.empty()) {
-        return aiWands;
-    }
-    for (int i = 0; i < numWands; i++)
-    {
-        int capacity = 4 + rand() % 7;
-        float totalMana = 0.0f;
-        float totalCastDelay = 0.20f;
-        float totalRecharge = 0.80f;
-        float totalDispersion = 2.0f;
-        std::vector<int> ranuras;
-
-        for (int j = 0; j < capacity; j++)
-        {
-            int spellId = rand() % catalog.size();
-            ranuras.push_back(spellId);
-
-            const auto& def = catalog.at(spellId).definition;
-            totalMana += def.cost;
-        }
-
-        Varita v("Varita " + std::to_string(i + 1), totalCastDelay, totalRecharge, totalMana, 15.0f, capacity, totalDispersion);
-
-        v.setRanuras(ranuras);
-        aiWands.push_back(v);
-    }
-
-    return aiWands;
-
-}
-
 constexpr const char* STATE_MACHINE_CONTROLLER = "fsm";
 constexpr const char* TRAINED_POLICY_CONTROLLER = "rl";
+constexpr const char* TRAINED_HERE_CONTROLLER = "train";
 
 // "controller" es opcional: sin el juega la maquina de estados, y el combat.json que escribe el formulario sigue valiendo
 static ControllerChoice readControllerChoice(const json& player, const std::string& playerName,
@@ -383,10 +349,13 @@ static ControllerChoice readControllerChoice(const json& player, const std::stri
     const std::string controllerName = player.value("controller", std::string(STATE_MACHINE_CONTROLLER));
     if (controllerName == STATE_MACHINE_CONTROLLER)
         return {};
+    if (controllerName == TRAINED_HERE_CONTROLLER)
+        return { ControllerType::NewlyTrainedPolicy,{} };
 
     const std::string whereInFile = combatConfigFile.string() + ", " + playerName;
     if (controllerName != TRAINED_POLICY_CONTROLLER)
-        throw std::runtime_error(whereInFile + ": \"controller\" vale \"" + controllerName + "\"; se esperaba \"fsm\" o \"rl\"");
+        throw std::runtime_error(whereInFile + ": \"controller\" vale \"" + controllerName
+            + "\"; se esperaba \"fsm\", \"rl\" o \"train\"");
     if (!player.contains("policyFile"))
         throw std::runtime_error(whereInFile + ": con \"controller\": \"rl\" hace falta \"policyFile\"");
 
@@ -395,6 +364,23 @@ static ControllerChoice readControllerChoice(const json& player, const std::stri
         throw std::runtime_error(whereInFile + ": \"policyFile\" " + policyFile.string() + " no existe");
 
     return { ControllerType::TrainedPolicy, policyFile };
+}
+
+// Cartas de la evolucion; cuerpo (mana, recargas, dispersion) de la primera varita del mago en el JSON, o el de por defecto
+static Varita evolvedWand(const json& player, size_t wandIndex, const std::vector<int>& cardIds)
+{
+    const json wands = player.value("wands", json::array());
+    const json firstWand = wands.empty() ? json::object() : wands[0];
+    const int capacity = (std::max)(firstWand.value("capacidad", 4), static_cast<int>(cardIds.size()));
+    Varita wand("Varita IA " + std::to_string(wandIndex + 1),
+        firstWand.value("castDelay", 0.2f),
+        firstWand.value("rechargeTime", 0.8f),
+        firstWand.value("manaMax", 100.0f),
+        firstWand.value("recargaMana", 15.0f),
+        capacity,
+        firstWand.value("dispersion", 2.0f));
+    wand.setRanuras(cardIds);
+    return wand;
 }
 
 void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFile) {
@@ -408,11 +394,14 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
         const json& player = namedPlayer.value();
         const size_t playerIndex = m_players.size();   // el indice que tendra este mago en m_players
         std::vector<Varita> playerWands;
-        if (player.at("aiWands")) {
-            playerWands = createWands(); // Generara varetes de forma random, caldria modificar-ho en un futur
+        const auto evolvedWands = m_evolvedWandCardsByPlayer.find(playerName);
+        if (evolvedWands != m_evolvedWandCardsByPlayer.end()) {
+            const std::string whereInFile = combatConfigFile.string() + ", " + playerName + ", varitas generadas por IA";
+            const std::vector<std::vector<std::string>>& wandsCards = evolvedWands->second;
+            for (size_t wandIndex = 0; wandIndex < wandsCards.size(); ++wandIndex)
+                playerWands.push_back(evolvedWand(player, wandIndex, readCardIds(wandsCards[wandIndex], whereInFile)));
         }
-        else {
-
+        else {   // sin varitas evolucionadas (tambien al entrenar con aiWands): las del JSON
             //esperar a que player estigui completa
             const json& wands = player.at("wands");
             for (size_t wandIndex = 0; wandIndex < wands.size(); ++wandIndex)
@@ -445,7 +434,9 @@ void CombatSimulation::createPlayers(const std::filesystem::path& combatConfigFi
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
          
         m_players.back()->setMostrarMensajes(isRecordingReplay());   // en modo rapido, el mago no escribe en consola
-        m_controllerChoices.push_back(readControllerChoice(player, playerName, combatConfigFile));
+        m_controllerChoices.push_back(isRecordingReplay()
+            ? readControllerChoice(player, playerName, combatConfigFile)
+            : ControllerChoice{});
     }
 
     if (m_players.size() != PLAYERS_IN_1V1)
@@ -488,26 +479,30 @@ void CombatSimulation::usePolicyController(size_t playerIndex, std::shared_ptr<c
     replaceController(playerIndex, std::make_unique<PolicyController>(*this, playerIndex, std::move(policy), ticksPerDecision));
 }
 
-// La red decide al ritmo con el que se entreno: rl_environment.json es la unica fuente de ese ritmo
-static int trainedTicksPerDecision()
-{
-    return readTrainingSettings(dataPath("db/rl_environment.json")).ticksPerDecision();
-}
-
-// Despues de connectOpponents: los magos "rl" cambian la maquina de estados por la red
+// Despues de connectOpponents: los magos "rl" y "train" cambian la maquina de estados por una red
 void CombatSimulation::applyControllerChoices()
 {
     for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
     {
         const ControllerChoice& choice = m_controllerChoices[playerIndex];
-        if (choice.type != ControllerType::TrainedPolicy) continue;
+        if (choice.type == ControllerType::StateMachine) continue;
 
-        const int ticksPerDecision = trainedTicksPerDecision();
-        usePolicyController(playerIndex, std::make_shared<const PolicyWeights>(choice.policyFile), ticksPerDecision);
+        const std::filesystem::path policyFile = policyFileFor(choice);
+        const int ticksPerDecision = ticksPerDecisionOf(policyFile);   // al ritmo con el que se entreno esa red
+        usePolicyController(playerIndex, std::make_shared<const PolicyWeights>(policyFile), ticksPerDecision);
         if (isRecordingReplay())
-            std::cout << "[IA] jugador " << m_players[playerIndex]->getId() << ": red " << choice.policyFile.string()
+            std::cout << "[IA] jugador " << m_players[playerIndex]->getId() << ": red " << policyFile.string()
             << ", decide cada " << ticksPerDecision << " ticks\n";
     }
+}
+
+std::filesystem::path CombatSimulation::policyFileFor(const ControllerChoice& choice) const
+{
+    if (choice.type == ControllerType::TrainedPolicy)
+        return choice.policyFile;
+    if (!m_newlyTrainedPolicyFile)
+        throw std::runtime_error("un mago con \"controller\": \"train\" juega sin haber entrenado antes un modelo");
+    return *m_newlyTrainedPolicyFile;
 }
 
 void CombatSimulation::replaceController(size_t playerIndex, std::unique_ptr<ControladorPersonaje> controller)
@@ -657,7 +652,17 @@ int CombatSimulation::getHitsLandedBy(int casterId) const
     return found == m_hitsLandedByCaster.end() ? 0 : found->second;
 }
 
-// Un hechizo golpea como mucho a un mago y desaparece
+// Los magos "train" juegan con la red recien entrenada; el ritmo sale de su policy_info.json
+void CombatSimulation::useNewlyTrainedPolicy(const std::filesystem::path& policyFile)
+{
+    m_newlyTrainedPolicyFile = policyFile;
+}
+
+void CombatSimulation::useEvolvedWands(const std::string& playerName, std::vector<std::vector<std::string>> wandsCards)
+{
+    m_evolvedWandCardsByPlayer[playerName] = std::move(wandsCards);
+}
+
 // Un hechizo golpea como mucho a un mago y desaparece
 bool CombatSimulation::tryHitAnyPlayer(Hechizo& spell)
 {

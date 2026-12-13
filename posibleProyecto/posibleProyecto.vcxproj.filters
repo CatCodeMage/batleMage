@@ -82,6 +82,9 @@
     <ClCompile Include="..\src\IA\PolicyEvaluator.cpp" />
     <ClCompile Include="..\src\IA\SelfPlayTraining.cpp" />
     <ClCompile Include="..\src\IA\WandEvolution.cpp" />
+    <ClCompile Include="..\src\IA\TrainingLog.cpp" />
+    <ClCompile Include="..\src\IA\TrainingProgressScreen.cpp" />
+    <ClCompile Include="..\src\IA\RunRequest.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\src\Collision.h" />
@@ -172,6 +175,9 @@
     <ClInclude Include="..\src\IA\PolicyEvaluator.h" />
     <ClInclude Include="..\src\IA\SelfPlayTraining.h" />
     <ClInclude Include="..\src\IA\WandEvolution.h" />
+    <ClInclude Include="..\src\IA\TrainingLog.h" />
+    <ClInclude Include="..\src\IA\TrainingProgressScreen.h" />
+    <ClInclude Include="..\src\IA\RunRequest.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="posibleProyecto.rc" />

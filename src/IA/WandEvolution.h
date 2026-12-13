@@ -26,6 +26,7 @@ struct WandCardCatalog
 
 // La "capacidad" de las varitas de combat_training.json; si no coincide, overrideWandCards lanza un error
 constexpr size_t MAX_WAND_CARDS = 5;
+constexpr int EVOLVED_WANDS_PER_MAGE = 4;   // una por hueco (Personaje::MAX_VARITAS)
 
 WandCardCatalog readWandCardCatalog(const std::filesystem::path& spellsFile, const std::filesystem::path& cardsFile);
 
@@ -61,7 +62,16 @@ struct WandEvolutionSettings
     std::filesystem::path outputFolder;  // evolution_log.csv y best_wands.json
 };
 
+// Lo que comparte la evolucion, en su hilo, con la pantalla de progreso
+struct WandEvolutionProgress
+{
+    std::atomic<int> generationsDone = 0;
+    std::atomic<bool> stopRequested = false;   // Parar: acaba la generacion en curso y se queda con las mejores hasta ahi
+    std::atomic<bool> isFinished = false;
+};
+
 // Algoritmo genetico (4.9e). Cada generacion evalua todas las varitas con las mismas semillas y crea la siguiente
-// con elitismo, torneo, cruce y mutacion. Devuelve la mejor varita de la ultima generacion
-WandGenome evolveWands(std::shared_ptr<const PolicyWeights> policy, const TrainingSettings& environmentSettings,
-    const WandCardCatalog& catalog, const WandEvolutionSettings& settings);
+// con elitismo, torneo, cruce y mutacion. Devuelve las EVOLVED_WANDS_PER_MAGE mejores varitas distintas de la
+// ultima generacion, de mejor a peor
+std::vector<WandGenome> evolveWands(std::shared_ptr<const PolicyWeights> policy, const TrainingSettings& environmentSettings,
+    const WandCardCatalog& catalog, const WandEvolutionSettings& settings, WandEvolutionProgress& progress);
