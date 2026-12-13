@@ -20,15 +20,20 @@ struct ZonaAmbiente {
 enum class ColorLuciernagas { Dorado, Verde };
 
 class EfectosParticulasAmbiente {
+    // Margen para 28 nacimientos/s durante la ventana conservadora de 340 ticks.
+    static constexpr std::size_t MaxParticulasPolen = 160;
+    static constexpr std::size_t MaxParticulasOtros = 120;
+
 public:
     using ZonaId = std::uint32_t;
     static constexpr std::size_t MaxZonas = 24;
-    static constexpr std::size_t MaxParticulas = 120;
+    static constexpr std::size_t MaxParticulas = MaxParticulasPolen + MaxParticulasOtros;
     static constexpr float RadioMinimoLuciernagas = 0.65f;
     static constexpr int TicksPorSegundo = 60;
+    static constexpr float TasaPolenPredeterminada = 7.0f;
 
     explicit EfectosParticulasAmbiente(GestorParticulasLogica& gestor) : gestor_(gestor) {}
-    ZonaId crearPolen(const ZonaAmbiente& zona, float intensidad = 1.0f);
+    ZonaId crearPolen(const ZonaAmbiente& zona, float intensidad = 1.0f, float tasa = TasaPolenPredeterminada);
     ZonaId crearHojas(const ZonaAmbiente& zona, float intensidad = 1.0f);
     ZonaId crearGrupoLuciernagas(glm::vec3 centro, float radio, float intensidad = 1.0f,
                                 ColorLuciernagas color = ColorLuciernagas::Dorado,
@@ -57,7 +62,8 @@ private:
 
     GestorParticulasLogica& gestor_;
     std::map<ZonaId, Zona> zonas_;
-    std::deque<std::size_t> nacimientos_;
+    std::deque<std::size_t> nacimientosPolen_;
+    std::deque<std::size_t> nacimientosOtros_;
     std::optional<AmbientMistState> niebla_;
     float intensidadNieblaObjetivo_ = 0.0f;
     ZonaId siguienteId_ = 1;

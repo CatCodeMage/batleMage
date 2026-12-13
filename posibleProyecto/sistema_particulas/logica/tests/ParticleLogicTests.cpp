@@ -5,6 +5,7 @@
 #include "../../ParticlePlayback.h"
 #include "../../ParticleSystem.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <limits>
@@ -286,11 +287,25 @@ void probarAmbiente() {
 
     GestorParticulasLogica saturado(estilos);
     EfectosParticulasAmbiente ambiente(saturado);
-    for (int i = 0; i < 20; ++i) ambiente.crearPolen({{float(i), 0, 0}});
+    for (int i = 0; i < 20; ++i) ambiente.crearPolen({{float(i), 0, 0}}, 1, 28);
+    ambiente.crearHojas({});
+    ambiente.crearGrupoLuciernagas({}, 2);
+    GestorParticulasLogica referencia(estilos);
+    EfectosParticulasAmbiente sinPolen(referencia);
+    sinPolen.crearHojas({});
+    sinPolen.crearGrupoLuciernagas({}, 2);
     std::vector<ParticleFrame> prolongado;
     for (std::size_t i = 0; i < 18000; ++i) {
         ambiente.actualizar(i);
+        sinPolen.actualizar(i);
         prolongado.push_back(saturado.registrarFrame(i));
+        const auto frameReferencia = referencia.registrarFrame(i);
+        for (const auto estilo : {AmbientLeaf, AmbientFirefly}) {
+            const auto cuenta = [estilo](const auto& frame) {
+                return std::ranges::count_if(frame.bursts, [estilo](const auto& evento) { return evento.styleId == estilo; });
+            };
+            comprobar(cuenta(prolongado.back()) == cuenta(frameReferencia), "La saturacion de polen respeta hojas y luciernagas");
+        }
     }
     replay.setFrames(std::move(prolongado), 60);
     for (int i = 0; i < 18000; ++i) {
@@ -339,6 +354,26 @@ void probarConfiguracionAmbiente() {
     };
     comprobar(!ConfiguracionAmbiente::leer(json::object(), json::object()).activa(), "Mapa antiguo sin ambiente");
     comprobar(ConfiguracionAmbiente::leer(json::object(), mapa).activa(), "Grupos sin environment");
+    const auto contarPolen = [](const auto& frames) {
+        int total = 0;
+        for (const auto& frame : frames)
+            for (const auto& burst : frame.bursts)
+                if (burst.styleId == AmbientPollen) ++total;
+        return total;
+    };
+    auto mapaAmpliado = mapa;
+    auto& polenAmpliado = mapaAmpliado["ambientZones"]["pollen"][0];
+    polenAmpliado["particlesPerSecond"] = 28;
+    polenAmpliado["intensity"] = 0.5;
+    comprobar(contarPolen(registrar({{"pollen", true}}, mapa)) == 28 &&
+        contarPolen(registrar({{"pollen", true}}, mapaAmpliado)) == 56,
+        "Se conserva la tasa predeterminada y la tasa del mapa se multiplica por la intensidad");
+    for (const auto& tasa : {json(-1), json(0), json(61), json("28")}) {
+        polenAmpliado["particlesPerSecond"] = tasa;
+        const auto frames = registrar({{"pollen", true}}, mapaAmpliado);
+        comprobar(!contiene(frames, AmbientPollen) && contiene(frames, AmbientFirefly),
+            "Tasa de polen nula o invalida no afecta a los grupos");
+    }
     const auto grupos = registrar(json::object(), mapa);
     comprobar(contiene(grupos, AmbientFirefly) && contiene(grupos, AmbientMagicMote) &&
         !contiene(grupos, AmbientPollen) && !contiene(grupos, AmbientLeaf) && !grupos.back().mist,

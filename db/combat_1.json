@@ -2,8 +2,8 @@
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
-    "mode": "evolve_wands",
-    "music": "main_theme4"
+    "mode": "simulate",
+    "music": "main_theme"
   },
   "players": {
     "player_1": {
@@ -13,7 +13,7 @@
         0
       ],
       "type": "fire_mage",
-      "model": "trump",
+      "model": "scarlet_mage",
       "wands": [],
       "basicSpell": null,
       "aiWands": true
@@ -24,8 +24,8 @@
         1,
         0
       ],
-      "type": "dwarf",
-      "model": "maga_kaykit",
+      "type": "fire_mage",
+      "model": "maga_arcano",
       "wands": [],
       "basicSpell": null,
       "aiWands": true
@@ -34,16 +34,8 @@
   "environment": {
     "pollen": true,
     "leaves": true,
-    "fog": 25
+    "fog": 0
   },
   "spells": "../db/spells.json",
-  "spellsZone": "../db/spells_zone.json",
-  "wandEvolution": {
-    "policyFile": "models/battle_mage_rl.bin",
-    "outputName": "web_wands",
-    "generations": 15,
-    "populationSize": 24,
-    "episodesPerWand": 96,
-    "seed": 9
-  }
+  "spellsZone": "../db/spells_zone.json"
 }

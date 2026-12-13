@@ -47,8 +47,11 @@ EfectosParticulasAmbiente::ZonaId EfectosParticulasAmbiente::crear(
     return id;
 }
 
-EfectosParticulasAmbiente::ZonaId EfectosParticulasAmbiente::crearPolen(const ZonaAmbiente& zona, float intensidad) {
-    return crear(zona, presets::AmbientPollen, 7.0f, intensidad);
+EfectosParticulasAmbiente::ZonaId EfectosParticulasAmbiente::crearPolen(
+    const ZonaAmbiente& zona, float intensidad, float tasa) {
+    if (!std::isfinite(tasa) || tasa < 0 || tasa > TicksPorSegundo)
+        throw std::invalid_argument("Tasa de polen fuera del rango 0-60");
+    return crear(zona, presets::AmbientPollen, tasa, intensidad);
 }
 
 EfectosParticulasAmbiente::ZonaId EfectosParticulasAmbiente::crearHojas(const ZonaAmbiente& zona, float intensidad) {
@@ -107,15 +110,19 @@ void EfectosParticulasAmbiente::actualizar(std::size_t tick) {
     }
     // La caducidad conservadora del estilo mas longevo acota memoria y nacimientos,
     // incluso al apagar y recrear zonas repetidamente.
-    while (!nacimientos_.empty() && tick - nacimientos_.front() >= presets::AmbientMaxLifeTicks)
-        nacimientos_.pop_front();
+    for (auto* nacimientos : {&nacimientosPolen_, &nacimientosOtros_}) {
+        while (!nacimientos->empty() && tick - nacimientos->front() >= presets::AmbientMaxLifeTicks)
+            nacimientos->pop_front();
+    }
     for (auto& [id, zona] : zonas_) {
         zona.credito += double(zona.tasa) * zona.intensidad / TicksPorSegundo;
         if (zona.credito < 1.0) continue;
         zona.credito -= 1.0;
-        if (nacimientos_.size() == MaxParticulas) continue;
+        const bool polen = zona.estilo == presets::AmbientPollen;
+        auto& nacimientos = polen ? nacimientosPolen_ : nacimientosOtros_;
+        if (nacimientos.size() == (polen ? MaxParticulasPolen : MaxParticulasOtros)) continue;
         emitir(zona);
-        nacimientos_.push_back(tick);
+        nacimientos.push_back(tick);
     }
 }
 

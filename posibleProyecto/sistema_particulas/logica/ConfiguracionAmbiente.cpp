@@ -156,7 +156,7 @@ ConfiguracionAmbiente ConfiguracionAmbiente::leer(const json& combate, const jso
         return resultado;
     }
 
-    const auto leerZonas = [&](const char* familia, std::vector<Zona>& destino) {
+    const auto leerZonas = [&](const char* familia, std::vector<Zona>& destino, bool esPolen) {
         const auto lista = zonas->find(familia);
         if (lista == zonas->end()) return;
         const auto prefijo = std::string("ambientZones.") + familia;
@@ -168,14 +168,19 @@ ConfiguracionAmbiente ConfiguracionAmbiente::leer(const json& combate, const jso
             const auto nombre = prefijo + "[" + std::to_string(i) + "]";
             leerEntrada(nombre, [&] {
                 const auto& entrada = (*lista)[i];
-                const auto zona = leerZona(entrada);
-                const float intensidad = intensidadLocal(entrada);
-                if (reservarZona(intensidad, nombre)) destino.push_back({zona, intensidad});
+                Zona zona{leerZona(entrada), intensidadLocal(entrada)};
+                if (esPolen && entrada.contains("particlesPerSecond")) {
+                    zona.tasaPolen = numero(entrada.at("particlesPerSecond"));
+                    if (zona.tasaPolen < 0 || zona.tasaPolen > EfectosParticulasAmbiente::TicksPorSegundo)
+                        throw std::invalid_argument("particlesPerSecond fuera del rango 0-60");
+                    if (zona.tasaPolen == 0) return;
+                }
+                if (reservarZona(zona.intensidad, nombre)) destino.push_back(zona);
             });
         }
     };
-    if (polen) leerZonas("pollen", resultado.polen_);
-    if (hojas) leerZonas("leaves", resultado.hojas_);
+    if (polen) leerZonas("pollen", resultado.polen_, true);
+    if (hojas) leerZonas("leaves", resultado.hojas_, false);
     if (const auto volumen = zonas->find("fog"); niebla > 0 && volumen != zonas->end()) {
         leerEntrada("ambientZones.fog", [&] {
             const auto zona = leerZona(*volumen);
@@ -197,7 +202,7 @@ bool ConfiguracionAmbiente::activa() const {
 void ConfiguracionAmbiente::aplicar(EfectosParticulasAmbiente& ambiente) const {
     for (const auto& grupo : luciernagas_)
         ambiente.crearGrupoLuciernagas(grupo.posicion, grupo.radio, grupo.intensidad, grupo.color, grupo.alturas);
-    for (const auto& zona : polen_) ambiente.crearPolen(zona.espacio, zona.intensidad);
+    for (const auto& zona : polen_) ambiente.crearPolen(zona.espacio, zona.intensidad, zona.tasaPolen);
     for (const auto& zona : hojas_) ambiente.crearHojas(zona.espacio, zona.intensidad);
     if (niebla_) ambiente.activarNieblaAmbiental(niebla_->espacio, niebla_->intensidad);
 }

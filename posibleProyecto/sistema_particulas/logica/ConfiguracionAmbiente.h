@@ -19,6 +19,7 @@ private:
     struct Zona {
         ZonaAmbiente espacio;
         float intensidad;
+        float tasaPolen = EfectosParticulasAmbiente::TasaPolenPredeterminada;
     };
     struct Grupo {
         glm::vec3 posicion;

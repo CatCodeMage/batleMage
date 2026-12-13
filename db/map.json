@@ -11,8 +11,8 @@
     ],
   "ambientZones": {
     "pollen": [
-      { "center": [0, 0.05, 0], "halfExtents": [19, 15], "heights": [0.65, 3.4],
-        "wind": [1, 0.3], "intensity": 0.78 }
+      { "center": [0, 0.05, 0], "halfExtents": [38, 30], "heights": [0.65, 3.4],
+        "wind": [1, 0.3], "intensity": 1.0, "particlesPerSecond": 28 }
     ],
     "leaves": [
       { "center": [32, 0, 18], "halfExtents": [4.5, 4], "heights": [3.1, 5],
