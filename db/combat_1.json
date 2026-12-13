@@ -37,8 +37,8 @@
         }
       ],
       "basicSpell": null,
-      "aiWands": false,
-      "controller": "rl",
+      "aiWands": true,
+      "controller": "train",
       "policyFile": "models/battle_mage_rl.bin"
     },
     "player_2": {
@@ -69,7 +69,8 @@
         }
       ],
       "basicSpell": null,
-      "aiWands": false
+      "aiWands": true,
+      "controller": "train"
     }
   },
   "environment": {
@@ -79,9 +80,13 @@
   },
   "spells": "../db/spells.json",
   "spellsZone": "../db/spells_zone.json",
+  "training": {
+    "outputName": "rl_pc1",
+    "seed": 9
+  },
   "wandEvolution": {
     "policyFile": "models/battle_mage_rl.bin",
-    "outputName": "web_wands",
+    "outputName": "wands_pc1",
     "generations": 15,
     "populationSize": 24,
     "episodesPerWand": 96,
