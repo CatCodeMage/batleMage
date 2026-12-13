@@ -43,7 +43,7 @@ struct ExportConfig {
 struct simulationData
 {
     ~simulationData();
-    void init(GLFWwindow* window);
+    void init(GLFWwindow* window, const std::filesystem::path& replay = dataPath("db/combate_generado.json"));
 
     void changeLights(std::vector<SceneLight>& newLights);
 
@@ -121,6 +121,8 @@ private:
 
     bm::anim::SkinnedRenderer skinnedRenderer;
     bm::particles::ParticleModule particleModule;
+    bool hasFireBallRelease = false;
+    bool hasDeathAsh = false;
     std::unordered_map<int, ReplayAnimator> animators;
     IceLanceVFX iceLanceVfx;
 

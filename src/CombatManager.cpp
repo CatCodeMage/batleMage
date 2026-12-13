@@ -57,7 +57,8 @@ bool CombatManager::procesarImpacto(
     const SphereCollider& hechizoCollider,
     const CylinderCollider& personajeCollider,
     const SpellDefinitionComponent& hechizo,
-    Personaje& personaje)
+    Personaje& personaje,
+    EntityId fuente)
 {
     if (!m_collisionManager.checkCollision(
         hechizoCollider,
@@ -70,7 +71,7 @@ bool CombatManager::procesarImpacto(
         crearDamage(hechizo);
 
     personaje.recibirDano(
-        damage.getAmount()
+        damage.getAmount(), fuente
     );
 
     return true;

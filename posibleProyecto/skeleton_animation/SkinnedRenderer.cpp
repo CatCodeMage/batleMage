@@ -1,4 +1,5 @@
 #include "SkinnedRenderer.h"
+#include "DeathDissolve.h"
 #include "../shaders.h"
 
 #include <algorithm>
@@ -14,6 +15,7 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUV;
 layout(location = 3) in ivec4 boneIds;
 layout(location = 4) in vec4 boneWeights;
+layout(location = 5) in vec3 aDeathSurface;
 
 uniform mat4 uModel;
 uniform mat4 uViewProj;
@@ -22,6 +24,7 @@ uniform int uBoneCount;
 
 out vec3 vWorldPos;
 out vec3 vLocalPos;
+out vec3 vDeathSurface;
 #ifndef DEPTH_PASS
 uniform vec4 uBaseColor;
 uniform float uKind;
@@ -52,6 +55,7 @@ void main() {
     vec4 world = worldTransform * vec4(aPosition, 1.0);
     vWorldPos = world.xyz;
     vLocalPos = aPosition;
+    vDeathSurface = aDeathSurface;
     gl_Position = uViewProj * world;
 
 #ifndef DEPTH_PASS
@@ -76,9 +80,13 @@ SkinnedRenderer::~SkinnedRenderer() {
 }
 
 SkinnedRenderer::Program SkinnedRenderer::createProgram(const std::string& vertex, const char* fragment) {
-    const GLuint id = createShaderProgram(vertex.c_str(), fragment);
+    std::string source(fragment);
+    const auto afterVersion = source.find('\n', source.find("#version")) + 1;
+    source.insert(afterVersion, std::string("#define ASH_DISSOLVE\n") + deathDissolveGlsl);
+    const GLuint id = createShaderProgram(vertex.c_str(), source.c_str());
     return { id, glGetUniformLocation(id, "uModel"), glGetUniformLocation(id, "uViewProj"),
-        glGetUniformLocation(id, "uBoneMatrices[0]"), glGetUniformLocation(id, "uBoneCount") };
+        glGetUniformLocation(id, "uBoneMatrices[0]"), glGetUniformLocation(id, "uBoneCount"),
+        glGetUniformLocation(id, "uDeathDissolve") };
 }
 
 void SkinnedRenderer::initialize() {
@@ -119,10 +127,11 @@ void SkinnedRenderer::initialize() {
 }
 
 void SkinnedRenderer::submit(const SkinnedMesh& mesh, const glm::mat4& model,
-    std::span<const glm::mat4> boneMatrices, MaterialId matId, const glm::vec4& color, int kind) {
+    std::span<const glm::mat4> boneMatrices, MaterialId matId, const glm::vec4& color, int kind, float deathDissolve) {
     if (boneMatrices.size() != mesh.boneCount() || boneMatrices.size() > m_maxBones)
         throw std::invalid_argument("SkinnedRenderer: paleta de huesos invalida");
-    m_draws.push_back({ &mesh, model, boneMatrices, matId, mesh.baseColor() * color, static_cast<float>(kind) });
+    m_draws.push_back({ &mesh, model, boneMatrices, matId, mesh.baseColor() * color, static_cast<float>(kind),
+        mesh.hasDeathSurface() ? deathDissolve : 0.0f });
 }
 
 void SkinnedRenderer::drawLighting(const glm::mat4& viewProj, const MaterialLibrary& matLib, const glm::vec3& cameraPosition) const {
@@ -147,6 +156,7 @@ void SkinnedRenderer::drawDepth(const glm::mat4& viewProj, const glm::vec3& ligh
 
 void SkinnedRenderer::draw(const Program& program, bool lighting, const MaterialLibrary* matLib) const {
     for (const Draw& part : m_draws) {
+        glUniform1f(program.deathDissolve, part.deathDissolve);
         glUniformMatrix4fv(program.model, 1, GL_FALSE, glm::value_ptr(part.model));
         glUniform1i(program.boneCount, static_cast<GLint>(part.bones.size()));
         if (!part.bones.empty())

@@ -2,11 +2,15 @@
 
 #include "controladorPersonaje.h"
 #include <memory>
+#include <functional>
+#include <utility>
 #include <vector>
 #include "hechizosGestor.h"     // HechizosGestor*: el personaje crea sus propios hechizos
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 #include "varita.h"
+#include "GeneradorIds.h"
+#include "CombatTypes.h"
 using json = nlohmann::json;
 
 // CombatSimulation aun usa Vector3; se quita al adaptarla a este Personaje
@@ -32,6 +36,9 @@ struct DatosRenderPersonaje
 
 class Personaje
 {
+public:
+    using ObservadorVida = std::function<void(const Personaje&, float vidaAnterior, EntityId fuente, RitmoDanio ritmo)>;
+
 private:
     std::string m_tipoPersonaje;
     std::string m_model;
@@ -57,6 +64,8 @@ private:
     static constexpr int MAX_VARITAS = 4;
     std::vector<Varita> m_varitas;
     int m_varitaActual;
+    ObservadorVida m_observarVida;
+    void notificarVida(float vidaAnterior, EntityId fuente, RitmoDanio ritmo = RitmoDanio::Directo) const;
 
 public:
     Personaje(int id, glm::vec3 posicionInicial, float radio, HechizosGestor* gestorHechizos, const std::vector<Varita>& varitasIniciales = {});
@@ -66,8 +75,9 @@ public:
     void rotar(const glm::vec3& deltaRotacion);
     void lanzarHechizo();
     void lanzarHechizo(int idHechizo);
-    void recibirDano(float cantidadDano);
-    void aumentarVida(float cantidad);
+    void recibirDano(float cantidadDano, EntityId fuente = INVALID_ENTITY, RitmoDanio ritmo = RitmoDanio::Directo);
+    void aumentarVida(float cantidad, EntityId fuente = INVALID_ENTITY);
+    void setObservadorVida(ObservadorVida observador) { m_observarVida = std::move(observador); }
     void disminuirMana(float cantidad);
     void aumentarMana(float cantidad);
 

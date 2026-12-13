@@ -16,3 +16,5 @@ enum class EffectType
     Burn,
     Slow
 };
+
+enum class RitmoDanio { Directo, Periodico };

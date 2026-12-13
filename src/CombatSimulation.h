@@ -1,6 +1,7 @@
 #pragma once
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <vector>
 #include "personaje.h"
 #include "controladorMaquinaEstados.h"
@@ -13,12 +14,17 @@
 #include "Paths.h"
 #include "varita.h"
 #include "sistema_particulas/logica/GestorParticulasLogica.h"
+#include "sistema_particulas/logica/EfectosParticulasCombate.h"
+#include "sistema_particulas/logica/EfectosParticulasAmbiente.h"
 
 // Combate sin graficos: los personajes con su IA y los hechizos en vuelo.
 // No toca OpenGL, para poder ejecutarse sin ventana.
 class CombatSimulation {
 public:
-    CombatSimulation();
+    explicit CombatSimulation(bool demostracionAmbiente = false);
+    bm::particles::EfectosParticulasAmbiente* ambiente() {
+        return m_ambiente ? &*m_ambiente : nullptr;
+    }
     void setup(const std::filesystem::path& combatConfigFile);
     void printState() const;
     void step();
@@ -38,8 +44,10 @@ public:
 
 private:
     void recordFrame(bool ending = false);
+    void recordDeathAsh(std::size_t frameIndex);
+    void loadPlayerVisuals();
     std::string describeWinner() const;
-    void createPlayers(const std::filesystem::path& combatConfigFile);
+    void createPlayers(const nlohmann::json& config, const std::filesystem::path& combatConfigFile);
     void connectOpponents();
     size_t opponentIndexOf(size_t playerIndex) const;
 
@@ -47,6 +55,9 @@ private:
 
     void applySpellHits();
     bool tryHitAnyPlayer(Hechizo& spell);
+    void notificarProyectil(EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto);
+    void notificarZona(EventoZona evento, const EfectoZona& zona);
+    void notificarVida(const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo);
     void recordImpactVFX(const std::string& type, const glm::vec3& position, const glm::vec3& normal, float duration = 1.9f);
     size_t countAlivePlayers() const;
 
@@ -61,8 +72,13 @@ private:
 
     std::vector<int> m_hitFrames;
     struct PlayerReplayState {
+        std::string model;
         glm::vec3 position{0.0f};
         ReplayAnimationState animation;
+        std::optional<bm::anim::WandCastPose> wand;
+        std::optional<bm::anim::DeathAshPose> death;
+        std::optional<bm::particles::PisadasAnimadas> pisadas;
+        glm::vec3 scale{1.0f};
     };
     std::vector<PlayerReplayState> m_playerReplayStates;
     GeneradorIds   m_ids;      // dueño de los ids; DEBE ir antes que m_spells
@@ -78,6 +94,8 @@ private:
     nlohmann::json m_replayFrames = nlohmann::json::array();   // un frame por tick, en el formato de generateCombat
     nlohmann::json m_replayImpacts = nlohmann::json::array();
     bm::particles::GestorParticulasLogica m_particulas;
+    bm::particles::EfectosParticulasCombate m_efectosParticulas{m_particulas};
+    std::optional<bm::particles::EfectosParticulasAmbiente> m_ambiente;
     std::vector<bm::particles::ParticleFrame> m_particleFrames;
 
     std::vector<Varita> createWands();
