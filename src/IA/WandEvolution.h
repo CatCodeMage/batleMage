@@ -28,7 +28,7 @@ struct WandCardCatalog
 constexpr size_t MAX_WAND_CARDS = 5;
 constexpr int EVOLVED_WANDS_PER_MAGE = 4;   // una por hueco (Personaje::MAX_VARITAS)
 
-WandCardCatalog readWandCardCatalog(const std::filesystem::path& spellsFile, const std::filesystem::path& cardsFile);
+WandCardCatalog readWandCardCatalog(const std::vector<std::filesystem::path>& spellsFiles, const std::filesystem::path& cardsFile);
 
 WandGenome randomWandGenome(const WandCardCatalog& catalog, std::mt19937& random);
 WandGenome mutateWandGenome(WandGenome genome, const WandCardCatalog& catalog, std::mt19937& random);

@@ -17,6 +17,7 @@ namespace
     constexpr const char* SELF_CAST_TYPE = "self";
     constexpr const char* MODIFIER_TYPE = "modifier";
     constexpr const char* MULTICAST_TYPE = "multicast";
+    constexpr const char* RESET_TYPE = "reset";
     constexpr int SPELL_DRAW_CHANGE = -1;     // un hechizo gasta el robo que lo saca
     constexpr int MODIFIER_DRAW_CHANGE = 0;   // un modificador no gasta robo: se lee la carta siguiente
     constexpr float LIFE_BALANCE_WEIGHT = 0.5f;   // menos que una victoria: ganar sigue siendo lo que mas cuenta
@@ -36,12 +37,14 @@ namespace
         return spell.at("cast_type").get<std::string>() == SELF_CAST_TYPE;
     }
 
-    // Los que el replay dibuja con su propio efecto: markSpellEffect (jsonManager.cpp) y la curacion,
-    // que no tiene proyectil y se ve con las particulas healing_cross y healing_aura.
+    // Los 17 que el replay dibuja con su propio efecto: markSpellEffect (jsonManager.cpp), las zonas
+    // de spells_zone.json con modelo propio (ZonaReplay.h) y la curacion, que no tiene proyectil y se ve
+    // con las particulas healing_cross y healing_aura.
     // Los demas salen con el modelo simple, una esfera: la evolucion no los usa
     const std::unordered_set<std::string> SPELLS_WITH_OWN_VISUAL_EFFECT = {
         "ice_lance", "fire_ball", "lightning_bolt", "earth_spike", "wind_blade", "water_jet",
         "dagger_barrage", "bomb", "meteor", "thunder_storm", "arcane_nova", "frost_nova", "arcane_ray",
+        "tornado", "fire_wall", "dragon_breath",
         "healing"
     };
 
@@ -50,10 +53,28 @@ namespace
         return SPELLS_WITH_OWN_VISUAL_EFFECT.contains(spellName);
     }
 
-    // Los hechizos de area con velocidad 0 se quedan donde nacen y la simulacion no tiene dano de zona: no sirven
-    bool isUselessSpell(const nlohmann::json& spell)
+    // Los de ataque van a attackSpells; los que el mago se lanza a si mismo (healing), con las demas cartas
+    void addSpellsWithOwnVisualEffect(const std::filesystem::path& spellsFile, WandCardCatalog& catalog)
     {
-        return !isCastOnSelf(spell) && spell.at("speed").get<float>() <= 0.0f;
+        try
+        {
+            const nlohmann::json spells = readJsonFile(spellsFile);   // en una variable: items() no alarga la vida de un temporal
+            for (const auto& namedSpell : spells.items())
+            {
+                if (!hasOwnVisualEffect(namedSpell.key()))
+                    continue;
+
+                catalog.drawChangeByCard[namedSpell.key()] = SPELL_DRAW_CHANGE;
+                if (isCastOnSelf(namedSpell.value()))
+                    catalog.otherCards.push_back(namedSpell.key());
+                else
+                    catalog.attackSpells.push_back(namedSpell.key());
+            }
+        }
+        catch (const nlohmann::json::exception& error)
+        {
+            throw std::runtime_error(spellsFile.string() + ": " + error.what());
+        }
     }
 
     int drawChangeOfCard(const nlohmann::json& card, const std::string& cardName, const std::filesystem::path& cardsFile)
@@ -166,40 +187,25 @@ std::vector<Mutation> possibleMutations(const WandGenome& genome)
     return mutations;
 }
 
-WandCardCatalog readWandCardCatalog(const std::filesystem::path& spellsFile, const std::filesystem::path& cardsFile)
+WandCardCatalog readWandCardCatalog(const std::vector<std::filesystem::path>& spellsFiles, const std::filesystem::path& cardsFile)
 {
     WandCardCatalog catalog;
-    try
-    {
-        const nlohmann::json spells = readJsonFile(spellsFile);   // en una variable: items() no alarga la vida de un temporal
-        for (const auto& namedSpell : spells.items())
-        {
-            const nlohmann::json& spell = namedSpell.value();
-            if (isUselessSpell(spell) || !hasOwnVisualEffect(namedSpell.key()))
-                continue;
-            
-            catalog.drawChangeByCard[namedSpell.key()] = SPELL_DRAW_CHANGE;
-
-            if (isCastOnSelf(spell))
-                catalog.otherCards.push_back(namedSpell.key());
-            else
-                catalog.attackSpells.push_back(namedSpell.key());
-        }
-    }
-    catch (const nlohmann::json::exception& error)
-    {
-        throw std::runtime_error(spellsFile.string() + ": " + error.what());
-    }
+    for (const std::filesystem::path& spellsFile : spellsFiles)
+        addSpellsWithOwnVisualEffect(spellsFile, catalog);
 
     const nlohmann::json cards = readJsonFile(cardsFile);
     for (const auto& namedCard : cards.items())
     {
+        // deck_reset vuelve al inicio del disparo y relee las cartas: drawsLeftWithoutCards no lo sabe contar
+        const bool isDeckReset = namedCard.value().at("type").get<std::string>() == RESET_TYPE;
+        if (isDeckReset)
+            continue;
         catalog.otherCards.push_back(namedCard.key());
         catalog.drawChangeByCard[namedCard.key()] = drawChangeOfCard(namedCard.value(), namedCard.key(), cardsFile);
     }
 
     if (catalog.attackSpells.empty())
-        throw std::runtime_error(spellsFile.string() + ": ningun hechizo de ataque con velocidad mayor que 0 y efecto propio");
+        throw std::runtime_error(spellsFiles.front().string() + ": ningun hechizo de ataque con efecto propio");
     return catalog;
 }
 

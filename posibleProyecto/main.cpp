@@ -363,7 +363,8 @@ std::vector<std::vector<std::string>> evolveWandsShowingProgress(GLFWwindow* win
 {
     std::cout << "[Varitas IA] " << request.playerName << ": " << request.generations
         << " generaciones, varitas probadas con " << request.policyFile << '\n';
-    const WandCardCatalog catalog = readWandCardCatalog(dataPath("db/spells.json"), dataPath("db/cards.json"));
+    const WandCardCatalog catalog = readWandCardCatalog(
+        { dataPath("db/spells.json"), dataPath("db/spells_zone.json") }, dataPath("db/cards.json"));
     WandEvolutionSettings settings;
     settings.generations = request.generations;
     settings.populationSize = request.populationSize;
