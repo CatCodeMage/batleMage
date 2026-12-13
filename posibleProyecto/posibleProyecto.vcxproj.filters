@@ -244,6 +244,21 @@
     <ClCompile Include="IceLanceVFX.cpp">
       <Filter>Archivos de recursos\Archivos de origen</Filter>
     </ClCompile>
+    <ClCompile Include="..\src\IA\GoToPointEnvironment.cpp" />
+    <ClCompile Include="..\src\IA\ObservationBuilder.cpp" />
+    <ClCompile Include="..\src\IA\PolicyController.cpp" />
+    <ClCompile Include="..\src\IA\PolicyEvaluator.cpp" />
+    <ClCompile Include="..\src\IA\PolicyTrainer.cpp" />
+    <ClCompile Include="..\src\IA\PolicyWeights.cpp" />
+    <ClCompile Include="..\src\IA\RivalPool.cpp" />
+    <ClCompile Include="..\src\IA\RunRequest.cpp" />
+    <ClCompile Include="..\src\IA\SelfPlayTraining.cpp" />
+    <ClCompile Include="..\src\IA\TacticController.cpp" />
+    <ClCompile Include="..\src\IA\TorchPolicy.cpp" />
+    <ClCompile Include="..\src\IA\TrainingEnvironment.cpp" />
+    <ClCompile Include="..\src\IA\TrainingLog.cpp" />
+    <ClCompile Include="..\src\IA\TrainingProgressScreen.cpp" />
+    <ClCompile Include="..\src\IA\WandEvolution.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="resource.h">
@@ -481,6 +496,24 @@
     <ClInclude Include="IceLanceVFX.h">
       <Filter>Archivos de encabezado</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\IA\Environment.h" />
+    <ClInclude Include="..\src\IA\GoToPointEnvironment.h" />
+    <ClInclude Include="..\src\IA\ObservationBuilder.h" />
+    <ClInclude Include="..\src\IA\ParallelEpisodes.h" />
+    <ClInclude Include="..\src\IA\PolicyController.h" />
+    <ClInclude Include="..\src\IA\PolicyEvaluator.h" />
+    <ClInclude Include="..\src\IA\PolicyTrainer.h" />
+    <ClInclude Include="..\src\IA\PolicyWeights.h" />
+    <ClInclude Include="..\src\IA\RivalPool.h" />
+    <ClInclude Include="..\src\IA\RunRequest.h" />
+    <ClInclude Include="..\src\IA\SelfPlayTraining.h" />
+    <ClInclude Include="..\src\IA\TacticController.h" />
+    <ClInclude Include="..\src\IA\TorchPolicy.h" />
+    <ClInclude Include="..\src\IA\TrainingEnvironment.h" />
+    <ClInclude Include="..\src\IA\TrainingLog.h" />
+    <ClInclude Include="..\src\IA\TrainingProgressScreen.h" />
+    <ClInclude Include="..\src\IA\WandEvolution.h" />
+    <ClInclude Include="PolicyWeightsFormat.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="sistema_particulas\logica\tests\WandCastTests.cpp">

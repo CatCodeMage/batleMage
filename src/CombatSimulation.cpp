@@ -2,7 +2,15 @@
 #include "Transform.h"
 #include "sistema_particulas/logica/ConfiguracionAmbiente.h"
 #include "sistema_particulas/logica/ParticleJson.h"
+#include <algorithm>
+#include <unordered_map>
+#include "IA/PolicyController.h"
+#include "IA/TacticController.h"
+#include "IA/TrainingEnvironment.h"   // readTrainingSettings: el ritmo de decision de la red
+#include <optional>
 
+static json readJsonFile(const std::filesystem::path& file);
+static CylinderCollider obstacleCylinder(const json& entity, const json& collider);
 
 // Nombres de db/entities.json: generateCombat los usa para saber que modelo dibujar
 constexpr const char* REPLAY_HIT_ENTITY = "hit";
@@ -42,6 +50,10 @@ CombatSimulation::CombatSimulation(bool demostracionAmbiente) : m_spells(SPELL_P
     m_particulas(demostracionAmbiente ? bm::particles::presets::makeAmbientCombatCatalog() :
                                         bm::particles::ParticleStyleCatalog{}) {
     if (demostracionAmbiente) m_ambiente.emplace(m_particulas);
+}
+
+// Las particulas solo se ven en el replay: en modo rapido (entrenar) no se conectan
+void CombatSimulation::connectParticleEffects() {
     m_spells.setObservadorProyectiles([this](EventoProyectil evento, const Hechizo& hechizo, const ContactoProyectil* contacto) {
         notificarProyectil(evento, hechizo, contacto);
     });
@@ -111,7 +123,6 @@ static bool isAlive(const Personaje& player) {
     return player.getVida() > 0.0f;
 }
 
-
 const char* CombatSimulation::replayEntityOfPlayer(
     size_t playerIndex) const
 {
@@ -124,17 +135,28 @@ const char* CombatSimulation::replayEntityOfPlayer(
     return REPLAY_PLAYER_ENTITIES[playerIndex];
 }
 
+// Cuerpo del mago para los impactos, medido en los .glb de los magos (1,51 de alto,
+// 0,48 de fondo).  
+constexpr float MAGE_BODY_RADIUS = 0.5f;
+constexpr float MAGE_BODY_HEIGHT = 1.5f;
 
-static CylinderCollider colliderOf(
-    const Personaje& player)
-{
-    return {
-        player.getPosicion(),
-        player.getRadio(),
-        player.getRadio()
-    };
+// El replay dibuja al mago con los pies en el suelo, sea cual sea la "y" de su posicion
+static glm::vec3 feetPositionOf(const glm::vec3& position) {
+    return glm::vec3(position.x, GROUND_HEIGHT, position.z);
 }
 
+// Cilindro de pie sobre el suelo: los magos todavia no vuelan,
+// asi que va del suelo a la cabeza sea cual sea la "y" de su posicion
+static CylinderCollider colliderOf( const Personaje& player)
+{
+    const glm::vec3 position = player.getPosicion();
+    const float halfHeight = MAGE_BODY_HEIGHT * 0.5f;
+    return {
+        glm::vec3(position.x, GROUND_HEIGHT + halfHeight, position.z),
+        MAGE_BODY_RADIUS,
+        halfHeight
+    };
+}
 
 static Vector3 readPosition(
     const json& player)
@@ -148,7 +170,6 @@ static Vector3 readPosition(
         position.at(2).get<float>()
     );
 }
-
 
 // La IA guarda en la rotacion el vector hacia donde mira, no angulos.
 // El replay quiere el giro en Y en radianes, con 0 mirando a +Z
@@ -217,34 +238,76 @@ static json replaySpellEntity(
         });
 }
 
+void CombatSimulation::readMapLimits(const std::filesystem::path& mapFile) {
+    const json mapConfig = readJsonFile(mapFile);
 
-void CombatSimulation::setup(
-    const std::filesystem::path& combatConfigFile)
+    // Radio
+    if (!mapConfig.contains("arenaRadius"))
+        throw std::runtime_error(mapFile.string() + ": falta \"arenaRadius\" (radio del circulo de combate)");
+    m_arenaRadius = mapConfig.at("arenaRadius").get<float>();
+}
+
+void CombatSimulation::loadObstacles(const std::filesystem::path& mapFile, const std::filesystem::path& assetsFile)
 {
-    std::ifstream in(combatConfigFile);
-    if (!in) throw std::runtime_error("no se puede abrir " + combatConfigFile.string());
-    const auto config = json::parse(in);
-    if (!m_ambiente) {
-        const auto ruta = mapDataPath();
-        std::ifstream mapa(ruta);
-        if (!mapa) throw std::runtime_error("no se puede abrir " + ruta.string());
-        const auto ambiente = bm::particles::ConfiguracionAmbiente::leer(config, json::parse(mapa));
-        m_particulas = bm::particles::GestorParticulasLogica(ambiente.activa()
-            ? bm::particles::presets::makeAmbientCombatCatalog() : bm::particles::presets::makeCombatCatalog());
-        if (ambiente.activa()) {
-            ambiente.aplicar(m_ambiente.emplace(m_particulas));
+    const json mapConfig = readJsonFile(mapFile);
+    const json assets = readJsonFile(assetsFile);
+
+    for (const auto& [entityName, entity] : mapConfig.at("entities").items())
+    {
+        const std::string assetName = entity.at("asset").get<std::string>();
+        if (!assets.contains(assetName))
+            throw std::runtime_error(mapFile.string() + ": la entidad \"" + entityName + "\" usa el asset \""
+                + assetName + "\", que no esta en " + assetsFile.string());
+
+        const json& asset = assets.at(assetName);
+        const bool blocksMovement = asset.contains("collider");   // verificar si tienen colision o no
+        if (blocksMovement) {
+            m_obstacles.push_back(obstacleCylinder(entity, asset.at("collider")));
         }
+    }
+}
+
+// Particulas del ambiente (niebla, polen, hojas) segun el combate y el mapa
+void CombatSimulation::setupAmbientParticles(const json& config)
+{
+    if (m_ambiente) return;   // la demostracion del ambiente (--prueba-ambiente) ya lo ha creado en el constructor
+    const auto ruta = mapDataPath();
+    std::ifstream mapa(ruta);
+    if (!mapa) throw std::runtime_error("no se puede abrir " + ruta.string());
+    const auto ambiente = bm::particles::ConfiguracionAmbiente::leer(config, json::parse(mapa));
+    m_particulas = bm::particles::GestorParticulasLogica(ambiente.activa()
+        ? bm::particles::presets::makeAmbientCombatCatalog() : bm::particles::presets::makeCombatCatalog());
+    if (ambiente.activa()) {
+        ambiente.aplicar(m_ambiente.emplace(m_particulas));
+    }
+}
+
+void CombatSimulation::setup(const std::filesystem::path& combatConfigFile, RecordingMode recordingMode)
+{
+    m_recordingMode = recordingMode;
+    const json config = readJsonFile(combatConfigFile);
+    if (isRecordingReplay()) {
+        setupAmbientParticles(config);
+        connectParticleEffects();
     }
 
     // antes que la IA:
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
-    readCards(m_spells);    
+    readCards(m_spells);
+    readMapLimits(dataPath("db/map.json"));
+    loadObstacles(dataPath("db/map.json"), dataPath("db/assets.json"));
     createPlayers(config, combatConfigFile);
     connectOpponents();
+    applyControllerChoices();
     m_hitFrames.assign(m_players.size(), 0);
-    loadPlayerVisuals();
-    recordFrame();
+    m_playerReplayStates.resize(m_players.size());
+    m_playerVelocities.assign(m_players.size(), glm::vec3(0.0f));
+    if (isRecordingReplay())
+    {
+        loadPlayerVisuals();   // carga los .glb con Assimp: al entrenar, miles de combates no los necesitan
+        recordFrame();
+    }
 }
 
 void CombatSimulation::loadPlayerVisuals() {
@@ -277,7 +340,6 @@ void CombatSimulation::loadPlayerVisuals() {
     }
 }
 
-
 void CombatSimulation::recordEnding()
 {
     constexpr float ENDING_SECONDS = 4.0f;
@@ -301,6 +363,89 @@ void CombatSimulation::recordEnding()
     }
 }
 
+// Si un mago sale del circulo de combate, vuelve al borde en la misma direccion.
+// El centro de la arena es el origen y la altura no cuenta, ya que de momento no pueden volar.
+void CombatSimulation::keepPlayersInsideArena() {
+    for (const std::unique_ptr<Personaje>& player : m_players) {
+        const glm::vec3 position = player->getPosicion();
+        const glm::vec2 offsetFromCenter(position.x, position.z);
+        const float distanceFromCenter = glm::length(offsetFromCenter);
+        const float maxDistanceFromCenter = m_arenaRadius - player->getRadio();   // el cuerpo entero dentro
+
+        const bool isOutsideArena = distanceFromCenter > maxDistanceFromCenter;
+
+        if (isOutsideArena) {
+            const glm::vec2 pointOnEdge = offsetFromCenter / distanceFromCenter * maxDistanceFromCenter;
+            player->setPosicion(glm::vec3(pointOnEdge.x, position.y, pointOnEdge.y));
+        }
+    }
+}
+
+// Si la IA mete a un mago en una columna o un arbol, sale por el lado mas cercano
+void CombatSimulation::keepPlayersOutOfObstacles() {
+    for (const std::unique_ptr<Personaje>& player : m_players) {
+        for (const CylinderCollider& obstacle : m_obstacles) {
+            const CollisionInfo info = m_collisionManager.getCollisionInfo(obstacle, colliderOf(*player));
+            if (info.collision) {
+                player->setPosicion(player->getPosicion() + info.normal * info.penetration);
+            }
+        }
+    }
+}
+
+// Ningun obstaculo corta el segmento entre los dos puntos
+bool CombatSimulation::hasLineOfSight(const glm::vec3& from, const glm::vec3& to) const
+{
+    for (const CylinderCollider& obstacle : m_obstacles)
+    {
+        if (m_collisionManager.segmentHitsCylinder(from, to, obstacle)) return false;
+    }
+    return true;
+}
+
+static json readJsonFile(const std::filesystem::path& file)
+{
+    std::ifstream in(file);
+    if (!in) throw std::runtime_error("no se puede abrir " + file.string());
+    return json::parse(in);
+}
+
+// Los modelos estan apoyados en y = 0 y su "collider" esta medido a escala 1 (db/assets.json):
+// se escala con la entidad y se sube media altura para que el cilindro empiece en el suelo.
+// Si la escala en x y en z es distinta se toma la mayor, para que no quede ningun trozo fuera.
+static CylinderCollider obstacleCylinder(const json& entity, const json& collider)
+{
+    const json& scale = entity.at("scale");
+    const json& position = entity.at("position");
+    const float horizontalScale = std::max(scale.at(0).get<float>(), scale.at(2).get<float>());
+    const float height = collider.at("height").get<float>() * scale.at(1).get<float>();
+    const glm::vec3 base(position.at(0).get<float>(), position.at(1).get<float>(), position.at(2).get<float>());
+    return {
+        base + glm::vec3(0.0f, height * 0.5f, 0.0f),
+        collider.at("radius").get<float>() * horizontalScale,
+        height * 0.5f
+    };
+}
+
+std::vector<glm::vec3> CombatSimulation::playerPositions() const
+{
+    std::vector<glm::vec3> positions;
+    for (const std::unique_ptr<Personaje>& player : m_players)
+        positions.push_back(player->getPosicion());
+    return positions;
+}
+
+// Con los empujones de obstaculos y borde incluidos: es lo que el mago se ha movido de verdad
+void CombatSimulation::updatePlayerVelocities(const std::vector<glm::vec3>& positionsBeforeMoving)
+{
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
+        m_playerVelocities[playerIndex] = (m_players[playerIndex]->getPosicion() - positionsBeforeMoving[playerIndex]) / SECONDS_PER_TICK;
+}
+
+float CombatSimulation::getRemainingTimeFraction() const
+{
+    return std::max(0.0f, 1.0f - static_cast<float>(m_tick) / m_maxTicks);
+}
 
 void CombatSimulation::step()
 {
@@ -310,10 +455,16 @@ void CombatSimulation::step()
         if (player->getVida() > 0.0f) m_spells.setPosicionObjetivo(player->getId(), player->getPosicion());
     }
 
-    for ( const std::unique_ptr<Personaje>& player : m_players) {
+    const std::vector<glm::vec3> positionsBeforeMoving = playerPositions();
+    for (const std::unique_ptr<Personaje>& player : m_players)
+    {
         // la IA decide y mueve al jugador
         player->update(SECONDS_PER_TICK);
     }
+
+    keepPlayersOutOfObstacles();
+    keepPlayersInsideArena();
+    updatePlayerVelocities(positionsBeforeMoving);
 
     // mueve los hechizos en vuelo
     m_spells.update(SECONDS_PER_TICK);
@@ -322,101 +473,111 @@ void CombatSimulation::step()
 
     ++m_tick;
 
-    recordFrame();
+    if (isRecordingReplay()) recordFrame();
 
     countDownHitEffects();
 }
 
-std::vector<Varita> CombatSimulation::createWands() {
-    std::vector<Varita> aiWands;
-    int numWands = 1 + rand() % 4;
+constexpr const char* STATE_MACHINE_CONTROLLER = "fsm";
+constexpr const char* TRAINED_POLICY_CONTROLLER = "rl";
+constexpr const char* TRAINED_HERE_CONTROLLER = "train";
 
-    const auto& catalog = m_spells.getCatalogoHechizos();
-    if (catalog.empty()) {
-        return aiWands;
-    }
-    for (int i = 0; i < numWands; i++)
-    {
-        int capacity = 4 + rand() % 7;
-        float totalMana = 0.0f;
-        float totalCastDelay = 0.20f;
-        float totalRecharge = 0.80f;
-        float totalDispersion = 2.0f;
-        std::vector<int> ranuras;
+// "controller" es opcional: sin el juega la maquina de estados, y el combat.json que escribe el formulario sigue valiendo
+static ControllerChoice readControllerChoice(const json& player, const std::string& playerName,
+    const std::filesystem::path& combatConfigFile)
+{
+    const std::string controllerName = player.value("controller", std::string(STATE_MACHINE_CONTROLLER));
+    if (controllerName == STATE_MACHINE_CONTROLLER)
+        return {};
+    if (controllerName == TRAINED_HERE_CONTROLLER)
+        return { ControllerType::NewlyTrainedPolicy,{} };
 
-        for (int j = 0; j < capacity; j++)
-        {
-            int spellId = rand() % catalog.size();
-            ranuras.push_back(spellId);
+    const std::string whereInFile = combatConfigFile.string() + ", " + playerName;
+    if (controllerName != TRAINED_POLICY_CONTROLLER)
+        throw std::runtime_error(whereInFile + ": \"controller\" vale \"" + controllerName
+            + "\"; se esperaba \"fsm\", \"rl\" o \"train\"");
+    if (!player.contains("policyFile"))
+        throw std::runtime_error(whereInFile + ": con \"controller\": \"rl\" hace falta \"policyFile\"");
 
-            const auto& def = catalog.at(spellId).definition;
-            totalMana += def.cost;
-        }
+    const std::filesystem::path policyFile = dataPath(player.at("policyFile").get<std::string>());
+    if (!std::filesystem::exists(policyFile))
+        throw std::runtime_error(whereInFile + ": \"policyFile\" " + policyFile.string() + " no existe");
 
-        Varita v("Varita " + std::to_string(i + 1), totalCastDelay, totalRecharge, totalMana, 15.0f, capacity, totalDispersion);
+    return { ControllerType::TrainedPolicy, policyFile };
+}
 
-        v.setRanuras(ranuras);
-        aiWands.push_back(v);
-    }
-
-    return aiWands;
-
+// Cartas de la evolucion; cuerpo (mana, recargas, dispersion) de la primera varita del mago en el JSON, o el de por defecto
+static Varita evolvedWand(const json& player, size_t wandIndex, const std::vector<int>& cardIds)
+{
+    const json wands = player.value("wands", json::array());
+    const json firstWand = wands.empty() ? json::object() : wands[0];
+    const int capacity = (std::max)(firstWand.value("capacidad", 4), static_cast<int>(cardIds.size()));
+    Varita wand("Varita IA " + std::to_string(wandIndex + 1),
+        firstWand.value("castDelay", 0.2f),
+        firstWand.value("rechargeTime", 0.8f),
+        firstWand.value("manaMax", 100.0f),
+        firstWand.value("recargaMana", 15.0f),
+        capacity,
+        firstWand.value("dispersion", 2.0f));
+    wand.setRanuras(cardIds);
+    return wand;
 }
 
 void CombatSimulation::createPlayers(const json& config, const std::filesystem::path& combatConfigFile) {
-    std::unordered_map<std::string, int> nameToId;
-    for (const auto& [id, t] : m_spells.getCatalogoHechizos()) {
-        nameToId[t.definition.name] = t.definition.id;
-    }
-
-    for (const json& player : config.at("players"))   // player_1, player_2 (nlohmann los ordena)
+    for (const auto& namedPlayer : config.at("players").items())   // player_1, player_2 (nlohmann los ordena)
     {
-        m_playerReplayStates.emplace_back();
+        const std::string& playerName = namedPlayer.key();
+        const json& player = namedPlayer.value();
+        const size_t playerIndex = m_players.size();   // el indice que tendra este mago en m_players
         std::vector<Varita> playerWands;
-        if (player.at("aiWands")) {
-            playerWands = createWands(); // Generara varetes de forma random, caldria modificar-ho en un futur
+        const auto evolvedWands = m_evolvedWandCardsByPlayer.find(playerName);
+        if (evolvedWands != m_evolvedWandCardsByPlayer.end()) {
+            const std::string whereInFile = combatConfigFile.string() + ", " + playerName + ", varitas generadas por IA";
+            const std::vector<std::vector<std::string>>& wandsCards = evolvedWands->second;
+            for (size_t wandIndex = 0; wandIndex < wandsCards.size(); ++wandIndex)
+                playerWands.push_back(evolvedWand(player, wandIndex, readCardIds(wandsCards[wandIndex], whereInFile)));
         }
-        else {
-            //esperar a que player estigui completa
-            for (const auto& wand : player.at("wands"))
+        else {   // sin varitas evolucionadas (tambien al entrenar con aiWands): las del JSON
+            const json& wands = player.at("wands");
+            for (size_t wandIndex = 0; wandIndex < wands.size(); ++wandIndex)
             {
+                const json& wand = wands[wandIndex];
+                const int wandCapacity = wand.value("capacidad", 4);
                 Varita v(wand.value("nombre", "Varita"),
                     wand.value("castDelay", 0.2f),
                     wand.value("rechargeTime", 0.8f),
                     wand.value("manaMax", 100.0f),
                     wand.value("recargaMana", 15.0f),
-                    wand.value("capacidad", 4),
+                    wandCapacity,
                     wand.value("dispersion", 2.0f));
 
-                std::vector<int> ranuras;
-                for (const auto& cardName : wand.at("ranuras"))
-                {
-                    const std::string name = cardName.get<std::string>();
-                    const int cardId = m_spells.idPorNombre(name);   // hechizos (spells.json) y modificadores (cards.json)
-                    if (cardId < 0)
-                        throw std::runtime_error(combatConfigFile.string() + ": carta desconocida \"" + name +
-                            "\" en la varita \"" + wand.value("nombre", "Varita") + "\"");
-                    ranuras.push_back(cardId);
-                }
-
-                v.setRanuras(ranuras);  
+                const std::string whereInFile = combatConfigFile.string() + ", " + playerName +
+                    ", varita \"" + wand.value("nombre", "Varita") + "\"";
+                const bool isFirstWand = wandIndex == 0;
+                const std::vector<std::string> cardNames = cardNamesForWand(playerIndex, isFirstWand,
+                    wand.at("ranuras").get<std::vector<std::string>>(), wandCapacity, whereInFile);
+                v.setRanuras(readCardIds(cardNames, whereInFile));
                 playerWands.push_back(v);
             }
         }
-        //m_players.back()->setGestorHechizos(&m_spells);   // el personaje crea sus propios hechizos al lanzar
         m_players.push_back(std::make_unique<Personaje>(m_ids.nuevo(), readPosition(player), 1.0f, &m_spells, playerWands));
-        // TODO: Afegir més obj, de moment no es toca
         const std::string playerType = player.value("type", "sphere");
         const auto model = player.find("model");
         const std::string playerModel = model != player.end() && model->is_string()
             ? model->get<std::string>() : playerType;
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), playerType))
             throw std::runtime_error(combatConfigFile.string() + ": tipo de mago desconocido \"" + playerType + "\"");
-        m_players.back()->setObservadorVida([this](const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo) {
-            notificarVida(personaje, vidaAnterior, fuente, ritmo);
-        });
-
         m_players.back()->setModel(playerModel);
+
+        if (isRecordingReplay()) {   // en modo rapido, ni particulas ni mensajes en consola
+            m_players.back()->setObservadorVida([this](const Personaje& personaje, float vidaAnterior, EntityId fuente, RitmoDanio ritmo) {
+                notificarVida(personaje, vidaAnterior, fuente, ritmo);
+            });
+        }
+        m_players.back()->setMostrarMensajes(isRecordingReplay());
+        m_controllerChoices.push_back(isRecordingReplay()
+            ? readControllerChoice(player, playerName, combatConfigFile)
+            : ControllerChoice{});
     }
 
     if (m_players.size() != PLAYERS_IN_1V1)
@@ -433,40 +594,63 @@ void CombatSimulation::createPlayers(const json& config, const std::filesystem::
 
 
 // 1v1: la IA de cada jugador persigue al otro
+// 1v1: la IA de cada jugador persigue al otro
 void CombatSimulation::connectOpponents()
 {
-    for (
-        size_t playerIndex = 0;
-        playerIndex < m_players.size();
-        ++playerIndex)
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
     {
-        Personaje* opponent =
-            m_players[
-                opponentIndexOf(
-                    playerIndex
-                )
-            ].get();
-
-        m_controllers.push_back(
-            std::make_unique<
-            ControladorMaquinaEstados
-            >(opponent)
-        );
-
-        m_players[playerIndex]->
-            setControlador(
-                m_controllers.back().get()
-            );
-
-        // sin catalogo la IA no tiene que lanzar
-        // y solo huye
-        m_controllers.back()->
-            cargarCatalogoDesdeGestor(
-                m_spells
-            );
+        Personaje* opponent = m_players[opponentIndexOf(playerIndex)].get();
+        auto stateMachine = std::make_unique<ControladorMaquinaEstados>(opponent);
+        stateMachine->cargarCatalogoDesdeGestor(m_spells);   // sin catalogo la IA no lanza y solo huye
+        m_players[playerIndex]->setControlador(stateMachine.get());
+        m_controllers.push_back(std::move(stateMachine));
     }
 }
 
+TacticController& CombatSimulation::useTacticController(size_t playerIndex)
+{
+    auto tacticController = std::make_unique<TacticController>(*this, playerIndex);
+    TacticController& controller = *tacticController;
+    replaceController(playerIndex, std::move(tacticController));
+    return controller;
+}
+
+void CombatSimulation::usePolicyController(size_t playerIndex, std::shared_ptr<const PolicyWeights> policy, int ticksPerDecision)
+{
+    replaceController(playerIndex, std::make_unique<PolicyController>(*this, playerIndex, std::move(policy), ticksPerDecision));
+}
+
+// Despues de connectOpponents: los magos "rl" y "train" cambian la maquina de estados por una red
+void CombatSimulation::applyControllerChoices()
+{
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
+    {
+        const ControllerChoice& choice = m_controllerChoices[playerIndex];
+        if (choice.type == ControllerType::StateMachine) continue;
+
+        const std::filesystem::path policyFile = policyFileFor(choice);
+        const int ticksPerDecision = ticksPerDecisionOf(policyFile);   // al ritmo con el que se entreno esa red
+        usePolicyController(playerIndex, std::make_shared<const PolicyWeights>(policyFile), ticksPerDecision);
+        if (isRecordingReplay())
+            std::cout << "[IA] jugador " << m_players[playerIndex]->getId() << ": red " << policyFile.string()
+            << ", decide cada " << ticksPerDecision << " ticks\n";
+    }
+}
+
+std::filesystem::path CombatSimulation::policyFileFor(const ControllerChoice& choice) const
+{
+    if (choice.type == ControllerType::TrainedPolicy)
+        return choice.policyFile;
+    if (!m_newlyTrainedPolicyFile)
+        throw std::runtime_error("un mago con \"controller\": \"train\" juega sin haber entrenado antes un modelo");
+    return *m_newlyTrainedPolicyFile;
+}
+
+void CombatSimulation::replaceController(size_t playerIndex, std::unique_ptr<ControladorPersonaje> controller)
+{
+    m_players[playerIndex]->setControlador(controller.get());
+    m_controllers[playerIndex] = std::move(controller);   // aqui se borra el controlador de antes
+}
 
 size_t CombatSimulation::opponentIndexOf(
     size_t playerIndex) const
@@ -476,74 +660,121 @@ size_t CombatSimulation::opponentIndexOf(
         ) % m_players.size();
 }
 
+// Hacia donde mira la explosion al dar a un mago: desde su eje hacia el hechizo.
+// Si el hechizo le da justo en el eje, se usa la direccion contraria a su vuelo
+constexpr float MIN_DIRECTION_LENGTH = 0.0001f;   // por debajo, un vector no se puede normalizar
+constexpr float BOUNCE_ANIMATION_SECONDS = 0.40f;
 
+static glm::vec3 impactNormalOnPlayer(const Hechizo& spell, const Personaje& player)
+{
+    const glm::vec3 offset = spell.getPosition() - player.getPosicion();
+    const glm::vec3 horizontalOffset(offset.x, 0.0f, offset.z);
+    if (glm::length(horizontalOffset) > MIN_DIRECTION_LENGTH) return glm::normalize(horizontalOffset);
+
+    const glm::vec3 flightDirection = spell.getDirection();
+    if (glm::length(flightDirection) > MIN_DIRECTION_LENGTH) return -flightDirection;
+    return glm::vec3(0.0f, 1.0f, 0.0f);
+}
+
+bool CombatSimulation::tryhitSurface(const std::unique_ptr<Hechizo>& spell) {
+    const SphereCollider spellCollider{ spell->getPosition(), SPELL_HIT_RADIUS };
+    const CollisionInfo groundHit = m_collisionManager.getGroundCollisionInfo(spellCollider, GROUND_HEIGHT);
+    
+    bool hit = groundHit.collision;
+
+    if (hit)
+        hitSurface(*spell, groundHit);
+    
+    return hit;
+}
+
+// Un hechizo choca como mucho con una cosa por tick: el primer choque corta la busqueda
 void CombatSimulation::applySpellHits()
 {
-    for (
-        const std::unique_ptr<Hechizo>& spell :
-        m_spells.getActiveHechizos())
+    for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos())
     {
-        if (!spell->IsActive())
-        {
-            continue;
-        }
+        if (!spell->IsActive()) continue;
+        if (tryBlockWithEnemyFireWall(*spell)) continue;
 
-        const SphereCollider spellCollider{
-            spell->getPosition(),
-            SPELL_HIT_RADIUS
-        };
+        const bool hitPlayerOrObstacle = tryHitAnyPlayer(*spell) || tryHitAnyObstacle(*spell);
+        if (!hitPlayerOrObstacle) tryhitSurface(spell);
 
-        // Comprobar primero si un muro de fuego enemigo bloquea y destruye el proyectil
-        const CollisionInfo wallHit = m_combat.detectarBloqueoMuroEnemigo(
-            spellCollider,
-            spell->getLanzador(),
-            m_spells);
-        if (wallHit.collision)
-        {
-            const std::string spellName = spell->getName();
-            const float fullDuration = CombatManager::duracionImpactoVFX(spellName);
-            if (fullDuration > 0.0f)
-            {
-                const glm::vec3 hitPos = spell->getPosition() + wallHit.normal * (wallHit.penetration - SPELL_HIT_RADIUS);
-                recordImpactVFX(spellName, hitPos, wallHit.normal, fullDuration);
-            }
-            m_spells.destroySpell(spell.get());
-            continue;
-        }
-
-        // Comprobar impacto contra personajes
-        if (tryHitAnyPlayer(*spell))
-        {
-            continue;
-        }
-
-        const CollisionInfo info =
-            m_collisionManager.getGroundCollisionInfo(spellCollider, GROUND_HEIGHT);
-        if (info.collision)
-        {
-            const bool wasApproaching = glm::dot(spell->getVelocityVector(), info.normal) < 0.0f;
-            const glm::vec3 hitPos = spell->getPosition() + info.normal * (info.penetration - SPELL_HIT_RADIUS);
-            const std::string spellName = spell->getName();
-
-            m_spells.procesarChoqueSuperficie(spell.get(), info.normal, info.penetration, hitPos);
-
-            const float fullDuration = CombatManager::duracionImpactoVFX(spellName);
-            if (fullDuration > 0.0f)
-            {
-                if (!spell->IsActive())
-                {
-                    recordImpactVFX(spellName, hitPos, info.normal, fullDuration);
-                }
-                else if (wasApproaching)
-                {
-                    recordImpactVFX(spellName + "_bounce", hitPos, info.normal, 0.40f);
-                }
-            }
-        }
-        if (spell->IsActive()) m_efectosParticulas.actualizarHechizo(datosParticulas(*spell));
+        const bool keepsFlying = spell->IsActive();   // sigue en vuelo, o ha rebotado
+        if (keepsFlying && isRecordingReplay()) m_efectosParticulas.actualizarHechizo(datosParticulas(*spell));
     }
 }
 
+// Un muro de fuego enemigo para el proyectil y lo destruye
+bool CombatSimulation::tryBlockWithEnemyFireWall(Hechizo& spell)
+{
+    const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
+    const CollisionInfo wallHit = m_combat.detectarBloqueoMuroEnemigo(spellCollider, spell.getLanzador(), m_spells);
+    if (!wallHit.collision) return false;
+
+    const std::string spellName = spell.getName();
+    const glm::vec3 hitPos = spell.getPosition() + wallHit.normal * (wallHit.penetration - SPELL_HIT_RADIUS);
+    recordImpactVFX(spellName, hitPos, wallHit.normal, CombatManager::duracionImpactoVFX(spellName));
+    m_spells.destroySpell(&spell);
+    return true;
+}
+
+// pushOutOfCircle da penetration = radio del obstaculo + SPELL_HIT_RADIUS - distancia al eje,
+// asi que, si pasa de SPELL_HIT_RADIUS, el centro del hechizo esta dentro del obstaculo
+static bool isSpellCenterInsideObstacle(const CollisionInfo& obstacleHit)
+{
+    return obstacleHit.penetration > SPELL_HIT_RADIUS;
+}
+
+// Normal horizontal contraria al vuelo: asi alChocarSuperficie lo ve acercarse y no lo ignora.
+// Sin velocidad horizontal, se queda la normal que habia
+static glm::vec3 normalAgainstFlight(const Hechizo& spell, const glm::vec3& currentNormal)
+{
+    const glm::vec3 velocity = spell.getVelocityVector();
+    const glm::vec3 horizontalVelocity(velocity.x, 0.0f, velocity.z);
+    if (glm::length(horizontalVelocity) <= MIN_DIRECTION_LENGTH) return currentNormal;
+    return -glm::normalize(horizontalVelocity);
+}
+
+// Un hechizo choca como mucho con un obstaculo por tick
+bool CombatSimulation::tryHitAnyObstacle(Hechizo& spell)
+{
+    const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
+    for (const CylinderCollider& obstacle : m_obstacles)
+    {
+        CollisionInfo obstacleHit = m_collisionManager.getCollisionInfo(obstacle, spellCollider);
+        if (!obstacleHit.collision) continue;
+
+        // Nace dentro cuando el mago esta pegado al obstaculo. Si su centro ya ha pasado el eje,
+        // la normal apunta hacia donde vuela y alChocarSuperficie lo dejaria salir por el otro lado
+        if (isSpellCenterInsideObstacle(obstacleHit))
+            obstacleHit.normal = normalAgainstFlight(spell, obstacleHit.normal);
+
+        hitSurface(spell, obstacleHit);
+        return true;
+    }
+    return false;
+}
+
+// Suelo u obstaculo: el hechizo explota, o rebota si lleva rebote, y se apunta su animacion
+void CombatSimulation::hitSurface(Hechizo& spell, const CollisionInfo& surfaceHit)
+{
+    const bool wasApproaching = glm::dot(spell.getVelocityVector(), surfaceHit.normal) < 0.0f;
+    const glm::vec3 hitPos = spell.getPosition() + surfaceHit.normal * (surfaceHit.penetration - SPELL_HIT_RADIUS);
+    const std::string spellName = spell.getName();   // copia: tras el choque el hechizo puede volver a la pool
+
+    m_spells.procesarChoqueSuperficie(&spell, surfaceHit.normal, surfaceHit.penetration, hitPos);
+
+    // Solo una animacion de rebote por rebote: rodando por el suelo tocaria en cada tick
+    const bool wasDestroyed = !spell.IsActive();
+    if (wasDestroyed)
+    {
+        recordImpactVFX(spellName, hitPos, surfaceHit.normal, CombatManager::duracionImpactoVFX(spellName));
+    }
+    else if (wasApproaching)
+    {
+        recordImpactVFX(spellName + "_bounce", hitPos, surfaceHit.normal, BOUNCE_ANIMATION_SECONDS);
+    }
+}
 
 void CombatSimulation::recordImpactVFX(
     const std::string& type,
@@ -551,6 +782,9 @@ void CombatSimulation::recordImpactVFX(
     const glm::vec3& normal,
     float duration)
 {
+    if (!isRecordingReplay()) return;   // las explosiones solo sirven para el replay
+    const bool hasImpactAnimation = duration > 0.0f;   // duracionImpactoVFX da 0 a los hechizos sin explosion propia
+    if (!hasImpactAnimation) return;
     m_replayImpacts.push_back({
         { "type", type },
         { "position", json::array({ position.x, position.y, position.z }) },
@@ -560,70 +794,51 @@ void CombatSimulation::recordImpactVFX(
     });
 }
 
-
-// Un hechizo golpea como mucho a un mago y desaparece
-bool CombatSimulation::tryHitAnyPlayer(
-    Hechizo& spell)
+int CombatSimulation::getHitsLandedBy(int casterId) const
 {
-    const SphereCollider spellCollider{
-        spell.getPosition(),
-        SPELL_HIT_RADIUS
-    };
-
-    const SpellDefinitionComponent& definition = spell.getDefinition();
-
-    for (
-        size_t playerIndex = 0;
-        playerIndex < m_players.size();
-        ++playerIndex)
-    {
-        Personaje& player =
-            *m_players[playerIndex];
-
-        if (!isAlive(player) || player.getId() == spell.getLanzador())
-        {
-            continue;
-        }
-
-        if (
-            m_combat.procesarImpacto(
-                spellCollider,
-                colliderOf(player),
-                definition,
-                player,
-                spell.getIdEntidad()))
-        {
-            // el golpeado se dibuja un momento
-            // con el modelo "hit"
-            m_hitFrames[playerIndex] =
-                HIT_EFFECT_FRAMES;
-
-            const auto datos = datosParticulas(spell);
-            const glm::vec3 delta = datos.posicion - player.getPosicion();
-            const glm::vec3 horiz(delta.x, 0.0f, delta.z);
-            const glm::vec3 dir = datos.direccion;
-            const glm::vec3 hitNormal = glm::length(horiz) > 0.0001f
-                ? glm::normalize(horiz)
-                : (glm::length(dir) > 0.0001f ? -dir : glm::vec3(0.0f, 1.0f, 0.0f));
-            const glm::vec3 hitPos = player.getPosicion() + glm::vec3(0.0f, delta.y, 0.0f) + hitNormal * player.getRadio();
-            m_efectosParticulas.alImpactarPersonaje({datos, hitPos, hitNormal, dir, player.getId()});
-
-            const float fullDuration = CombatManager::duracionImpactoVFX(spell.getName());
-            if (fullDuration > 0.0f) {
-                recordImpactVFX(spell.getName(), hitPos, hitNormal, fullDuration);
-            }
-
-            m_spells.destroySpell(
-                &spell
-            );
-
-            return true;
-        }
-    }
-
-    return false;
+    const auto found = m_hitsLandedByCaster.find(casterId);
+    return found == m_hitsLandedByCaster.end() ? 0 : found->second;
 }
 
+// Los magos "train" juegan con la red recien entrenada; el ritmo sale de su policy_info.json
+void CombatSimulation::useNewlyTrainedPolicy(const std::filesystem::path& policyFile)
+{
+    m_newlyTrainedPolicyFile = policyFile;
+}
+
+void CombatSimulation::useEvolvedWands(const std::string& playerName, std::vector<std::vector<std::string>> wandsCards)
+{
+    m_evolvedWandCardsByPlayer[playerName] = std::move(wandsCards);
+}
+
+// Un hechizo golpea como mucho a un mago y desaparece
+bool CombatSimulation::tryHitAnyPlayer(Hechizo& spell)
+{
+    const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
+    const SpellDefinitionComponent& definition = spell.getDefinition();
+
+    for (size_t playerIndex = 0; playerIndex < m_players.size(); ++playerIndex)
+    {
+        Personaje& player = *m_players[playerIndex];
+        const bool canBeHit = isAlive(player) && player.getId() != spell.getLanzador();
+        if (!canBeHit) continue;
+        if (!m_combat.procesarImpacto(spellCollider, colliderOf(player), definition, player, spell.getIdEntidad())) continue;
+
+        m_hitFrames[playerIndex] = HIT_EFFECT_FRAMES;   // el golpeado se dibuja un momento con el modelo "hit"
+        ++m_hitsLandedByCaster[spell.getLanzador()];
+
+        const glm::vec3 hitNormal = impactNormalOnPlayer(spell, player);
+        const glm::vec3 hitHeight(0.0f, spell.getPosition().y - player.getPosicion().y, 0.0f);
+        const glm::vec3 hitPos = player.getPosicion() + hitHeight + hitNormal * MAGE_BODY_RADIUS;
+        if (isRecordingReplay())
+            m_efectosParticulas.alImpactarPersonaje({ datosParticulas(spell), hitPos, hitNormal, spell.getDirection(), player.getId() });
+        recordImpactVFX(spell.getName(), hitPos, hitNormal, CombatManager::duracionImpactoVFX(spell.getName()));
+
+        m_spells.destroySpell(&spell);
+        return true;
+    }
+    return false;
+}
 
 size_t CombatSimulation::countAlivePlayers() const
 {
@@ -640,22 +855,17 @@ size_t CombatSimulation::countAlivePlayers() const
     return alivePlayers;
 }
 
-
 bool CombatSimulation::isFinished() const
 {
     const bool atMostOneStanding =
         countAlivePlayers() <= 1;
 
-    const bool outOfTime =
-        m_tick >=
-        MAX_COMBAT_SECONDS *
-        TICKS_PER_SECOND;
+    const bool outOfTime = m_tick >= m_maxTicks;
 
     return
         atMostOneStanding ||
         outOfTime;
 }
-
 
 int CombatSimulation::getWinnerId() const
 {
@@ -676,7 +886,6 @@ int CombatSimulation::getWinnerId() const
 
     return 0;
 }
-
 
 void CombatSimulation::printResult() const
 {
@@ -723,9 +932,11 @@ void CombatSimulation::recordFrame(bool ending) {
         const glm::vec3 displacement = position - state.position;
         state.position = position;
 
-        // Se conserva la entidad visual antigua para los personajes OBJ.
+        // El modelo se dibuja con los pies en el suelo; las particulas usan la misma transformacion
+        const glm::vec3 drawnPosition = feetPositionOf(position);
         const float yaw = player.getRotacion().y;
-        json entry = replayEntity(position, yaw, replayEntityOfPlayer(playerIndex));
+        const Transform model{ drawnPosition, {0.0f, yaw, 0.0f}, state.scale };
+        json entry = replayEntity(drawnPosition, yaw, replayEntityOfPlayer(playerIndex));
         auto animation = state.animation.record(player.getId(), REPLAY_PLAYER_ENTITIES[playerIndex],
             action, frameIndex, m_hitFrames[playerIndex] == HIT_EFFECT_FRAMES);
         if (!state.model.empty()) animation["model"] = state.model;
@@ -733,7 +944,6 @@ void CombatSimulation::recordFrame(bool ending) {
         frame.push_back(std::move(entry));
         if (!ending && state.pisadas && state.animation.action == "move") {
             const auto elapsed = frameIndex - state.animation.startFrame;
-            const Transform model{position, {0.0f, yaw, 0.0f}, state.scale};
             m_efectosParticulas.actualizarPisadas(*state.pisadas, (double(elapsed) - 1.0) / TICKS_PER_SECOND,
                 double(elapsed) / TICKS_PER_SECOND, model.toMatrix(), displacement, GROUND_HEIGHT);
         }
@@ -744,7 +954,6 @@ void CombatSimulation::recordFrame(bool ending) {
                 const double seconds = double(frameIndex - state.animation.startFrame) / TICKS_PER_SECOND;
                 if (seconds < state.wand->durationSeconds()) {
                     // Misma transformacion y reloj que usa el replay para dibujar la malla.
-                    const Transform model{position, {0.0f, yaw, 0.0f}, state.scale};
                     punta = state.wand->sample(seconds, model.toMatrix());
                 }
             }
@@ -793,7 +1002,7 @@ void CombatSimulation::recordDeathAsh(std::size_t frameIndex) {
         }
 
         const double seconds = double(frameIndex - state.animation.startFrame) / TICKS_PER_SECOND;
-        const Transform model{state.position, {0.0f, player.getRotacion().y, 0.0f}, state.scale};
+        const Transform model{feetPositionOf(state.position), {0.0f, player.getRotacion().y, 0.0f}, state.scale};
         const auto detached = state.death->detach(seconds, model.toMatrix());
         const bool finished = seconds >= state.death->durationSeconds();
         m_efectosParticulas.actualizarDesintegracionPersonaje(id, detached, finished);
@@ -814,7 +1023,6 @@ void CombatSimulation::countDownHitEffects()
     }
 }
 
-
 // Como las claves de combat.json:
 // "player_1", "player_2";
 // "none" si no gana nadie
@@ -830,7 +1038,6 @@ std::string CombatSimulation::describeWinner() const
             winnerId
         );
 }
-
 
 void CombatSimulation::writeReplay(
     const std::filesystem::path& replayFile) const
@@ -872,7 +1079,6 @@ void CombatSimulation::writeReplay(
         << " frames\n";
 }
 
-
 static const char* describeAIState(
     EstadoIA state)
 {
@@ -894,7 +1100,12 @@ static const char* describeAIState(
     return "desconocido";
 }
 
-
+// La maquina de estados dice en que estado esta; el controlador de tacticas no tiene estados
+static const char* describeController(const ControladorPersonaje& controller)
+{
+    const auto* stateMachine = dynamic_cast<const ControladorMaquinaEstados*>(&controller);
+    return stateMachine != nullptr ? describeAIState(stateMachine->getEstadoIA()) : "tacticas";
+}
 // getActiveHechizos devuelve toda la pool,
 // tambien los inactivos:
 // hay que filtrar
@@ -924,7 +1135,6 @@ void CombatSimulation::printSpellsInFlight() const
             << ")\n";
     }
 }
-
 
 void CombatSimulation::printState() const
 {
@@ -962,12 +1172,43 @@ void CombatSimulation::printState() const
             << " mana "
             << player.getMana()
             << " IA "
-            << describeAIState(
-                m_controllers[playerIndex]->
-                getEstadoIA()
-            )
+            << describeController(*m_controllers[playerIndex])
             << "\n";
     }
 
     printSpellsInFlight();
+}
+
+void CombatSimulation::overrideWandCards(size_t playerIndex, std::vector<std::string> cardNames)
+{
+    m_wandCardOverrides[playerIndex] = std::move(cardNames);
+}
+
+// Solo cambia la primera varita: el genoma es la lista de cartas, y el cuerpo de la varita sigue siendo el del JSON
+std::vector<std::string> CombatSimulation::cardNamesForWand(size_t playerIndex, bool isFirstWand,
+    std::vector<std::string> cardsInFile, int wandCapacity, const std::string& whereInFile) const
+{
+    const auto foundOverride = m_wandCardOverrides.find(playerIndex);
+    const bool hasEvolvedCards = isFirstWand && foundOverride != m_wandCardOverrides.end();
+    if (!hasEvolvedCards)
+        return cardsInFile;
+
+    const std::vector<std::string>& evolvedCards = foundOverride->second;
+    if (static_cast<int>(evolvedCards.size()) > wandCapacity)
+        throw std::runtime_error(whereInFile + ": la varita evolucionada tiene " + std::to_string(evolvedCards.size()) +
+            " cartas y la capacidad es " + std::to_string(wandCapacity));
+    return evolvedCards;
+}
+
+std::vector<int> CombatSimulation::readCardIds(const std::vector<std::string>& cardNames, const std::string& whereInFile) const
+{
+    std::vector<int> cardIds;
+    for (const std::string& cardName : cardNames)
+    {
+        const int cardId = m_spells.idPorNombre(cardName);   // hechizos (spells.json) y modificadores (cards.json)
+        if (cardId < 0)
+            throw std::runtime_error(whereInFile + ": carta desconocida \"" + cardName + "\"");
+        cardIds.push_back(cardId);
+    }
+    return cardIds;
 }

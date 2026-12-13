@@ -37,11 +37,11 @@
 
   "ground_grass":     { "path": "./posibleProyecto/assets/kenney_nature/ground_grass.obj" },
   "path_stoneCircle": { "path": "./posibleProyecto/assets/kenney_nature/path_stoneCircle.obj" },
-  "statue_column":    { "path": "./posibleProyecto/assets/kenney_nature/statue_column.obj", "hitbox": "cilinder" },
-  "rock_tallA":       { "path": "./posibleProyecto/assets/kenney_nature/rock_tallA.obj", "hitbox": "cube" },
+  "statue_column":    { "path": "./posibleProyecto/assets/kenney_nature/statue_column.obj", "hitbox": "cilinder", "collider": { "radius": 0.15, "height": 1.0 } },
+  "rock_tallA":       { "path": "./posibleProyecto/assets/kenney_nature/rock_tallA.obj", "hitbox": "cube", "collider": { "radius": 0.42, "height": 1.0 } },
   "plant_bushLarge":  { "path": "./posibleProyecto/assets/kenney_nature/plant_bushLarge.obj", "hitbox": "sphere" },
-  "tree_oak":         { "path": "./posibleProyecto/assets/kenney_nature/tree_oak.obj", "hitbox": "cilinder" },
-  "tree_pineTallA":   { "path": "./posibleProyecto/assets/kenney_nature/tree_pineTallA.obj", "hitbox": "cilinder" },
+  "tree_oak":         { "path": "./posibleProyecto/assets/kenney_nature/tree_oak.obj", "hitbox": "cilinder", "collider": { "radius": 0.2, "height": 1.23 } },
+  "tree_pineTallA":   { "path": "./posibleProyecto/assets/kenney_nature/tree_pineTallA.obj", "hitbox": "cilinder", "collider": { "radius": 0.07, "height": 1.53 } },
 
   "elaina": {
     "type": "skinned",

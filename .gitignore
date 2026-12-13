@@ -382,3 +382,5 @@ imgui.ini
 /docs/evidencias_particulas/
 
 /entrega_integracion_ambiente/
+# LibTorch (2.15.0, BSD-3): pesa demasiado; cada uno lo descarga  
+**/libs/libtorch/

@@ -1,0 +1,79 @@
+{
+  "generation": 14,
+  "hallOfFame": [
+    [
+      "damage_plus",
+      "triple_spell",
+      "chain_lightning",
+      "lightning_bolt",
+      "chain_lightning"
+    ],
+    [
+      "double_spell",
+      "chain_lightning",
+      "damage_plus",
+      "chain_lightning"
+    ],
+    [
+      "damage_plus",
+      "double_spell",
+      "lightning_bolt",
+      "speed_up",
+      "chain_lightning"
+    ]
+  ],
+  "wands": [
+    {
+      "cards": [
+        "double_spell",
+        "chain_lightning",
+        "damage_plus",
+        "bounce",
+        "chain_lightning"
+      ],
+      "draws": 0.1666666716337204,
+      "fitness": 0.6609895825386047,
+      "losses": 0.1770833283662796,
+      "wins": 0.65625
+    },
+    {
+      "cards": [
+        "double_spell",
+        "damage_plus",
+        "damage_plus",
+        "chain_lightning",
+        "chain_lightning"
+      ],
+      "draws": 0.0520833320915699,
+      "fitness": 0.48450520634651184,
+      "losses": 0.2916666567325592,
+      "wins": 0.65625
+    },
+    {
+      "cards": [
+        "damage_plus",
+        "double_spell",
+        "lightning_bolt",
+        "speed_up",
+        "chain_lightning"
+      ],
+      "draws": 0.0416666679084301,
+      "fitness": 0.44317707419395447,
+      "losses": 0.34375,
+      "wins": 0.6145833134651184
+    },
+    {
+      "cards": [
+        "chain_lightning",
+        "double_spell",
+        "lightning_bolt",
+        "speed_up",
+        "chain_lightning"
+      ],
+      "draws": 0.03125,
+      "fitness": 0.3710416555404663,
+      "losses": 0.3541666567325592,
+      "wins": 0.6145833134651184
+    }
+  ]
+}

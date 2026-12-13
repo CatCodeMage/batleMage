@@ -66,6 +66,7 @@ private:
     int m_varitaActual;
     ObservadorVida m_observarVida;
     void notificarVida(float vidaAnterior, EntityId fuente, RitmoDanio ritmo = RitmoDanio::Directo) const;
+    bool m_mostrarMensajes = true;   // en modo rapido, miles de combates no llenan la consola
 
 public:
     Personaje(int id, glm::vec3 posicionInicial, float radio, HechizosGestor* gestorHechizos, const std::vector<Varita>& varitasIniciales = {});
@@ -120,4 +121,8 @@ public:
 
     json exportarCabeceraJson() const; 
     json exportarFrameJson() const;
+    void setMostrarMensajes(bool mostrar) { m_mostrarMensajes = mostrar; }
+
+    float getVidaMax() const { return m_vidaMax; }
+    int getIndiceVaritaActual() const { return m_varitaActual; }   // -1 si no tiene varitas
 };

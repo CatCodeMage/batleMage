@@ -23,6 +23,76 @@
 #include <string_view>
 #include "AudioManager.hpp"
 #include <unordered_set>
+#include <cstdlib>
+#include <ctime>
+#include "IA/TrainingProgressScreen.h"
+#include <atomic>
+
+
+#ifdef BATTLEMAGE_TRAINING
+#include "IA/SelfPlayTraining.h"
+#include "IA/PolicyEvaluator.h"
+#include "IA/TrainingEnvironment.h"
+#include "IA/GoToPointEnvironment.h"
+#include "IA/TorchPolicy.h"  // solo en Entrenamiento|x64: LibTorch no tiene version Debug para Windows
+#include "IA/PolicyTrainer.h"
+#include <omp.h>
+#include "IA/WandEvolution.h"
+#include <omp.h>
+#include <thread>
+#include <exception>
+#endif
+
+#include "IA/TrainingLog.h"
+#include "IA/RunRequest.h"
+#include <tinyfiledialogs.h>
+
+int trainModelShowingProgress(GLFWwindow* window, const TrainingRequest& request);
+
+void prepareAndRecordCombat(GLFWwindow* window, const RunRequest& request);
+
+// el que escribe la web: que hacer y con que magos
+constexpr const char* COMBAT_FILE = "db/combat_1.json";            
+// donde se graba el combate para que los graficos lo reproduzcan
+constexpr const char* REPLAY_FILE = "db/combate_generado.json";    
+
+// Simula el combate entero sin graficos y lo deja grabado para que los graficos lo reproduzcan
+template <typename Simulation>
+void recordCombat(Simulation& simulation, const std::filesystem::path& replayFile = dataPath(REPLAY_FILE)) {
+    simulation.setup(dataPath(COMBAT_FILE));
+    while (!simulation.isFinished()) {
+        simulation.step();
+    }
+    simulation.printResult();
+    simulation.recordEnding();
+    simulation.writeReplay(replayFile);
+}
+
+// Sin consola (configuracion Final), un error solo se ve en una ventana.
+// tinyfd_messageBox no acepta comillas: las quita antes de ensenarlo
+void reportError(const std::string& message)
+{
+    std::cerr << "[Battle Mage] " << message << '\n';
+    std::string messageWithoutQuotes = message;
+    std::erase_if(messageWithoutQuotes, [](char character) { return character == '"' || character == '\'' || character == '`'; });
+    tinyfd_messageBox("Battle Mage", messageWithoutQuotes.c_str(), "ok", "error", 1);
+}
+
+template <typename Simulation>
+void simulateCombatToReplay() {
+    Simulation simulation;
+    recordCombat(simulation);
+}
+
+// Antes de abrir la ventana: si hay trabajo previo y esta configuracion no puede, avisa en vez de ensenar el combate viejo
+void checkWorkBeforeCombatIsAvailable([[maybe_unused]] const RunRequest& request)
+{
+#ifndef BATTLEMAGE_TRAINING
+    if (request.hasWorkBeforeCombat())
+        throw std::runtime_error(std::string(COMBAT_FILE) + ": entrenar (\"controller\": \"train\") o generar varitas "
+            "(\"aiWands\": true) necesita LibTorch: solo funciona en la configuracion Entrenamiento");
+#endif
+}
 
 int shouldContinue(GLFWwindow* window) {
     return glfwWindowShouldClose(window) == 0;
@@ -33,32 +103,6 @@ void updateFrame(GLFWwindow* window) {
     glfwPollEvents();
 } 
 
-// Comprueba las teclas que controlan las sombras, es un ejemplo, lo dejamos por si en algun momento lo 
-// usamos de base
-/*
-void updateShadowInput(GLFWwindow* window, ShadowSystem& shadows, std::vector<SceneLight>& luces) {
-    static bool f5PreviouslyPressed = false;
-    static bool f6PreviouslyPressed = false;
-    static bool f7PreviouslyPressed = false;
-
-    bool f5Pressed = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
-    bool f6Pressed = glfwGetKey(window, GLFW_KEY_F6) == GLFW_PRESS;
-    bool f7Pressed = glfwGetKey(window, GLFW_KEY_F7) == GLFW_PRESS;
-
-    if (f5Pressed && !f5PreviouslyPressed)
-        shadows.setEnabled(!shadows.isEnabled());
-
-    if (f6Pressed && !f6PreviouslyPressed && luces.size() > 0)
-        luces[0].castsShadow = !luces[0].castsShadow;
-
-    if (f7Pressed && !f7PreviouslyPressed && luces.size() > 1)
-        luces[1].castsShadow = !luces[1].castsShadow;
-
-    f5PreviouslyPressed = f5Pressed;
-    f6PreviouslyPressed = f6Pressed;
-    f7PreviouslyPressed = f7Pressed;
-}*/
- 
 constexpr float MAX_SECONDS_PER_SCREEN_FRAME = 0.25f;
 
 void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo, const std::filesystem::path& replay) {
@@ -139,7 +183,6 @@ int guranteWindowCreated(GLFWwindow* window) {
     return 0;
 }
 
-
 GLFWwindow* createWindow() {
     GLFWwindow* window = nullptr;
 
@@ -201,7 +244,7 @@ void testObjLoader() {
     }
 }
 
-int createSimulation(const std::filesystem::path& replay = dataPath("db/combate_generado.json")) {
+int createSimulation(const std::filesystem::path& replay, const RunRequest& request = RunRequest{}) {
     GLFWwindow* window = createWindow();
 
     SystemInfo sysInfo; // Se tiene que hacer despues de createWindow, respetar orden
@@ -219,9 +262,14 @@ int createSimulation(const std::filesystem::path& replay = dataPath("db/combate_
     glViewport(0, 0, sysInfo.getWidht(), sysInfo.getHeight());
 
     try {
+#ifdef BATTLEMAGE_TRAINING
+        if (request.hasWorkBeforeCombat())
+            prepareAndRecordCombat(window, request);
+#endif
         buclePrincipaLTiempoReal(window, sysInfo, replay);
-    } catch (const std::exception& ex) {
-        std::cerr << "[Battle Mage] " << ex.what() << '\n';
+    }
+    catch (const std::exception& ex) {
+        reportError(ex.what());
         glfwTerminate();
         return -1;
     }
@@ -229,18 +277,6 @@ int createSimulation(const std::filesystem::path& replay = dataPath("db/combate_
     glfwTerminate();
 
     return 0;
-}
-
-// Simula el combate entero sin graficos y lo deja grabado para que los graficos lo reproduzcan
-template <typename Simulation>
-void simulateCombatToReplay(Simulation& simulation, const std::filesystem::path& replay) {
-    simulation.setup(dataPath("db/combat_1.json"));
-    while (!simulation.isFinished()) {
-        simulation.step();
-    }
-    simulation.printResult();
-    simulation.recordEnding();
-    simulation.writeReplay(replay);
 }
 
 static int pruebaAmbiente(int argc, char* argv[]) {
@@ -268,9 +304,114 @@ static int pruebaAmbiente(int argc, char* argv[]) {
     }
     CombatSimulation simulation(true);
     bm::particles::configurarDemostracionAmbiente(*simulation.ambiente(), opciones);
-    simulateCombatToReplay(simulation, replay);
+    recordCombat(simulation, replay);
     return soloReplay ? 0 : createSimulation(replay);
 }
+#ifdef BATTLEMAGE_TRAINING
+// Si OpenMP coge todos los threads, la ventana deja de responder mientras entrena.
+// Se llama desde el hilo de entrenamiento: vale para el lote y para las evaluaciones, que usan omp_get_max_threads()
+void leaveOneCoreForTheWindow()
+{
+    const int trainingThreads = (std::max)(1, omp_get_num_procs() - 1);
+    omp_set_num_threads(trainingThreads);
+}
+
+// Entrena en un hilo aparte mientras la ventana ensena el progreso. Devuelve las actualizaciones hechas
+int trainModelShowingProgress(GLFWwindow* window, const TrainingRequest& request)
+{
+    const SelfPlaySettings settings = selfPlaySettingsFor(request);
+    const std::filesystem::path logFile = settings.outputFolder / "training_log.csv";
+    std::filesystem::remove(logFile);   // si no, la barra arranca con el log de un entrenamiento anterior
+
+    std::atomic<bool> stopRequested = false;
+    std::atomic<bool> isTrainingFinished = false;
+    int updatesDone = 0;
+    std::exception_ptr trainingError;   // una excepcion que sale de un hilo cierra el programa: se guarda y se relanza aqui
+
+    std::thread trainingThread([&]()
+        {
+            try
+            {
+                leaveOneCoreForTheWindow();
+                updatesDone = trainBySelfPlay(settings, request.environment, stopRequested);
+            }
+            catch (...)
+            {
+                trainingError = std::current_exception();
+            }
+            isTrainingFinished = true;
+        });
+
+    showTrainingProgress(window, logFile, request.updates, stopRequested, isTrainingFinished);
+    trainingThread.join();
+    if (trainingError)
+        std::rethrow_exception(trainingError);
+    return updatesDone;
+}
+
+// Los magos "train" juegan con la red que queda en current.bin
+std::filesystem::path trainModel(GLFWwindow* window, const TrainingRequest& request)
+{
+    const int updatesDone = trainModelShowingProgress(window, request);
+    std::cout << "[Entrenamiento] " << updatesDone << " de " << request.updates << " actualizaciones\n";
+    return selfPlaySettingsFor(request).outputFolder / "current.bin";
+}
+
+// La evolucion va en un hilo aparte mientras la ventana ensena el progreso. 
+// Devuelve las cartas de cada varita, de mejor a peor
+std::vector<std::vector<std::string>> evolveWandsShowingProgress(GLFWwindow* window, const WandEvolutionRequest& request)
+{
+    std::cout << "[Varitas IA] " << request.playerName << ": " << request.generations
+        << " generaciones, varitas probadas con " << request.policyFile << '\n';
+    const WandCardCatalog catalog = readWandCardCatalog(dataPath("db/spells.json"), dataPath("db/cards.json"));
+    WandEvolutionSettings settings;
+    settings.generations = request.generations;
+    settings.populationSize = request.populationSize;
+    settings.episodesPerWand = request.episodesPerWand;
+    settings.seed = request.seed;
+    settings.outputFolder = dataPath(request.outputFolder);
+    const auto policy = std::make_shared<const PolicyWeights>(dataPath(request.policyFile));
+
+    WandEvolutionProgress progress;
+    std::vector<WandGenome> bestGenomes;
+    std::exception_ptr evolutionError;   // una excepcion que sale de un hilo cierra el programa: se guarda y se relanza aqui
+    std::thread evolutionThread([&]()
+        {
+            try
+            {
+                leaveOneCoreForTheWindow();
+                bestGenomes = evolveWands(policy, request.environment, catalog, settings, progress);
+            }
+            catch (...)
+            {
+                evolutionError = std::current_exception();
+            }
+            progress.isFinished = true;
+        });
+
+    showWandEvolutionProgress(window, request.playerName, request.generations,
+        progress.generationsDone, progress.stopRequested, progress.isFinished);
+    evolutionThread.join();
+    if (evolutionError)
+        std::rethrow_exception(evolutionError);
+
+    std::vector<std::vector<std::string>> wandsCards;
+    for (const WandGenome& genome : bestGenomes)
+        wandsCards.push_back(genome.cards);
+    return wandsCards;
+}
+
+// En orden, solo lo que haga falta: entrenar, generar varitas y grabar el combate que se ve al acabar
+void prepareAndRecordCombat(GLFWwindow* window, const RunRequest& request)
+{
+    CombatSimulation simulation;
+    if (request.hasTrainingMage)
+        simulation.useNewlyTrainedPolicy(trainModel(window, request.training));
+    for (const WandEvolutionRequest& evolution : request.wandEvolutions)
+        simulation.useEvolvedWands(evolution.playerName, evolveWandsShowingProgress(window, evolution));
+    recordCombat(simulation);
+}
+#endif
 
 // true = PruebaHechizos (varitas con cartas, sin IA) | false = combate normal (CombatSimulation)
 // OJO: dejar en false antes de hacer commit, o a todo el equipo le arrancará la prueba
@@ -286,15 +427,32 @@ int main(int argc, char* argv[])
             return -1;
         }
     }
-    const auto replay = dataPath("db/combate_generado.json");
-    if (USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos")) {
-        g_pruebaHechizosMode = true;
-        PruebaHechizos simulation;
-        simulateCombatToReplay(simulation, replay);
-    } else {
-        g_pruebaHechizosMode = false;
-        CombatSimulation simulation;
-        simulateCombatToReplay(simulation, replay);
+    g_pruebaHechizosMode = USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos");
+
+    std::srand(static_cast<unsigned>(std::time(nullptr)));   // cada ejecucion, un combate distinto
+    //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
+
+    RunRequest request;
+    try
+    {
+        request = readRunRequest(COMBAT_FILE);
+        std::cout << "[Battle Mage] " << (request.hasTrainingMage ? "hay que entrenar un modelo nuevo" : "sin entrenamiento")
+            << ", magos con varitas generadas por IA: " << request.wandEvolutions.size() << '\n';
+        checkWorkBeforeCombatIsAvailable(request);
+        // Entrenar y generar varitas necesitan la ventana para ensenar el progreso: ese combate se graba en createSimulation
+        if (!request.hasWorkBeforeCombat())
+        {
+            if (g_pruebaHechizosMode)
+                simulateCombatToReplay<PruebaHechizos>();
+            else
+                simulateCombatToReplay<CombatSimulation>();
+        }
     }
-    return createSimulation(replay);
+    catch (const std::exception& error)   // si no, un error en combat_X.json cierra el programa sin decir por que
+    {
+        reportError(error.what());
+        return -1;
+    }
+
+    return createSimulation(dataPath(REPLAY_FILE), request);
 }

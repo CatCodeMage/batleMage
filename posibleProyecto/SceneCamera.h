@@ -38,3 +38,7 @@ CameraView cameraViewFor(const SceneCamera& camera, const std::vector<Entidad>& 
 const Entidad* findCharacter(const std::vector<Entidad>& frameEntities, int characterId);   // nullptr si no esta en el frame
 glm::vec3 chestOf(const Entidad& character);
 glm::vec3 combatCenter(const std::vector<Entidad>& frameEntities);   // el centro de la arena si no hay combatientes
+
+// Las camaras ven a cada personaje con su posicion y su giro medios en una ventana de frames centrada en el actual.
+// El replay ya conoce los frames siguientes, asi que suaviza los tirones sin ir por detras del personaje
+std::vector<Entidad> entitiesSmoothedForCamera(const std::vector<std::vector<Entidad>>& frames, int frame, int ticksPerSecond);

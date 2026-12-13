@@ -1,0 +1,88 @@
+{
+  "map": "../db/map.json",
+  "metadata": {
+    "combatType": "1v1",
+    "mode": "simulate"
+  },
+  "players": {
+    "player_1": {
+      "position": [
+        20,
+        1,
+        0
+      ],
+      "type": "fire_mage",
+      "model": "demonio",
+      "wands": [
+        {
+          "nombre": "Varita 1",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [
+            "ice_lance",
+            "bounce",
+            "double_spell",
+            "fire_ball"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        },
+        {
+          "nombre": "Varita 2",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [
+            "lightning_bolt",
+            "earth_spike"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        }
+      ],
+      "basicSpell": null,
+      "aiWands": false
+    },
+    "player_2": {
+      "position": [
+        -20,
+        1,
+        0
+      ],
+      "type": "ice_mage",
+      "model": "elaina",
+      "wands": [
+        {
+          "nombre": "Varita 1",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [
+            "lightning_bolt",
+            "ice_lance",
+            "earth_spike",
+            "wind_blade"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        }
+      ],
+      "basicSpell": null,
+      "aiWands": false
+    }
+  },
+  "spells": "../db/spells.json"
+}

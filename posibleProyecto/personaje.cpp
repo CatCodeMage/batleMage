@@ -151,14 +151,14 @@ void Personaje::recibirDano(float cantidadDano, EntityId fuente, RitmoDanio ritm
 
     const float vidaAnterior = m_vida;
     m_vida -= cantidadDano;
-    cout << "Personaje " << m_id << " recibe " << cantidadDano << " de dano. Vida restante: " << m_vida << endl;
+    if (m_mostrarMensajes) cout << "Personaje " << m_id << " recibe " << cantidadDano << " de dano. Vida restante: " << m_vida << endl;
 
     if (m_vida <= 0.0f)
     {
         m_vida = 0.0f;
         m_estadosActuales.clear();
         anadirEstado(EstadoPersonaje::MUERTO);
-        cout << "Personaje " << m_id << " ha muerto." << endl;
+        if (m_mostrarMensajes) cout << "Personaje " << m_id << " ha muerto." << endl;
     }
     notificarVida(vidaAnterior, fuente, ritmo);
 }
