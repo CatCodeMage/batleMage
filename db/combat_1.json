@@ -82,14 +82,16 @@
   "spellsZone": "../db/spells_zone.json",
   "training": {
     "outputName": "rl_pc1",
+    "updates": 2000,
+    "episodesPerBatch": 200,
     "seed": 9
   },
   "wandEvolution": {
     "policyFile": "models/battle_mage_rl.bin",
     "outputName": "wands_pc1",
-    "generations": 15,
-    "populationSize": 24,
-    "episodesPerWand": 96,
+    "generations": 30,
+    "populationSize": 32,
+    "episodesPerWand": 128,
     "seed": 9
   }
 }
