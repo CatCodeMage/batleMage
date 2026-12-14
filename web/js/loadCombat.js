@@ -61,7 +61,6 @@ function applyConfigToState (cfg) {
     }
 
     const combatType = cfg.metadata.combatType || '1v1';
-    const mode = cfg.metadata.mode || 'simulate';
     const playerKeys = Object.keys(cfg.players).sort((a, b) =>
         parseInt(a.replace('player_', ''), 10) - parseInt(b.replace('player_', ''), 10)
     );
@@ -79,7 +78,7 @@ function applyConfigToState (cfg) {
         leaves: env.leaves === true,
         fog: clampFog(env.fog ?? 0),
     };
-    State.ai = { mode, training: null, wandEvolution: null };
+    State.ai = { training: null, wandEvolution: null };
 
     playerKeys.forEach((key, i) => {
         const p = cfg.players[key];
@@ -124,15 +123,15 @@ function applyConfigToState (cfg) {
         });
     }
 
-    if (mode === 'train_model') {
+    if (cfg.training) {
         const base = getDefaultTraining();
-        State.ai.training = { ...base, ...(cfg.training || {}) };
+        State.ai.training = { ...base, ...cfg.training };
         if (cfg.training?.rewards) {
             State.ai.training.rewards = { ...base.rewards, ...cfg.training.rewards };
         }
     }
-    if (mode === 'evolve_wands') {
-        State.ai.wandEvolution = { ...getDefaultWandEvolution(), ...(cfg.wandEvolution || {}) };
+    if (cfg.wandEvolution) {
+        State.ai.wandEvolution = { ...getDefaultWandEvolution(), ...cfg.wandEvolution };
     }
 }
 

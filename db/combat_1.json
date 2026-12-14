@@ -2,7 +2,6 @@
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
-    "mode": "simulate",
     "music": "main_theme"
   },
   "players": {
@@ -13,7 +12,7 @@
         0
       ],
       "type": "fire_mage",
-      "model": "scarlet_mage",
+      "model": "mago_arcano",
       "wands": [
         {
           "nombre": "Varita 1",
@@ -22,13 +21,13 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 5,
+          "capacidad": 7,
           "dispersion": 2,
           "ranuras": [
             "speed_up",
-            "bounce",
-            "double_spell",
+            "triple_spell",
             "ice_lance",
+            "lightning_bolt",
             "fire_ball"
           ],
           "indiceActual": 0,
@@ -44,7 +43,7 @@
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
-            "arcane_shield"
+            "self_heal"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
@@ -59,13 +58,14 @@
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
-            "self_heal"
+            "arcane_shield"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
         }
       ],
-      "basicSpell": "thunder_storm",
+      "basicSpell": null,
+      "controller": "train",
       "aiWands": false
     },
     "player_2": {
@@ -74,8 +74,8 @@
         1,
         0
       ],
-      "type": "fire_mage",
-      "model": "mago_arcano",
+      "type": "tank_mage",
+      "model": "demonio",
       "wands": [
         {
           "nombre": "Varita 1",
@@ -84,39 +84,50 @@
           "manaMax": 100,
           "manaActual": 100,
           "recargaMana": 15,
-          "capacidad": 5,
-          "dispersion": 2,
-          "ranuras": [
-            "frost_nova"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        },
-        {
-          "nombre": "Varita 2",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
-            "arcane_ray"
+            "arcane_nova",
+            "water_jet",
+            "thunder_storm",
+            "meteor"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
         }
       ],
-      "basicSpell": "chain_lightning",
+      "basicSpell": null,
+      "controller": "train",
       "aiWands": false
     }
   },
   "environment": {
     "pollen": true,
     "leaves": true,
-    "fog": 100
+    "fog": 59
   },
   "spells": "../db/spells.json",
-  "spellsZone": "../db/spells_zone.json"
+  "spellsZone": "../db/spells_zone.json",
+  "training": {
+    "outputName": "rl_final",
+    "updates": 1500,
+    "episodesPerBatch": 96,
+    "learningRate": 0.0003,
+    "entropyWeight": 0.01,
+    "discount": 0.999,
+    "hiddenLayers": [
+      128,
+      128
+    ],
+    "episodeSeconds": 600,
+    "decisionIntervalSeconds": 0.5,
+    "rewards": {
+      "damageDealt": 1,
+      "damageReceived": 1,
+      "win": 2,
+      "loss": 1,
+      "timePenaltyPerSecond": 0.001
+    },
+    "seed": 21
+  }
 }

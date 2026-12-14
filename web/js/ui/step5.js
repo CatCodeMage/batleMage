@@ -1,22 +1,16 @@
 function renderStep5() {
   const root = document.getElementById('step-5');
   State.ai = State.ai || {};
-  State.ai.mode = State.ai.mode || 'simulate';
   State.ai.training = State.ai.training || getDefaultTraining();
   State.ai.wandEvolution = State.ai.wandEvolution || getDefaultWandEvolution();
 
   root.innerHTML = `
     <h2>Configuración de IA</h2>
     <p class="step-hint">
-      Elige qué hace la app al arrancar. <strong>train_model</strong> y
-      <strong>evolve_wands</strong> solo funcionan con combate 1v1.
+      Cada mago tiene su controlador. Con algún mago en <strong>train</strong> se entrena una red nueva;
+      con <strong>Dejar que la IA configure las varitas</strong> (paso 3) se evolucionan sus varitas.
+      Las dos cosas solo funcionan con combate 1v1.
     </p>
-
-    <div class="ai-mode-selector">
-      ${renderAiModeRadio('simulate', 'Simular combate')}
-      ${renderAiModeRadio('train_model', 'Entrenar modelo nuevo')}
-      ${renderAiModeRadio('evolve_wands', 'Evolucionar varitas')}
-    </div>
 
     <h3>Controladores por personaje</h3>
     <div id="ai-controllers"></div>
@@ -25,35 +19,40 @@ function renderStep5() {
     <div id="ai-wand-evolution-block" style="display:none"></div>
   `;
 
-  root.querySelectorAll('input[name=ai-mode]').forEach(r => {
-    r.addEventListener('change', (e) => {
-      State.ai.mode = e.target.value;
-      renderStep5();
-    });
-  });
-
   renderAiControllers();
   renderAiTrainingBlock();
   renderAiWandEvolutionBlock();
 }
 
+function allCharacters() {
+  return [...State.teams.A, ...State.teams.B];
+}
+
+function hasTrainingMage() {
+  return allCharacters().some(c => c.controller === 'train');
+}
+
+function hasAiWandsMage() {
+  return allCharacters().some(c => c.aiWands);
+}
+
 function getDefaultTraining() {
   return {
-    outputName: 'web_training',
-    updates: 1000,
-    episodesPerBatch: 64,
+    outputName: 'rl_final',
+    updates: 1500,
+    episodesPerBatch: 96,
     learningRate: 0.0003,
     entropyWeight: 0.01,
     discount: 0.999,
     hiddenLayers: [128, 128],
-    episodeSeconds: 300,
-    decisionIntervalSeconds: 0.25,
+    episodeSeconds: 600,
+    decisionIntervalSeconds: 0.5,
     rewards: {
       damageDealt: 1.0,
       damageReceived: 1.0,
-      win: 1.0,
+      win: 2.0,
       loss: 1.0,
-      timePenaltyPerSecond: 0.002,
+      timePenaltyPerSecond: 0.001,
     },
     seed: 21,
   };
@@ -62,22 +61,12 @@ function getDefaultTraining() {
 function getDefaultWandEvolution() {
   return {
     policyFile: 'models/battle_mage_rl.bin',
-    outputName: 'web_wands',
-    generations: 15,
-    populationSize: 24,
-    episodesPerWand: 96,
+    outputName: 'wands_final',
+    generations: 30,
+    populationSize: 32,
+    episodesPerWand: 128,
     seed: 9,
   };
-}
-
-function renderAiModeRadio(value, label) {
-  return `
-    <label class="ai-mode-radio">
-      <input type="radio" name="ai-mode" value="${value}"
-             ${State.ai.mode === value ? 'checked' : ''} />
-      ${label}
-    </label>
-  `;
 }
 
 function renderAiControllers() {
@@ -99,15 +88,17 @@ function renderAiControllers() {
         <strong>${c.playerType} (${c.team})</strong>
         <label>Controlador:
           <select class="ai-controller-select">
-            <option value="fsm" ${c.controller !== 'rl' ? 'selected' : ''}>fsm (máquina de estados)</option>
-            <option value="rl"  ${c.controller === 'rl' ? 'selected' : ''}>rl (red neuronal)</option>
+            <option value="fsm"   ${c.controller !== 'rl' && c.controller !== 'train' ? 'selected' : ''}>fsm (máquina de estados)</option>
+            <option value="rl"    ${c.controller === 'rl' ? 'selected' : ''}>rl (red ya entrenada)</option>
+            <option value="train" ${c.controller === 'train' ? 'selected' : ''}>train (entrenar una red nueva)</option>
           </select>
         </label>
         <label class="ai-policy-label" style="display:${c.controller === 'rl' ? '' : 'none'}">
-          Modelo (.bin):
+          Red a cargar (.bin):
           <input type="text" class="ai-policy-input"
                  value="${c.policyFile || ''}"
                  placeholder="models/battle_mage_rl.bin" />
+          <button type="button" class="btn-secondary ai-policy-browse">Buscar…</button>
         </label>
       </div>
     `;
@@ -124,24 +115,42 @@ function renderAiControllers() {
 
     sel.addEventListener('change', (e) => {
       ch.controller = e.target.value;
-      pol.style.display = ch.controller === 'rl' ? '' : 'none';
+      renderStep5();
     });
     inp.addEventListener('input', (e) => {
       ch.policyFile = e.target.value.trim() || null;
     });
+    row.querySelector('.ai-policy-browse').addEventListener('click', async () => {
+      const chosenPath = await pickModelWithWindowsExplorer();
+      if (!chosenPath) return;
+      ch.policyFile = chosenPath;
+      inp.value = chosenPath;
+    });
   });
+}
+
+// El navegador no da la ruta completa de un fichero: el explorador lo abre server.py
+async function pickModelWithWindowsExplorer() {
+  try {
+    const res = await fetch('/pick-model');
+    const answer = await res.json();
+    return answer.path;
+  } catch (err) {
+    alert('No se pudo abrir el explorador: ' + err.message);
+    return null;
+  }
 }
 
 function renderAiTrainingBlock() {
   const cont = document.getElementById('ai-training-block');
-  if (State.ai.mode !== 'train_model') { cont.style.display = 'none'; return; }
+  if (!hasTrainingMage()) { cont.style.display = 'none'; return; }
   cont.style.display = '';
 
   const t = State.ai.training;
   cont.innerHTML = `
     <h3>Parámetros de entrenamiento</h3>
     <div class="ai-grid">
-      <label>outputName <input id="t-outputName" type="text" value="${t.outputName}" /></label>
+      <label>outputName (se guarda en models/outputName/current.bin) <input id="t-outputName" type="text" value="${t.outputName}" /></label>
       <label>updates (25–5000, múltiplo 25) <input id="t-updates" type="number" min="25" max="5000" step="25" value="${t.updates}" /></label>
       <label>episodesPerBatch (16–256) <input id="t-episodesPerBatch" type="number" min="16" max="256" value="${t.episodesPerBatch}" /></label>
       <label>learningRate (1e-5–1e-3) <input id="t-learningRate" type="number" min="0.00001" max="0.001" step="0.00001" value="${t.learningRate}" /></label>
@@ -185,14 +194,14 @@ function renderAiTrainingBlock() {
 
 function renderAiWandEvolutionBlock() {
   const cont = document.getElementById('ai-wand-evolution-block');
-  if (State.ai.mode !== 'evolve_wands') { cont.style.display = 'none'; return; }
+  if (!hasAiWandsMage()) { cont.style.display = 'none'; return; }
   cont.style.display = '';
 
   const w = State.ai.wandEvolution;
   cont.innerHTML = `
     <h3>Parámetros de evolución de varitas</h3>
     <div class="ai-grid">
-      <label>policyFile <input id="w-policyFile" type="text" value="${w.policyFile}" /></label>
+      <label>policyFile (red para probar las varitas de los magos fsm) <input id="w-policyFile" type="text" value="${w.policyFile}" /></label>
       <label>outputName <input id="w-outputName" type="text" value="${w.outputName}" /></label>
       <label>generations (1–50) <input id="w-generations" type="number" min="1" max="50" value="${w.generations}" /></label>
       <label>populationSize (8–64) <input id="w-populationSize" type="number" min="8" max="64" value="${w.populationSize}" /></label>
@@ -222,11 +231,12 @@ function setDeep(obj, path, value) {
 }
 
 function validateStep5() {
-  const mode = State.ai?.mode || 'simulate';
+  const trains = hasTrainingMage();
+  const evolvesWands = hasAiWandsMage();
   const is1v1 = State.combat.combatType === '1v1';
 
-  if ((mode === 'train_model' || mode === 'evolve_wands') && !is1v1) {
-    alert('train_model y evolve_wands solo funcionan con combatType "1v1"');
+  if ((trains || evolvesWands) && !is1v1) {
+    alert('Entrenar y evolucionar varitas solo funcionan con combatType "1v1"');
     return false;
   }
 
@@ -239,7 +249,7 @@ function validateStep5() {
     }
   }
 
-  if (mode === 'train_model') {
+  if (trains) {
     const t = State.ai.training;
     if (!/^[a-zA-Z0-9_]+$/.test(t.outputName)) {
       alert('outputName solo admite letras, números y _'); return false;
@@ -267,7 +277,7 @@ function validateStep5() {
     }
   }
 
-  if (mode === 'evolve_wands') {
+  if (evolvesWands) {
     const w = State.ai.wandEvolution;
     if (!/^[a-zA-Z0-9_]+$/.test(w.outputName)) {
       alert('outputName solo admite letras, números y _'); return false;
