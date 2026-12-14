@@ -10,11 +10,11 @@ void submitEntidad(Renderer& renderer, const Model& model, const Entidad& e) {
 }
 
 void submitEntidad(bm::anim::SkinnedRenderer& renderer, const SkinnedModel& model, const Entidad& e,
-    const bm::anim::Animator& animator) {
+    const bm::anim::Animator& animator, float deathDissolve) {
     const glm::mat4 characterModel = e.transform.toMatrix();
     for (size_t i = 0; i < model.parts.size(); ++i) {
         const auto& part = model.parts[i];
         renderer.submit(part.mesh, characterModel * animator.meshTransform(i),
-            animator.boneMatrices(i), part.matId, e.color, e.kind);
+            animator.boneMatrices(i), part.matId, e.color, e.kind, deathDissolve);
     }
 }

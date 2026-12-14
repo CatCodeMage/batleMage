@@ -21,6 +21,8 @@ inline bool estiloValido(const ParticleStyle& estilo) {
     return (estilo.blend == ParticleBlend::Alpha || estilo.blend == ParticleBlend::Additive) &&
         (estilo.emission == ParticleEmission::Directional || estilo.emission == ParticleEmission::Radial) &&
         noNegativo(estilo.particlesPerSecond) &&
+        noNegativo(estilo.sway) &&
+        estilo.textureFrames >= 1 && estilo.textureFrames <= 32 &&
         estilo.minLifeTicks > 0 && estilo.maxLifeTicks >= estilo.minLifeTicks &&
         noNegativo(estilo.minSpeed) && noNegativo(estilo.maxSpeed) && estilo.maxSpeed >= estilo.minSpeed &&
         noNegativo(estilo.coneAngleRadians) && estilo.coneAngleRadians <= glm::pi<float>() &&

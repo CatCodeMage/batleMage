@@ -1,0 +1,52 @@
+{
+  "generation": 1,
+  "hallOfFame": [
+    [
+      "homing",
+      "wind_blade"
+    ]
+  ],
+  "wands": [
+    {
+      "cards": [
+        "homing",
+        "homing",
+        "wind_blade"
+      ],
+      "draws": 0.0,
+      "fitness": 0.809374988079071,
+      "losses": 0.1875,
+      "wins": 0.8125
+    },
+    {
+      "cards": [
+        "homing",
+        "wind_blade"
+      ],
+      "draws": 0.0,
+      "fitness": 0.7049999833106995,
+      "losses": 0.25,
+      "wins": 0.75
+    },
+    {
+      "cards": [
+        "arcane_nova",
+        "damage_plus",
+        "tornado"
+      ],
+      "draws": 0.1875,
+      "fitness": -0.05171874165534973,
+      "losses": 0.375,
+      "wins": 0.4375
+    },
+    {
+      "cards": [
+        "arcane_nova"
+      ],
+      "draws": 0.3125,
+      "fitness": -0.12546876072883606,
+      "losses": 0.3125,
+      "wins": 0.375
+    }
+  ]
+}

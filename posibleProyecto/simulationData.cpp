@@ -5,6 +5,7 @@
 #include <algorithm>
 #include "FileDialog.h"
 #include "CombatSimulation.h"
+#include "skeleton_animation/DeathDissolve.h"
 #include <utility>
 #include <unordered_set>
 
@@ -83,7 +84,7 @@ std::vector<SceneLight> simulationData::setLights() {
 	return sceneLights;
 }
 
-void simulationData::init(GLFWwindow* window) {
+void simulationData::init(GLFWwindow* window, const std::filesystem::path& replay) {
 	// Leer musica principal desde combat_1.json
 	if (std::ifstream f(dataPath("db/combat_1.json")); f.is_open()) {
 		nlohmann::json j;
@@ -92,14 +93,29 @@ void simulationData::init(GLFWwindow* window) {
 			musicTrack = j["metadata"]["music"].get<std::string>();
 		}
 	}
+
+	std::ifstream replayStream(replay);
+	if (!replayStream) throw std::runtime_error("no se puede abrir " + replay.string());
+	const auto replayData = nlohmann::json::parse(replayStream);
+	std::unordered_set<std::string> combatants;
+	for (const auto& frame : replayData.at("frames")) {
+		for (const auto& record : frame) {
+			if (record.size() <= 3 || !record[3].is_object()) continue;
+			const auto entity = record[3].find("entity");
+			if (entity != record[3].end() && entity->is_string()) combatants.insert(entity->get<std::string>());
+			const auto model = record[3].find("model");
+			if (model != record[3].end() && model->is_string()) combatants.insert(model->get<std::string>());
+		}
+	}
 	textures.init();
 	if (!g_pruebaHechizosMode) {
 		skinnedRenderer.initialize();
 	}
-	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures, skinnedRenderer.maxBones(), g_pruebaHechizosMode);
+	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures,
+		skinnedRenderer.maxBones(), g_pruebaHechizosMode, combatants);
 	iceLanceVfx.init(libMesh, textures, libMaterial);
 
-	map.load(dataPath("db/map.json"), libModel);
+	map.load(mapDataPath(), libModel);
 
 	lights = setLights();
 
@@ -109,11 +125,41 @@ void simulationData::init(GLFWwindow* window) {
 	shadows.procesInit();
 	keysInput.init(window);
 
-	framesInfo = generateCombat(libModel, dataPath("db/combate_generado.json"));
+	framesInfo = generateCombat(libModel, replay, replayData);
 	createDefaultSceneCameras();
 
 	if (!framesInfo.particleFrames.empty()) {
-		particleModule.initialize(std::move(framesInfo.particleStyles));
+		using namespace bm::particles::presets;
+		// Un catalogo puede incluir estilos que nunca se emitieron en el combate.
+		for (const auto& frame : framesInfo.particleFrames) {
+			for (const auto& burst : frame.bursts) {
+				hasFireBallRelease |= burst.styleId == FireBallReleaseFlash;
+				hasDeathAsh |= burst.styleId == DeathAshChar || burst.styleId == DeathAshFlake || burst.styleId == DeathAshDust;
+			}
+			if (hasFireBallRelease && hasDeathAsh) break;
+		}
+		bm::particles::ParticleMaterialTable particleMaterials;
+		const auto loadMaterials = [&](const auto& names) {
+			for (const std::string_view material : names) {
+				const std::string name(material);
+				const bool used = std::any_of(framesInfo.particleStyles.begin(), framesInfo.particleStyles.end(),
+					[&](const auto& entry) { return entry.second.material == name; });
+				if (!used) continue;
+				const auto file = dataPath("posibleProyecto/sistema_particulas/materiales/" + name + ".png");
+				const GLuint texture = textures.load(file);
+				if (!texture || texture == textures.white()) throw std::runtime_error("No se pudo cargar " + file.string());
+				particleMaterials.emplace(name, texture);
+			}
+		};
+		loadMaterials(bm::particles::presets::WandMaterials);
+		loadMaterials(bm::particles::presets::FireBallReleaseMaterials);
+		loadMaterials(bm::particles::presets::FireBallTrailMaterials);
+		loadMaterials(bm::particles::presets::DeathAshMaterials);
+		loadMaterials(bm::particles::presets::DamageMaterials);
+		loadMaterials(bm::particles::presets::HealingMaterials);
+		loadMaterials(bm::particles::presets::GroundMaterials);
+		loadMaterials(bm::particles::presets::AmbientMaterials);
+		particleModule.initialize(std::move(framesInfo.particleStyles), std::move(particleMaterials));
 	}
 	particleModule.setFrames(std::move(framesInfo.particleFrames), framesInfo.ticksPerSecond);
 
@@ -183,9 +229,17 @@ const bm::anim::Animator& simulationData::poseFor(const Entidad& entity, const S
 void simulationData::submitEntities(const std::vector<Entidad>& entities) {
 	for (const Entidad& entity : entities) {
 		const Model& model = libModel.get(entity.model);
-		if (model.skinned)
-			submitEntidad(skinnedRenderer, *model.skinned, entity, poseFor(entity, *model.skinned));
-		else
+		if (model.skinned) {
+			float dissolve = 0.0f;
+			if (hasDeathAsh && entity.characterId != 0 && entity.animation == "death") {
+				if (const auto clip = model.skinned->findClip("death")) {
+					const double seconds = double(framesInfo.frame - entity.animationStartFrame) / framesInfo.ticksPerSecond;
+					dissolve = bm::anim::deathDissolveProgress(seconds, clip->durationSeconds());
+				}
+			}
+			if (dissolve < 1.0f)
+				submitEntidad(skinnedRenderer, *model.skinned, entity, poseFor(entity, *model.skinned), dissolve);
+		} else
 			submitEntidad(renderer, model, entity);
 	}
 }
@@ -234,7 +288,7 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
 	iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, framesInfo.frame,
-		mainCameraView(frameEntities).view, replaySeconds);   // se envian una vez por frame; el vertex shader orienta los billboards por cada camara
+		mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);   // el vertex shader orienta los billboards por cada camara
 
 	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
 	shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
@@ -247,10 +301,6 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 
 	renderer.clearFrame();
 	skinnedRenderer.clear();
-
-	// El tick del combate fija el estado de las particulas, incluso en pausa.
-	particleModule.seek(framesInfo.frame);
-	particleModule.render(viewCamera.get_view(), viewCamera.get_proj());
 
 	// Pintar la UI
 	if (arePanelsVisible) {
@@ -342,6 +392,10 @@ void simulationData::startControllingCamera(GLFWwindow* window, int viewIndex) {
 	enterFullScreen(window);
 } 
 
+std::vector<Entidad> simulationData::entitiesForCameras() const {
+	return entitiesSmoothedForCamera(framesInfo.combat, framesInfo.frame, framesInfo.ticksPerSecond);
+}
+
 CameraView simulationData::cameraViewForView(int viewIndex, const std::vector<Entidad>& frameEntities) const {
 	const bool isPlayingBack = cameraPathMode == CameraPathMode::Playback;
 	if (isPlayingBack) return cameraPath.viewAtFrame(framesInfo.frame, frameEntities);   // Resultado: planos y transiciones
@@ -355,9 +409,9 @@ CameraView simulationData::mainCameraView(const std::vector<Entidad>& frameEntit
 }
 
 void simulationData::drawSceneViews(const std::vector<SceneViewport>& views) {
-	const std::vector<Entidad>& frameEntities = framesInfo.combat[framesInfo.frame];
+	const std::vector<Entidad> cameraEntities = entitiesForCameras();
 	for (int viewIndex = 0; viewIndex < (int)views.size(); ++viewIndex)
-		drawSceneInViewport(views[viewIndex], cameraViewForView(viewIndex, frameEntities));
+		drawSceneInViewport(views[viewIndex], cameraViewForView(viewIndex, cameraEntities));
 }
 
 void simulationData::handleCameraPathPanelAction(CameraPathPanelAction action) {
@@ -421,6 +475,12 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 	const int savedFrame = framesInfo.frame;
 	const CameraPathMode savedMode = cameraPathMode;
 	const InteractionMode savedInteraction = interactionMode;
+	const bool savedPause = framesInfo.isPaused;
+	GLint savedDrawBuffer = 0, savedReadBuffer = 0;
+	std::array<GLint, 4> savedViewport{};
+	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &savedDrawBuffer);
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &savedReadBuffer);
+	glGetIntegerv(GL_VIEWPORT, savedViewport.data());
 
 	cameraPathMode = CameraPathMode::Playback;
 	interactionMode = InteractionMode::Editing;
@@ -444,7 +504,9 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depthRbo);
 
 	auto cleanupAndRestore = [&]() {
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, savedDrawBuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, savedReadBuffer);
+		glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
 		glDeleteFramebuffers(1, &fbo);
 		glDeleteTextures(1, &colorTex);
 		glDeleteRenderbuffers(1, &depthRbo);
@@ -452,7 +514,7 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 		framesInfo.frame = savedFrame;
 		cameraPathMode = savedMode;
 		interactionMode = savedInteraction;
-		framesInfo.isPaused = false;
+		framesInfo.isPaused = savedPause;
 		};
 
 	Mp4Exporter exporter;
@@ -512,7 +574,7 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 
 		const std::vector<Entidad>& frameEntities = framesInfo.combat[f];
 		iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, f,
-			mainCameraView(frameEntities).view, replaySeconds);
+			mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);
 
 		shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
 		prepareLightingPrograms();
@@ -524,9 +586,6 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 
 		renderer.clearFrame();
 		skinnedRenderer.clear();
-
-		particleModule.seek(f);
-		particleModule.render(viewCamera.get_view(), viewCamera.get_proj());
 
 		glReadPixels(0, 0, outW, outH, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 		if (!exporter.writeFrame(pixels)) {

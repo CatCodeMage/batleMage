@@ -1,0 +1,18 @@
+generation,best_fitness,mean_fitness,best_wins,best_losses,best_draws,mean_draws,seconds,best_cards
+0,1.26781,0.0382373,0.8125,0,0.1875,0.893311,118.088,levitate homing dagger_barrage fire_wall
+1,1.07754,-0.193566,0.757812,0.046875,0.195312,0.383057,72.7436,healing thunder_storm dagger_barrage bomb
+2,1.04155,-0.312223,0.75,0.0625,0.1875,0.351318,68.5041,healing damage_plus bomb
+3,0.820752,-0.22397,0.65625,0.109375,0.234375,0.303223,66.6489,healing damage_plus bomb
+4,0.999551,0.0262845,0.742188,0.0703125,0.1875,0.365723,73.6972,healing damage_plus damage_plus bomb
+5,0.615049,-0.191345,0.625,0.203125,0.171875,0.274902,63.8972,healing damage_plus damage_plus bomb
+6,0.835107,0.0471432,0.703125,0.140625,0.15625,0.314697,70.7827,healing damage_plus damage_plus bomb
+7,0.935371,-0.049122,0.734375,0.101562,0.164062,0.27832,61.7116,healing homing damage_plus bomb
+8,0.514404,-0.410102,0.601562,0.257812,0.140625,0.216309,54.7059,healing homing damage_plus bomb
+9,0.652236,-0.379897,0.65625,0.210938,0.132812,0.236084,55.7089,healing homing damage_plus bomb
+10,0.437988,-0.362426,0.578125,0.28125,0.140625,0.208008,53.308,healing homing damage_plus bomb
+11,0.397461,-0.256434,0.546875,0.296875,0.15625,0.229736,55.8742,healing homing damage_plus bomb
+12,0.448242,-0.343488,0.546875,0.25,0.203125,0.222168,54.0258,healing damage_plus homing bomb
+13,0.328955,-0.395248,0.601562,0.367188,0.03125,0.186768,49.645,damage_plus homing bomb
+14,0.708394,-0.328022,0.742188,0.25,0.0078125,0.192871,47.6302,damage_plus homing double_spell bomb dagger_barrage
+15,0.683496,-0.271916,0.726562,0.265625,0.0078125,0.128662,38.4021,damage_plus homing double_spell dagger_barrage bomb
+16,0.708096,-0.422065,0.734375,0.25,0.015625,0.0991211,32.9439,damage_plus homing double_spell dagger_barrage bomb

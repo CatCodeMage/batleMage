@@ -73,7 +73,7 @@
                    "movement_pattern":  "parabolic",
                    "cooldown":  6.0,
                    "element":  "fire",
-                   "damage":  45.0,
+                   "damage": 30.0,
                    "speed":  15.0,
                    "radious":  1.0,
                    "scale":  [
@@ -112,7 +112,7 @@
                     "cast_type":  "self",
                     "cooldown":  3.6,
                     "element":  "water",
-                    "damage":  -25.0,
+                    "damage": -15.0,
                     "speed":  0,
                     "radious":  1,
                     "scale":  [
@@ -125,7 +125,7 @@
                         "cast_type":  "line",
                         "cooldown":  2.6,
                         "element":  "earth",
-                        "damage":  35,
+                        "damage": 22.0,
                         "speed":  6,
                         "radious":  2,
                         "scale":  [
@@ -153,7 +153,7 @@
                           "cast_type":  "area",
                           "cooldown":  7.0,
                           "element":  "lightning",
-                          "damage":  38.0,
+                          "damage": 6.0,
                           "speed":  0,
                           "radious":  7,
                           "scale":  [
@@ -200,7 +200,7 @@
                         "cast_type":  "area",
                         "cooldown":  4.4,
                         "element":  "arcane",
-                        "damage":  28.0,
+                        "damage": 20.0,
                         "speed":  0,
                         "radious":  5,
                         "scale":  [

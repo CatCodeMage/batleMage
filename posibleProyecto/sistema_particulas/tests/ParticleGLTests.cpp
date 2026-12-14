@@ -107,6 +107,13 @@ void testInitializationFailure(ParticleRendererGL& renderer, const ParticleMater
 void testRendering() {
     const GLuint white = makeSolidTexture({255, 255, 255, 255});
     const GLuint tinted = makeSolidTexture({128, 255, 255, 255});
+    const std::array<GLubyte, 8> atlasPixels{255, 0, 0, 255, 0, 0, 255, 255};
+    GLuint atlas;
+    glGenTextures(1, &atlas);
+    glBindTexture(GL_TEXTURE_2D, atlas);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 2, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, atlasPixels.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     GLuint framebuffer, image, depthBuffer;
     glGenFramebuffers(1, &framebuffer);
     glGenTextures(1, &image);
@@ -184,8 +191,9 @@ void testRendering() {
     };
 
     const ParticleStyleCatalog styles{{1, {.material = "white"}},
-                                     {2, {.material = "tinted", .blend = ParticleBlend::Additive}}};
-    const ParticleMaterialTable materials{{"white", white}, {"tinted", tinted}};
+                                     {2, {.material = "tinted", .blend = ParticleBlend::Additive}},
+                                     {3, {.material = "atlas", .textureFrames = 2}}};
+    const ParticleMaterialTable materials{{"white", white}, {"tinted", tinted}, {"atlas", atlas}};
     ParticleRendererGL renderer;
     renderer.shutdown();
     testInitializationFailure(renderer, materials);
@@ -222,6 +230,36 @@ void testRendering() {
     require(readPixel(18, 32)[2] == 255 && readPixel(46, 32)[0] == 255, "two instances in the same draw");
     require(readPixel(26, 32)[2] == 0 && readPixel(54, 32)[0] == 255 && readPixel(57, 32)[0] == 0,
             "billboard size and rotation");
+    std::array animated{Particle{.position = {0.0f, 0.0f, -0.5f}, .lifeTicks = 5, .styleId = 3}};
+    for (const int age : {0, 2, 4}) {
+        animated[0].ageTicks = age;
+        clearTarget(1.0);
+        renderer.render(animated, styles, identity, orthographic);
+        const auto color = readPixel();
+        require(std::abs(int(color[0]) - (255 - 64 * age)) <= 2 &&
+                std::abs(int(color[2]) - 64 * age) <= 2, "atlas interpolates frames by particle age");
+    }
+    requireRestoredState();
+
+    const auto vistaNiebla = glm::lookAt(glm::vec3(0, 0.40f, 4), glm::vec3(0, 0.40f, 0), glm::vec3(0, 1, 0));
+    const auto proyeccionNiebla = glm::perspective(glm::radians(45.0f), 1.0f, 0.1f, 20.0f);
+    AmbientMistState niebla{{-5, 0, -5}, {5, 2, 2}, {0, 0, 0}, 0.5f};
+    clearTarget(1.0);
+    glEnable(GL_DEPTH_TEST);
+    renderer.renderMist(niebla, 3.0f, vistaNiebla, proyeccionNiebla);
+    const auto media = readPixel()[0];
+    requireNoGLError("mist pass");
+    if (media <= 20) throw std::runtime_error("Fog was too faint over clear depth: " + std::to_string(media));
+    require(glIsEnabled(GL_DEPTH_TEST), "the fog pass restores depth testing for the next viewport");
+    glDisable(GL_DEPTH_TEST);
+    requireRestoredState();
+    niebla.intensity = 1.0f;
+    clearTarget(1.0);
+    renderer.renderMist(niebla, 3.0f, vistaNiebla, proyeccionNiebla);
+    require(readPixel()[0] > media, "fog responds to the continuous intensity");
+    clearTarget(0.0);
+    renderer.renderMist(niebla, 3.0f, vistaNiebla, proyeccionNiebla);
+    require(readPixel()[0] == 0, "near geometry occludes the fog volume");
     requireRestoredState();
 
     GLFWwindow* context = glfwGetCurrentContext();
@@ -278,8 +316,8 @@ void testRendering() {
     glDeleteSamplers(1, &sampler);
     glDeleteFramebuffers(1, &framebuffer);
     glDeleteRenderbuffers(1, &depthBuffer);
-    const GLuint textures[] = {white, tinted, image};
-    glDeleteTextures(3, textures);
+    const GLuint textures[] = {white, tinted, atlas, image};
+    glDeleteTextures(4, textures);
     requireNoGLError("test cleanup");
 }
 

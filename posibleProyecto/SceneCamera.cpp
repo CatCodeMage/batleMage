@@ -9,7 +9,7 @@ namespace {
 	constexpr float LOOK_AHEAD_DISTANCE = 4.0f;   // la camara de espalda mira por delante: se ve hacia donde va
 	constexpr float FACE_CLEARANCE = 0.3f;        // en primera persona, el ojo va delante de la cara para no ver la cabeza por dentro
 	constexpr float MIN_DUEL_SEPARATION = 0.01f;  // por debajo, la linea entre los dos no da una direccion
-
+	constexpr float CAMERA_SMOOTHING_SECONDS = 0.5f;   // ventana entera: apuntar y volver dura menos y se aplana
 
 
 	const Entidad* findOpponent(const std::vector<Entidad>& entities, int characterId) {
@@ -140,4 +140,29 @@ std::vector<int> characterIdsIn(const std::vector<Entidad>& frameEntities) {
 	for (const Entidad& entity : frameEntities)
 		if (entity.characterId != NO_CHARACTER) characterIds.push_back(entity.characterId);
 	return characterIds;
+}
+
+std::vector<Entidad> entitiesSmoothedForCamera(const std::vector<std::vector<Entidad>>& frames, int frame, int ticksPerSecond) {
+	std::vector<Entidad> smoothedEntities = frames[frame];
+	const int halfWindowFrames = (int)std::lround(CAMERA_SMOOTHING_SECONDS * 0.5f * ticksPerSecond);
+	const int firstFrame = (std::max)(0, frame - halfWindowFrames);
+	const int lastFrame = (std::min)((int)frames.size() - 1, frame + halfWindowFrames);
+
+	for (Entidad& character : smoothedEntities) {
+		if (character.characterId == NO_CHARACTER) continue;
+
+		glm::vec3 positionSum(0.f);
+		glm::vec2 facingSum(0.f);   // (seno, coseno) de la guinada: la media de 350 y 10 grados es 0, no 180
+		int sampleCount = 0;
+		for (int windowFrame = firstFrame; windowFrame <= lastFrame; ++windowFrame) {
+			const Entidad* sample = findCharacter(frames[windowFrame], character.characterId);
+			if (!sample) continue;   // aun no habia entrado o ya habia salido del replay
+			positionSum += sample->transform.pos;
+			facingSum += glm::vec2(std::sin(sample->transform.rot.y), std::cos(sample->transform.rot.y));
+			++sampleCount;
+		}
+		character.transform.pos = positionSum / (float)sampleCount;   // al menos 1: el frame actual esta en la ventana
+		character.transform.rot.y = std::atan2(facingSum.x, facingSum.y);
+	}
+	return smoothedEntities;
 }

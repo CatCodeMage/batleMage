@@ -1,6 +1,7 @@
 #include "PruebaHechizos.h"
 #include "lanzadorHechizos.h"
-#include "Paths.h"         // dataPath
+#include "Paths.h"
+#include "ZonaReplay.h"   // entidadDeZona: como se dibuja cada zona         // dataPath
 #include <algorithm>
 #include <cmath>
 
@@ -42,56 +43,6 @@ static CylinderCollider colliderOf(const Personaje& p) {
 }
 
 static float yawOf(const glm::vec3& dir) { return std::atan2(dir.x, dir.z); }
-
-// Visual PROVISIONAL de una zona. El replay no guarda escala, así que el tamaño va en el nombre:
-// esferas por tramos (crecen "a saltos"); cajas y conos con una entidad por hechizo.
-// Cajas y conos empiezan en 'posicion' y el modelo está centrado: se desplaza medio largo hacia delante.
-static void entidadDeZona(const EfectoZona& z, const HechizosGestor& gestor, glm::vec3& pos, std::string& nombre,
-    float& giroX) {
-    glm::vec3 delante(z.direccion.x, 0.0f, z.direccion.z);
-    if (glm::length(delante) > 0.0001f) delante = glm::normalize(delante);
-    pos = z.posicion;
-    giroX = 0.0f;
-    // Tornado: rock_cone tiene la punta en +Z; girado 90° en X queda vertical con la punta abajo.
-    // El modelo está centrado: se sube media altura para que la punta quede en el punto de lanzamiento.
-    if (const Tornado* t = std::get_if<Tornado>(&z.datos.forma)) {
-        constexpr float NOVENTA_GRADOS = 1.5707963f;
-        pos.y += t->altura * 0.5f;
-        giroX = NOVENTA_GRADOS;   // si sale con la punta arriba: -NOVENTA_GRADOS
-        nombre = "zona_" + gestor.getCatalogoHechizos().at(z.carga.idHechizo).definition.name;
-        return;
-    }
-    if (const Esfera* e = std::get_if<Esfera>(&z.datos.forma)) {
-        const std::string& spellName = gestor.getCatalogoHechizos().at(z.carga.idHechizo).definition.name;
-        if (spellName == "thunder_storm") {
-            nombre = "zona_thunder_storm";
-            return;
-        }
-        if (spellName == "arcane_nova") {
-            nombre = "zona_arcane_nova";
-            return;
-        }
-        if (spellName == "frost_nova") {
-            nombre = "zona_frost_nova";
-            return;
-        }
-        const float r = e->radio * z.escalaActual();
-        // Tramos disponibles en entities.json (el replay no guarda escala): se usa el más cercano
-        static const std::pair<float, const char*> tramos[] = {
-            {0.25f, "zona_esfera_025"}, {0.5f, "zona_esfera_05"}, {1.0f, "zona_esfera_1"}, {1.5f, "zona_esfera_15"},
-            {2.0f, "zona_esfera_2"}, {2.5f, "zona_esfera_25"}, {3.0f, "zona_esfera_3"}, {4.0f, "zona_esfera_4"},
-            {5.0f, "zona_esfera_5"}, {6.0f, "zona_esfera_6"}, {7.0f, "zona_esfera_7"} };
-        const auto* mejor = &tramos[0];
-        for (const auto& t : tramos) if (std::abs(t.first - r) < std::abs(mejor->first - r)) mejor = &t;
-        nombre = mejor->second;
-        return;
-    }
-    float largo = 0.0f;
-    if (const Caja* c = std::get_if<Caja>(&z.datos.forma)) largo = c->largo * z.escalaActual();
-    if (const Cono* c = std::get_if<Cono>(&z.datos.forma)) largo = c->alcance * z.escalaActual();
-    pos += delante * (largo * 0.5f);
-    nombre = "zona_" + gestor.getCatalogoHechizos().at(z.carga.idHechizo).definition.name;
-}
 
 static float pitchOf(const glm::vec3& dir) {
     const float horiz = std::sqrt(dir.x * dir.x + dir.z * dir.z);
@@ -585,10 +536,9 @@ void PruebaHechizos::recordFrame() {
         // El meteorito ya dibuja su propia explosion y crater en IceLanceVFX::submitMeteorImpact;
         // omitimos el placeholder generico zona_esfera_5 sin alterar la zona logica de colision/dano.
         if (m_spells.getCatalogoHechizos().at(z.carga.idHechizo).definition.name == "meteor") continue;
-        glm::vec3 pos; std::string nombre; float giroX;
-        entidadDeZona(z, m_spells, pos, nombre, giroX);
+        const ZonaReplay zona = entidadDeZona(z, m_spells);
         // Con giro en X el yaw va a 0 (el cono es simétrico) para no depender del orden de giros
-        frame.push_back(replayEntity(pos, giroX != 0.0f ? 0.0f : yawOf(z.direccion), nombre.c_str(), giroX));
+        frame.push_back(replayEntity(zona.posicion, zona.giroX != 0.0f ? 0.0f : yawOf(z.direccion), zona.nombre.c_str(), zona.giroX));
     }
     m_replayFrames.push_back(std::move(frame));
 }
