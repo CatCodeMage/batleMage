@@ -44,6 +44,9 @@ private:
         float recarga = 1.2f;
         float inclinacionY = 0.0f;       // > 0 hacia arriba, < 0 hacia abajo
         int castFrames = 0;
+        // Guion opcional: la carta i se lanza en el segundo guion[i] (en vez de por castDelay / recarga)
+        std::vector<float> guion;
+        size_t siguienteGuion = 0;
     };
 
     void crearMagos(const std::filesystem::path& combatConfigFile);
@@ -72,6 +75,7 @@ private:
     int m_proyectiles = 0;
 
     bool      m_moverBlanco = false;           // lo activa el escenario que lo necesite
+    float     m_duracionS = 0.0f;              // segundos simulados: DURACION_PRUEBA_S, o mas si el escenario lo necesita
     glm::vec3 m_posicionInicialBlanco{ 0.0f };
 
     GeneradorIds     m_ids;        // antes que m_spells

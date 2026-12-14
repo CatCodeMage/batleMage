@@ -13,6 +13,7 @@ using json = nlohmann::json;
 constexpr float DURACION_PRUEBA_S = 62.0f;   // segundos simulados
 constexpr bool  MAGOS_INMORTALES = true;    // los golpes se ven y se cuentan, pero no matan
 constexpr float ALTURA_SUELO = 0.0f;    // map.json: el suelo está en y = 0
+constexpr float DESPLAZAMIENTO_Z_MAGOS = 15.0f;  // lejos de la roca central (0, 0, 0); entre las columnas (+-10, 10) y la roca norte (0, 18)
 constexpr float DISTANCIA_MAGOS = 10.0f;   // los hechizos alcanzan 12-30 (velocidad x 3 s): en combat.json están a ~56
 constexpr float AMPLITUD_BLANCO = 4.0f;    // escenario 4: cuánto se aparta el mago azul a cada lado
 constexpr float PERIODO_BLANCO_S = 4.0f;   // escenario 4: segundos en ir y volver
@@ -91,6 +92,7 @@ void PruebaHechizos::setup(const std::filesystem::path& combatConfigFile) {
     readSpells(m_spells);
     readCards(m_spells);    // modificadores y multicast desde db/cards.json
     crearMagos(combatConfigFile);
+    m_duracionS = DURACION_PRUEBA_S;
     crearVaritas();
 
     m_hitFrames.assign(m_players.size(), 0);
@@ -98,7 +100,7 @@ void PruebaHechizos::setup(const std::filesystem::path& combatConfigFile) {
     m_impactosRecibidos.assign(m_players.size(), 0);
     m_danoRecibido.assign(m_players.size(), 0.0f);
     recordFrame();
-    std::cout << "[PRUEBA] combate de prueba de hechizos: " << DURACION_PRUEBA_S << " s, magos "
+    std::cout << "[PRUEBA] combate de prueba de hechizos: " << m_duracionS << " s, magos "
         << (MAGOS_INMORTALES ? "inmortales" : "mortales") << "\n";
 }
 
@@ -112,7 +114,7 @@ void PruebaHechizos::crearMagos(const std::filesystem::path& combatConfigFile) {
         // Mismo tipo y altura que combat.json, pero cerca uno del otro (en el eje X) para que los hechizos lleguen
         const float altura = player.at("position").at(1).get<float>();
         const float x = (m_players.empty() ? -0.5f : 0.5f) * DISTANCIA_MAGOS;
-        m_players.push_back(std::make_unique<Personaje>(m_ids.nuevo(), glm::vec3(x, altura, 0.0f), 1.0f, &m_spells));
+        m_players.push_back(std::make_unique<Personaje>(m_ids.nuevo(), glm::vec3(x, altura, DESPLAZAMIENTO_Z_MAGOS), 1.0f, &m_spells));
         const std::string tipo = player.value("type", "sphere");
         if (!m_players.back()->cargarDesdeJson(dataPath("db/players.json").string(), tipo))
             throw std::runtime_error("tipo de mago desconocido \"" + tipo + "\"");
@@ -142,7 +144,11 @@ void PruebaHechizos::crearVaritas() {
     // 3 = modificadores de gravedad: cada hechizo normal y luego con heavy / levitate
     // 4 = homing: disparos apuntando hacia arriba que se curvan hacia el mago azul
     // 5 = reinicio de baraja: mismo disparo sin y con deck_reset (más velocidad / más proyectiles)
-    constexpr int ESCENARIO_PRUEBA = 2;
+    // 6 = escaparate para capturas: el escudo solo, cada proyectil sin escudo y contra el escudo (rebota)
+    //     y cada hechizo de area; cada uno con el tiempo que necesita
+    // 7 = TODOS los hechizos del catalogo (spells.json + spells_zone.json), uno cada 3 s
+    // 8 = muro de fuego: todos sus casos por separado (para grabarlo)
+    constexpr int ESCENARIO_PRUEBA = 8;
 
     if (ESCENARIO_PRUEBA == 1) {
         // Mago 1 (rojo): multicast x3 de zonas directas -> deben abrirse en abanico (-25º, 0º, +25º)
@@ -231,6 +237,117 @@ void PruebaHechizos::crearVaritas() {
 
         // Mago 2 (azul): quieto como blanco
         m_varitas[1].ranuras.clear();
+    } else if (ESCENARIO_PRUEBA == 6) {
+        // Escaparate con guion (segundos exactos):
+        //   1. el escudo del azul solo
+        //   2. cada proyectil 2 veces: sin escudo (golpea al azul) y contra el escudo (rebota hacia el rojo)
+        //   3. cada hechizo de area una vez (las zonas no se reflejan)
+        // Sale todo el catalogo en orden de id; los hechizos sobre uno mismo (healing, self_heal) no se ven y no salen
+        const auto& catalogo = m_spells.getCatalogoHechizos();
+        const int escudo = idPorNombre("arcane_shield");
+        const float duracionEscudo = catalogo.at(escudo).zona.duracion;
+        std::vector<int> todos;
+        for (const auto& [id, plantilla] : catalogo) todos.push_back(id);
+        std::sort(todos.begin(), todos.end());
+
+        VaritaPrueba& rojo = m_varitas[0];
+        VaritaPrueba& azul = m_varitas[1];
+        rojo.ranuras.clear();
+        azul.ranuras.clear();
+        rojo.inclinacionY = 0.08f;
+        auto lanzar = [](VaritaPrueba& v, int id, float segundo) { v.ranuras.push_back(id); v.guion.push_back(segundo); };
+
+        float t = 0.5f;
+        lanzar(azul, escudo, t);                                     // 1. el escudo solo
+        t += duracionEscudo + 1.5f;
+
+        constexpr float TURNO_PROYECTIL_S = 4.5f;                    // los proyectiles viven 3 s como mucho
+        for (int id : todos) {                                       // 2. proyectiles: sin y con escudo
+            const hechizosTemplate& h = catalogo.at(id);
+            if (h.definition.casteo == CastType::AreaOfEffect || h.definition.casteo == CastType::Self) continue;
+            const float turno = TURNO_PROYECTIL_S + h.zona.duracion;   // bomb, meteor...: lo que dura su explosion
+            lanzar(rojo, id, t);
+            lanzar(azul, escudo, t + turno - 0.5f);                  // el escudo, medio segundo antes del 2o
+            lanzar(rojo, id, t + turno);
+            t += 2.0f * turno;
+        }
+        for (int id : todos) {                                       // 3. hechizos de area
+            const hechizosTemplate& h = catalogo.at(id);
+            if (h.definition.casteo != CastType::AreaOfEffect || id == escudo) continue;
+            lanzar(rojo, id, t);
+            t += 3.0f + h.zona.duracion;
+        }
+        m_duracionS = std::max(m_duracionS, t);
+    } else if (ESCENARIO_PRUEBA == 8) {
+        // Muro de fuego, un caso detras de otro (cada uno dura lo que el muro + 1,5 s):
+        //   A. el muro solo
+        //   B. los proyectiles enemigos se destruyen al tocarlo (recto, parabolico, rapido, multiple)
+        //   C. los proyectiles propios lo atraviesan (el muro es del rojo)
+        //   D. las zonas no se bloquean: un tornado lo cruza
+        //   E. cuando el muro se acaba, los proyectiles vuelven a pasar
+        const int muro = idPorNombre("fire_wall");
+        const int iceLance = idPorNombre("ice_lance");
+        const float duracionMuro = m_spells.getCatalogoHechizos().at(muro).zona.duracion;
+        VaritaPrueba& rojo = m_varitas[0];
+        VaritaPrueba& azul = m_varitas[1];
+        rojo.ranuras.clear();
+        azul.ranuras.clear();
+        rojo.inclinacionY = 0.08f;
+        auto lanzar = [](VaritaPrueba& v, int id, float segundo) { v.ranuras.push_back(id); v.guion.push_back(segundo); };
+        auto caso = [](char letra, float segundo, const char* texto) {
+            std::cout << "[ESCENARIO 8] " << letra << ") " << segundo << " s: " << texto << "\n";
+        };
+
+        float t = 0.5f;
+        caso('A', t, "muro de fuego solo");
+        lanzar(azul, muro, t);
+        t += duracionMuro + 1.5f;
+
+        caso('B', t, "el muro del azul destruye los proyectiles del rojo");
+        lanzar(azul, muro, t);
+        const char* contraElMuro[] = { "ice_lance", "fire_ball", "lightning_bolt", "dagger_barrage" };
+        float disparo = t + 0.5f;
+        for (const char* nombre : contraElMuro) {
+            lanzar(rojo, idPorNombre(nombre), disparo);
+            disparo += 1.0f;
+        }
+        t += duracionMuro + 1.5f;
+
+        caso('C', t, "el muro es del rojo: sus propios proyectiles lo atraviesan y golpean al azul");
+        lanzar(rojo, muro, t);
+        lanzar(rojo, iceLance, t + 0.5f);
+        lanzar(rojo, idPorNombre("lightning_bolt"), t + 1.5f);
+        t += duracionMuro + 1.5f;
+
+        caso('D', t, "las zonas no se bloquean: el tornado del rojo cruza el muro del azul");
+        lanzar(azul, muro, t);
+        lanzar(rojo, idPorNombre("tornado"), t + 0.5f);
+        t += duracionMuro + 1.5f;
+
+        caso('E', t, "con muro se destruye; cuando el muro se acaba, el mismo hechizo llega al azul");
+        lanzar(azul, muro, t);
+        lanzar(rojo, iceLance, t + 0.5f);
+        lanzar(rojo, iceLance, t + duracionMuro + 0.5f);
+        t += duracionMuro + 3.5f;
+
+        m_duracionS = t;   // acaba con el ultimo caso, para no grabar tiempo muerto
+    } else if (ESCENARIO_PRUEBA == 7) {
+        // Mago 1 (rojo): todos los hechizos del catalogo en orden de id (el de los JSON), uno cada 3 s.
+        // Se lee del catalogo: un hechizo nuevo en los JSON aparece aqui sin tocar nada
+        std::vector<int> todos;
+        for (const auto& [id, plantilla] : m_spells.getCatalogoHechizos()) todos.push_back(id);
+        std::sort(todos.begin(), todos.end());
+        VaritaPrueba& v1 = m_varitas[0];
+        v1.ranuras = todos;
+        v1.castDelay = 3.0f;
+        v1.recarga = 3.0f;
+        v1.inclinacionY = 0.08f;
+
+        // Mago 2 (azul): quieto como blanco
+        m_varitas[1].ranuras.clear();
+
+        // Que de tiempo a verlos todos (+5 s para que acabe el ultimo)
+        m_duracionS = std::max(m_duracionS, static_cast<float>(todos.size()) * 3.0f + 5.0f);
     } else {
         const int iceLance = idPorNombre("ice_lance");
         const int fireBall = idPorNombre("fire_ball");
@@ -310,7 +427,7 @@ void PruebaHechizos::moverBlanco() {
 }
 
 bool PruebaHechizos::isFinished() const {
-    const bool tiempoAgotado = m_tick >= static_cast<int>(DURACION_PRUEBA_S * TICKS_PER_SECOND);
+    const bool tiempoAgotado = m_tick >= static_cast<int>(m_duracionS * TICKS_PER_SECOND);
     return tiempoAgotado || (!MAGOS_INMORTALES && countAlive() <= 1);
 }
 
@@ -323,7 +440,11 @@ void PruebaHechizos::dispararVaritas() {
         VaritaPrueba& v = m_varitas[i];
 
         v.mana = std::min(v.manaMax, v.mana + v.regenMana * SECONDS_PER_TICK);
-        if (v.espera > 0.0f) { v.espera -= SECONDS_PER_TICK; continue; }
+        if (!v.guion.empty()) {
+            const float ahora = static_cast<float>(m_tick) / TICKS_PER_SECOND;
+            if (v.siguienteGuion >= v.guion.size() || ahora < v.guion[v.siguienteGuion]) continue;
+            ++v.siguienteGuion;
+        } else if (v.espera > 0.0f) { v.espera -= SECONDS_PER_TICK; continue; }
         if (!isAlive(mago)) continue;
 
         glm::vec3 haciaRival = m_players[1 - i]->getPosicion() - mago.getPosicion();
@@ -406,6 +527,14 @@ void PruebaHechizos::aplicarImpactos() {
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos()) {
         if (!spell->IsActive()) continue;
         const SphereCollider esfera{ spell->getPosition(), SPELL_HIT_RADIUS };
+
+        // Escudo enemigo: el proyectil rebota y pasa a ser del dueno del escudo (igual que en CombatSimulation)
+        int duenoEscudo = -1;
+        const CollisionInfo shieldHit = m_combat.detectarReflejoEscudoEnemigo(esfera, spell->getLanzador(), m_spells, duenoEscudo);
+        if (shieldHit.collision) {
+            m_spells.procesarReflejo(spell.get(), shieldHit.normal, shieldHit.penetration, duenoEscudo);
+            std::cout << "[PRUEBA] escudo del jugador " << duenoEscudo << " refleja " << spell->getName() << "\n";
+        }
 
         const CollisionInfo wallHit = m_combat.detectarBloqueoMuroEnemigo(
             esfera,

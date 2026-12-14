@@ -49,7 +49,7 @@
   "zona_thunder_storm": { "scale": [4.5, 4.5, 4.5],  "asset": "fireball" },
   "zona_arcane_nova":   { "scale": [5.0, 5.0, 5.0],  "asset": "fireball" },
   "zona_frost_nova":    { "scale": [6.0, 6.0, 6.0],  "asset": "ice_cube" },
-  "zona_arcane_shield": { "scale": [4.0, 2.5, 0.08], "asset": "ice_cube" },
+  "zona_arcane_shield": { "scale": [4.0, 2.5, 0.15], "asset": "arcane_shield" },
 
   "spirit":       { "scale": [1, 1, 1], "asset": "spirit" },
   "spirit_red":   { "scale": [1, 1, 1], "asset": "spirit_red" },
