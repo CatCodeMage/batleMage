@@ -19,7 +19,13 @@ Personaje::Personaje(int id, glm::vec3 posicionInicial, float radio, HechizosGes
     this->m_tiempoCasteando = 0.0f;
     this->m_tiempoQuemado = 0.0f;
     this->m_tiempoCongelado = 0.0f;
+    this->m_golpesHielo = 0;
+    this->m_tiempoDesdeUltimoHielo = 0.0f;
     this->m_danoQuemadura = 5.0f;
+    this->m_tiempoMojado = 0.0f;
+    this->m_tiempoEnvenenado = 0.0f;
+    this->m_danoVeneno = 0.0f;
+    this->m_acumuladorVeneno = 0.0f;
     anadirEstado(EstadoPersonaje::IDLE);
     m_controlador = nullptr;
     m_gestorHechizos = gestorHechizos;
@@ -37,6 +43,14 @@ void Personaje::anadirEstado(EstadoPersonaje nuevoEstado, float duracion)
     {
         m_tiempoCongelado = duracion;
     }
+    else if (nuevoEstado == EstadoPersonaje::MOJADO)
+    {
+        m_tiempoMojado = duracion;
+    }
+    else if (nuevoEstado == EstadoPersonaje::ENVENENADO)
+    {
+        m_tiempoEnvenenado = duracion;
+    }
     else if (nuevoEstado == EstadoPersonaje::CASTEANDO)
     {
         m_tiempoCasteando = duracion;
@@ -53,6 +67,12 @@ void Personaje::borrarEstado(EstadoPersonaje estado)
 {
     if (estado == EstadoPersonaje::QUEMADO)   m_tiempoQuemado = 0.0f;
     if (estado == EstadoPersonaje::CONGELADO) m_tiempoCongelado = 0.0f;
+    if (estado == EstadoPersonaje::MOJADO)    m_tiempoMojado = 0.0f;
+    if (estado == EstadoPersonaje::ENVENENADO)
+    {
+        m_tiempoEnvenenado = 0.0f;
+        m_acumuladorVeneno = 0.0f;
+    }
     if (estado == EstadoPersonaje::CASTEANDO) m_tiempoCasteando = 0.0f;
 
     auto it = std::find(m_estadosActuales.begin(), m_estadosActuales.end(), estado);
@@ -71,6 +91,13 @@ void Personaje::update(float deltaTime)
 {
     if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
 
+    // La acumulación de hielo se pierde si pasa un rato sin recibir hielo
+    if (m_golpesHielo > 0)
+    {
+        m_tiempoDesdeUltimoHielo += deltaTime;
+        if (m_tiempoDesdeUltimoHielo >= OLVIDO_HIELO) m_golpesHielo = 0;
+    }
+
     if (yaTieneEstado(EstadoPersonaje::QUEMADO))
     {
         recibirDano(m_danoQuemadura * deltaTime, INVALID_ENTITY, RitmoDanio::Periodico);
@@ -81,6 +108,33 @@ void Personaje::update(float deltaTime)
         if (m_tiempoQuemado <= 0.0f)
         {
             borrarEstado(EstadoPersonaje::QUEMADO);
+        }
+    }
+
+    // El veneno hace daño a golpes, cada INTERVALO_VENENO segundos (la quemadura es continua)
+    if (yaTieneEstado(EstadoPersonaje::ENVENENADO))
+    {
+        m_acumuladorVeneno += deltaTime;
+        m_tiempoEnvenenado -= deltaTime;
+        if (m_acumuladorVeneno >= INTERVALO_VENENO)
+        {
+            m_acumuladorVeneno -= INTERVALO_VENENO;
+            recibirDano(m_danoVeneno, INVALID_ENTITY, RitmoDanio::Periodico);
+
+            if (yaTieneEstado(EstadoPersonaje::MUERTO)) return;
+        }
+        if (m_tiempoEnvenenado <= 0.0f)
+        {
+            borrarEstado(EstadoPersonaje::ENVENENADO);
+        }
+    }
+
+    if (yaTieneEstado(EstadoPersonaje::MOJADO))
+    {
+        m_tiempoMojado -= deltaTime;
+        if (m_tiempoMojado <= 0.0f)
+        {
+            borrarEstado(EstadoPersonaje::MOJADO);
         }
     }
 
@@ -182,7 +236,24 @@ void Personaje::aplicarEfecto(EffectType efecto, float valor, float duracion)
     }
     else if(efecto == EffectType::Slow)
     {
-        anadirEstado(EstadoPersonaje::CONGELADO, duracion);
+        // Congelado: los golpes no cuentan (si no, se encadena sin fin)
+        if (yaTieneEstado(EstadoPersonaje::CONGELADO)) return;
+        ++m_golpesHielo;
+        m_tiempoDesdeUltimoHielo = 0.0f;
+        if (m_golpesHielo >= GOLPES_PARA_CONGELAR)
+        {
+            m_golpesHielo = 0;
+            anadirEstado(EstadoPersonaje::CONGELADO, duracion);
+        }
+    }
+    else if(efecto == EffectType::Wet)
+    {
+        anadirEstado(EstadoPersonaje::MOJADO, duracion);
+    }
+    else if(efecto == EffectType::Poison)
+    {
+        anadirEstado(EstadoPersonaje::ENVENENADO, duracion);
+        m_danoVeneno = valor;
     }
 }
 
@@ -338,6 +409,8 @@ std::string Personaje::getEstadoPrincipalString() const
     if (yaTieneEstado(EstadoPersonaje::MUERTO))    return "dead";
     if (yaTieneEstado(EstadoPersonaje::CONGELADO)) return "frozen";
     if (yaTieneEstado(EstadoPersonaje::QUEMADO))   return "burned";
+    if (yaTieneEstado(EstadoPersonaje::ENVENENADO)) return "poisoned";
+    if (yaTieneEstado(EstadoPersonaje::MOJADO))    return "wet";
     if (yaTieneEstado(EstadoPersonaje::CASTEANDO)) return "casting";
     if (yaTieneEstado(EstadoPersonaje::VOLANDO))   return "flying";
     return "alive";

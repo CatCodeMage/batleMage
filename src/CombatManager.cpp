@@ -1,4 +1,10 @@
 #include "CombatManager.h"
+#include <iostream>
+
+// Valores de las reacciones elementales (ajustables)
+constexpr float DURACION_MOJADO = 4.0f;
+constexpr float MULTIPLICADOR_RAYO_MOJADO = 1.5f;
+constexpr float DURACION_CONGELADO = 0.65f;
 
 
 Damage CombatManager::crearDamage(
@@ -27,7 +33,7 @@ Damage CombatManager::crearDamage(
             ElementType::ICE,
             EffectType::Slow,
             0.30f,
-            3.0f
+            DURACION_CONGELADO
         );
     case ElementType::Lightning:
         return Damage(
@@ -43,7 +49,31 @@ Damage CombatManager::crearDamage(
     case ElementType::Water:
         return Damage(
             hechizo.damage,
-            ElementType::Water
+            ElementType::Water,
+            EffectType::Wet,
+            0.0f,
+            DURACION_MOJADO
+        );
+
+    case ElementType::Poison:
+        return Damage(
+            hechizo.damage,
+            ElementType::Poison,
+            EffectType::Poison,
+            3.0f,
+            5.0f
+        );
+
+    case ElementType::Earth:
+        return Damage(
+            hechizo.damage,
+            ElementType::Earth
+        );
+
+    case ElementType::Arcane:
+        return Damage(
+            hechizo.damage,
+            ElementType::Arcane
         );
     }
     return Damage(
@@ -52,6 +82,70 @@ Damage CombatManager::crearDamage(
     );
 }
 
+
+void CombatManager::aplicarDamage(
+    const Damage& damage,
+    Personaje& personaje,
+    EntityId fuente,
+    RitmoDanio ritmo)
+{
+    float cantidad = damage.getAmount();
+    EffectType efecto = damage.getEffect();
+    const bool log = personaje.getMostrarMensajes();
+
+    switch (damage.getElement())
+    {
+    case ElementType::Fire:
+        if (personaje.yaTieneEstado(EstadoPersonaje::CONGELADO))
+        {
+            // El fuego descongela y deja mojado (no quema)
+            personaje.borrarEstado(EstadoPersonaje::CONGELADO);
+            personaje.aplicarEfecto(EffectType::Wet, 0.0f, DURACION_MOJADO);
+            efecto = EffectType::None;
+            if (log) std::cout << "Personaje " << personaje.getId() << " se descongela y queda mojado" << std::endl;
+        }
+        else if (personaje.yaTieneEstado(EstadoPersonaje::MOJADO))
+        {
+            // Fuego y agua se anulan: se seca y no se quema
+            personaje.borrarEstado(EstadoPersonaje::MOJADO);
+            efecto = EffectType::None;
+            if (log) std::cout << "Personaje " << personaje.getId() << " se seca (no se quema)" << std::endl;
+        }
+        break;
+
+    case ElementType::Water:
+        // El agua apaga la quemadura
+        if (personaje.yaTieneEstado(EstadoPersonaje::QUEMADO))
+        {
+            personaje.borrarEstado(EstadoPersonaje::QUEMADO);
+            if (log) std::cout << "Personaje " << personaje.getId() << " deja de quemarse" << std::endl;
+        }
+        break;
+
+    case ElementType::Lightning:
+        // El rayo hace más daño a un objetivo mojado
+        if (personaje.yaTieneEstado(EstadoPersonaje::MOJADO))
+        {
+            cantidad *= MULTIPLICADOR_RAYO_MOJADO;
+            if (log) std::cout << "Personaje " << personaje.getId() << " mojado: el rayo hace mas dano" << std::endl;
+        }
+        break;
+
+    default:
+        break;
+    }
+
+    personaje.recibirDano(cantidad, fuente, ritmo);
+
+    if (efecto != EffectType::None)
+    {
+        personaje.aplicarEfecto(
+            efecto,
+            damage.getEffectValue(),
+            damage.getDuration()
+        );
+    }
+}
 
 bool CombatManager::procesarImpacto(
     const SphereCollider& hechizoCollider,
@@ -70,8 +164,10 @@ bool CombatManager::procesarImpacto(
     Damage damage =
         crearDamage(hechizo);
 
-    personaje.recibirDano(
-        damage.getAmount(), fuente
+    aplicarDamage(
+        damage,
+        personaje,
+        fuente
     );
 
     return true;

@@ -17,6 +17,15 @@ public:
         const SpellDefinitionComponent& hechizo
     );
 
+    // Aplica el daño y el efecto al personaje, resolviendo las reacciones
+    // entre elementos (agua apaga quemado, fuego descongela, rayo + mojado...)
+    void aplicarDamage(
+        const Damage& damage,
+        Personaje& personaje,
+        EntityId fuente = INVALID_ENTITY,
+        RitmoDanio ritmo = RitmoDanio::Directo
+    );
+
     // Hechizo contra personaje
     bool procesarImpacto(
         const SphereCollider& hechizoCollider,

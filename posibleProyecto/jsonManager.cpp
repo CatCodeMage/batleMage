@@ -36,7 +36,10 @@ ElementType parseElement(std::string element) {
     if (element == "wind")      return ElementType::Wind;
     if (element == "water")     return ElementType::Water;
     if (element == "physical")  return ElementType::Physical;
-    return ElementType::Fire;
+    if (element == "earth")     return ElementType::Earth;
+    if (element == "arcane")    return ElementType::Arcane;
+    if (element == "poison")    return ElementType::Poison;
+    return ElementType::Physical;
 }
 
 // "line" (y el "cone" antiguo) -> proyectil

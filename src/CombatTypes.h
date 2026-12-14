@@ -7,14 +7,19 @@ enum class ElementType
     ICE,
     Lightning,
     Wind,
-    Water
+    Water,
+    Earth,
+    Arcane,
+    Poison
 };
 
 enum class EffectType
 {
     None,
     Burn,
-    Slow
+    Slow,
+    Wet,
+    Poison
 };
 
 enum class RitmoDanio { Directo, Periodico };

@@ -23,6 +23,8 @@ enum class EstadoPersonaje {
     MUERTO,
     QUEMADO,
     CONGELADO,
+    MOJADO,
+    ENVENENADO,
 };
 
 struct DatosRenderPersonaje
@@ -51,7 +53,13 @@ private:
     float m_capacidadMagia; 
     float m_tiempoQuemado;
     float m_tiempoCongelado;
+    int   m_golpesHielo;               // golpes de hielo acumulados (al llegar a GOLPES_PARA_CONGELAR, congela)
+    float m_tiempoDesdeUltimoHielo;    // si pasa OLVIDO_HIELO sin hielo, se pierde la acumulación
     float m_danoQuemadura;
+    float m_tiempoMojado;
+    float m_tiempoEnvenenado;
+    float m_danoVeneno;          // daño de cada golpe de veneno
+    float m_acumuladorVeneno;    // tiempo desde el último golpe de veneno
     float m_tiempoCasteando;
     glm::vec3 m_posicion;
     glm::vec3 m_rotacion;
@@ -62,6 +70,9 @@ private:
     ControladorPersonaje* m_controlador;
     HechizosGestor* m_gestorHechizos;
     static constexpr int MAX_VARITAS = 4;
+    static constexpr float INTERVALO_VENENO = 1.0f;   // segundos entre golpes de veneno
+    static constexpr int   GOLPES_PARA_CONGELAR = 4;  // golpes de hielo seguidos necesarios para congelar
+    static constexpr float OLVIDO_HIELO = 3.0f;       // segundos sin hielo tras los que se pierde la acumulación
     std::vector<Varita> m_varitas;
     int m_varitaActual;
     ObservadorVida m_observarVida;
@@ -122,6 +133,7 @@ public:
     json exportarCabeceraJson() const; 
     json exportarFrameJson() const;
     void setMostrarMensajes(bool mostrar) { m_mostrarMensajes = mostrar; }
+    bool getMostrarMensajes() const { return m_mostrarMensajes; }
 
     float getVidaMax() const { return m_vidaMax; }
     int getIndiceVaritaActual() const { return m_varitaActual; }   // -1 si no tiene varitas

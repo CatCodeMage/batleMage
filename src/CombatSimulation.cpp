@@ -764,9 +764,10 @@ void CombatSimulation::damageFromZone(const EfectoZona& zone, size_t playerIndex
     Personaje& player = *m_players[playerIndex];
     SpellDefinitionComponent definition = m_spells.getCatalogoHechizos().at(zone.carga.idHechizo).definition;
     definition.damage = zone.carga.dano;   // ya con los modificadores de la varita
-    const float damage = m_combat.crearDamage(definition).getAmount();
+    const Damage zoneDamage = m_combat.crearDamage(definition);
+    const float damage = zoneDamage.getAmount();
     const bool hitsPeriodically = zone.datos.intervaloDano > 0.0f;
-    player.recibirDano(damage, INVALID_ENTITY, hitsPeriodically ? RitmoDanio::Periodico : RitmoDanio::Directo);
+    m_combat.aplicarDamage(zoneDamage, player, INVALID_ENTITY, hitsPeriodically ? RitmoDanio::Periodico : RitmoDanio::Directo);
     if (!hitsPeriodically) m_hitFrames[playerIndex] = HIT_EFFECT_FRAMES;
     ++m_hitsLandedByCaster[zone.idLanzador];
     if (isRecordingReplay())
