@@ -26,11 +26,11 @@
           "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "thunder_storm",
-            "frost_nova",
-            "meteor",
-            "fire_wall",
-            "dragon_breath"
+            "fire_ball",
+            "ice_lance",
+            "earth_spike",
+            "water_jet",
+            "dagger_barrage"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
@@ -60,9 +60,11 @@
           "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "healing",
-            "tornado",
-            "bomb"
+            "lightning_bolt",
+            "arcane_ray",
+            "wind_blade",
+            "earth_spike",
+            "water_jet"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
