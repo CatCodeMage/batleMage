@@ -1,9 +1,30 @@
 #include "IA/TorchPolicy.h"
+#include <chrono>
 #include <fstream>
 #include <stdexcept>
+#include <thread>
 
 namespace
 {
+    constexpr int OPEN_ATTEMPTS = 20;
+    constexpr auto WAIT_BETWEEN_ATTEMPTS = std::chrono::milliseconds(250);
+
+    // current.bin se reescribe en cada actualizacion: si el antivirus o el indexador de Windows lo
+    // tiene abierto justo en ese instante, abrirlo falla. Se reintenta unos segundos antes de
+    // tirar un entrenamiento de horas
+    std::ofstream openForWritingWithRetries(const std::filesystem::path& file)
+    {
+        for (int attempt = 1; attempt <= OPEN_ATTEMPTS; ++attempt)
+        {
+            std::ofstream stream(file, std::ios::binary);
+            if (stream)
+                return stream;
+            std::this_thread::sleep_for(WAIT_BETWEEN_ATTEMPTS);
+        }
+        throw std::runtime_error("No se puede crear " + file.string() + " (bloqueado durante "
+            + std::to_string(OPEN_ATTEMPTS) + " intentos: ¿abierto en otro programa?)");
+    }
+
     void writeUint32(std::ofstream& file, uint32_t value)
     {
         file.write(reinterpret_cast<const char*>(&value), sizeof(value));
@@ -63,9 +84,7 @@ TorchPolicyImpl::Output TorchPolicyImpl::forward(const torch::Tensor& observatio
 void TorchPolicyImpl::saveWeights(const std::filesystem::path& weightsFile)
 {
     std::filesystem::create_directories(weightsFile.parent_path());
-    std::ofstream file(weightsFile, std::ios::binary);
-    if (!file)
-        throw std::runtime_error("No se puede crear " + weightsFile.string());
+    std::ofstream file = openForWritingWithRetries(weightsFile);
 
     file.write(PolicyWeightsFormat::MAGIC, sizeof(PolicyWeightsFormat::MAGIC));
     writeUint32(file, PolicyWeightsFormat::VERSION);
