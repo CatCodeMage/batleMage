@@ -25,7 +25,7 @@ struct WandCardCatalog
 };
 
 // La "capacidad" de las varitas de combat_training.json; si no coincide, overrideWandCards lanza un error
-constexpr size_t MAX_WAND_CARDS = 5;
+constexpr size_t MAX_WAND_CARDS = 10;
 constexpr int EVOLVED_WANDS_PER_MAGE = 4;   // una por hueco (Personaje::MAX_VARITAS)
 
 WandCardCatalog readWandCardCatalog(const std::vector<std::filesystem::path>& spellsFiles, const std::filesystem::path& cardsFile);
