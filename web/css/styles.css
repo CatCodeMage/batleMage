@@ -1,5 +1,4 @@
 :root {
-  /* Colors */
   --bg: #1e1e2e;
   --panel: #2a2a3c;
   --panel-dark: #1a1a24;
@@ -18,7 +17,6 @@
   --gold: #f1c40f;
   --purple: #b478ff;
 
-  /* Elements */
   --el-fire: #e74c3c;
   --el-ice: #3498db;
   --el-lightning: #f1c40f;
@@ -29,20 +27,17 @@
   --el-water: #2980b9;
   --el-neutral: #888;
 
-  /* Spacing */
   --gap-xs: 0.25rem;
   --gap-sm: 0.5rem;
   --gap-md: 1rem;
   --gap-lg: 1.5rem;
   --gap-xl: 2rem;
 
-  /* Radii */
   --r-sm: 4px;
   --r-md: 6px;
   --r-lg: 8px;
   --r-pill: 20px;
 
-  /* Motion */
   --t-fast: 0.15s ease;
   --t-normal: 0.2s ease;
 }
@@ -212,7 +207,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   border-radius: var(--r-sm);
 }
 
-/* Team slots (asignados y vacíos) */
 .team-card {
   display: flex;
   align-items: center;
@@ -447,7 +441,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 .btn-add-wand:hover { background: #356035; border-color: #2a4a2a; filter: none; }
 
-/* Spell pool + chips */
 .spell-pool {
   background: var(--panel-dark);
   border: 1px solid var(--border-dark);
@@ -484,7 +477,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   opacity: 0.7;
 }
 
-/* Element accent (left border) */
 .element-fire      { border-left: 4px solid var(--el-fire); }
 .element-ice       { border-left: 4px solid var(--el-ice); }
 .element-lightning { border-left: 4px solid var(--el-lightning); }
@@ -495,7 +487,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .element-water     { border-left: 4px solid var(--el-water); }
 .element-neutral   { border-left: 4px solid var(--el-neutral); }
 
-/* Chips especiales: cartas y zonas */
 .spell-chip.has-vfx {
   border-color: var(--gold);
   background-color: rgba(241, 196, 15, 0.1);
@@ -520,7 +511,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .vfx-badge  { background: #2a7d4f; color: #fff; }
 .card-badge { background: #6b3fa0; color: #fff; }
 
-/* Basic spell row */
 .basic-spell-row {
   display: flex;
   align-items: center;
@@ -578,7 +568,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .map-meta li { margin: 0.2rem 0; }
 .map-meta strong { color: #fff; }
 
-/* Music */
 .music-picker {
   margin: var(--gap-md) 0;
   padding: var(--gap-md);
@@ -600,7 +589,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 }
 .music-picker .hint { margin: 0.4rem 0 0; opacity: 0.7; }
 
-/* Environment (pollen / leaves / fog) */
 .environment-controls {
   margin: var(--gap-md) 0;
   padding: var(--gap-md);
@@ -632,7 +620,6 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   font-weight: bold;
 }
 
-/* Spawn */
 .spawn-options {
   margin-top: var(--gap-md);
   padding: var(--gap-md);
