@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <iostream>
-#include <string>
 
 namespace {
 
@@ -24,12 +23,6 @@ uniform mat4 uLightViewProjection;
 out vec3 vWorldPos;
 
 void main() {
-    // Los billboards VFX (iModel[0][3] > 0.5) son particulas planas emisivas: no proyectan sombra en el cubemap
-    if (iModel[0][3] > 0.5) {
-        vWorldPos = vec3(0.0);
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-        return;
-    }
     vec4 worldPos = iModel * vec4(aPos, 1.0);
 
     vWorldPos = worldPos.xyz;
@@ -84,22 +77,18 @@ bool ShadowSystem::initialize() {
         return true;
     }
 
-    // Comprobar unidades de textura disponibles.
-    GLint textureUnits = 0;
+    // El fragment shader de iluminacion comparte los cubemaps con el sampler de albedo.
+    GLint fragmentUnits = 0;
+    GLint combinedUnits = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &fragmentUnits);
+    glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &combinedUnits);
+    m_shadowLimit = std::min({ MaxShadowLights,
+        fragmentUnits - FirstTextureUnit, combinedUnits - FirstTextureUnit });
+    if (m_shadowLimit <= 0) return false;
 
-    glGetIntegerv(
-        GL_MAX_TEXTURE_IMAGE_UNITS,
-        &textureUnits
-    );
-
-    if (textureUnits < FirstTextureUnit + MaxShadowLights)
-    {
-        std::cerr
-            << "ShadowSystem: no hay suficientes "
-            << "unidades de textura.\n";
-
-        return false;
-    }
+    std::cout << "ShadowSystem: hasta " << m_shadowLimit << " de " << MaxShadowLights
+        << " sombras (unidades de textura: " << fragmentUnits << " fragmento, "
+        << combinedUnits << " combinadas)\n";
 
     m_depthProgram = createShaderProgram(DepthVertexSource, depthFragmentSrc);
 
@@ -181,8 +170,8 @@ void ShadowSystem::render(
     for (std::size_t lightIndex = 0; lightIndex < lightCount; lightIndex++)
     {
 
-        // No podemos utilizar mas de cuatro cubemaps.
-        if (m_activeCount >= MaxShadowLights) {
+        // El limite coincide con la variante de los shaders de iluminacion.
+        if (m_activeCount >= m_shadowLimit) {
             break;
         }
 
@@ -256,7 +245,7 @@ void ShadowSystem::render(
 
                 // Dibujar la geometria con el
                 // shader de profundidad activo.
-                drawGeometry();
+                drawGeometry(static_cast<int>(lightIndex));
                 if (skinned && !skinned->empty()) {
                     // Las submallas animadas pueden tener superficies de una sola cara.
                     glDisable(GL_CULL_FACE);
@@ -332,7 +321,7 @@ void ShadowSystem::bindForLighting(GLuint lightingProgram) const
     if (farLoc >= 0) {
         glUniform1fv(
             farLoc,
-            MaxShadowLights,
+            m_shadowLimit,
             m_farPlanes.data()
         );
     }
@@ -345,12 +334,11 @@ void ShadowSystem::bindForLighting(GLuint lightingProgram) const
         &previousActiveTexture
     );
 
-    // Enlazar los cuatro posibles cubemaps.
-    for (int slot = 0;
-         slot < MaxShadowLights;
-         ++slot) {
-
+    // Todos los samplers activos necesitan unidades distintas del sampler de albedo.
+    std::array<GLint, MaxShadowLights> units;
+    for (int slot = 0; slot < m_shadowLimit; ++slot) {
         const int unit = FirstTextureUnit + slot;
+        units[slot] = unit;
 
         glActiveTexture(
             GL_TEXTURE0 + unit
@@ -363,25 +351,10 @@ void ShadowSystem::bindForLighting(GLuint lightingProgram) const
                 ? m_maps[slot].depthCubemap()
                 : 0
         );
-
-        // Nombre del sampler:
-        // uShadowMap0, uShadowMap1, ...
-        const std::string name =
-            "uShadowMap" + std::to_string(slot);
-
-        const GLint samplerLoc =
-            glGetUniformLocation(
-                lightingProgram,
-                name.c_str()
-            );
-
-        if (samplerLoc >= 0) {
-            glUniform1i(
-                samplerLoc,
-                unit
-            );
-        }
     }
+    const GLint samplerLoc = glGetUniformLocation(lightingProgram, "uShadowMaps[0]");
+    if (samplerLoc >= 0)
+        glUniform1iv(samplerLoc, m_shadowLimit, units.data());
 
     // Recuperar la unidad de textura anterior.
     glActiveTexture(
@@ -403,7 +376,7 @@ void ShadowSystem::destroy()
 {
     clearFrameAssignments();
 
-    // Liberar los cuatro cubemaps, si existen.
+    // Liberar los cubemaps, si existen.
     for (PointShadowMap& map : m_maps) {
         map.destroy();
     }
@@ -419,5 +392,6 @@ void ShadowSystem::destroy()
     m_locLightPosition = -1;
     m_locFarPlane = -1;
 
+    m_shadowLimit = 0;
     m_initialized = false;
 }

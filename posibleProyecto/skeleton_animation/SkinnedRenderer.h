@@ -16,7 +16,7 @@ public:
 
     // Llamar tras crear el contexto OpenGL 3.3 e inicializar GLEW.
     // Lanza runtime_error con el log si falla el shader o el hardware es insuficiente.
-    void initialize();
+    void initialize(const char* lightingFragment);
     void destroy(); // Antes de cerrar el contexto; repetible.
     std::size_t maxBones() const { return m_maxBones; }
 

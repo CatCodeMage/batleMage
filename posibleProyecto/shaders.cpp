@@ -1,4 +1,6 @@
 #include "shaders.h"
+#include "PointShadowMap.h"
+#include "Renderer.h"
 
 // Incluye adaptaciones a GLSL 330 core de los shaders procedurales de:
 // - GLACILUX Lite — Copyright (c) 2026 gennai (MIT License)
@@ -131,9 +133,7 @@ void main() {
     gl_Position = uViewProj * world;
 })";
 
-const char* fragmentSrc = R"(
-#version 330 core
-#define MAX_LIGHTS 16
+static const char* fragmentSrc = R"(
 in vec3 vWorldPos;
 in vec3 vLocalPos;
 in vec3 vNormal;
@@ -153,11 +153,7 @@ uniform vec4 uLights[2 * MAX_LIGHTS];   // [2*i] = pos.xyz + alcance ; [2*i+1] =
 //Uniforms de sombras
 uniform int uShadowsEnabled;
 uniform int uShadowSlotForLight[MAX_LIGHTS];
-uniform float uShadowFarPlanes[4];
-uniform samplerCube uShadowMap0;
-uniform samplerCube uShadowMap1;
-uniform samplerCube uShadowMap2;
-uniform samplerCube uShadowMap3;
+uniform float uShadowFarPlanes[MAX_SHADOW_LIGHTS];
 
 out vec4 FragColor;
 
@@ -241,21 +237,12 @@ vec2 gx_voronoi2(vec2 p) {
     return vec2(f1, f2 - f1);
 }
 
-// Leer la profundidad del cubemap correspondiente
-float readShadowDepth(int slot, vec3 direction) {
-    if (slot == 0) return texture(uShadowMap0, direction).r;
-    if (slot == 1) return texture(uShadowMap1, direction).r;
-    if (slot == 2) return texture(uShadowMap2, direction).r;
-    if (slot == 3) return texture(uShadowMap3, direction).r;
-    return 1.0;
-}
-
 // Calcular la visibilidad de una luz
 float shadowVisibility(int lightIndex, vec3 lightPos, vec3 normal) {
     if (uShadowsEnabled == 0) return 1.0;
 
     int slot = uShadowSlotForLight[lightIndex];
-    if (slot < 0 || slot >= 4) return 1.0;
+    if (slot < 0 || slot >= MAX_SHADOW_LIGHTS) return 1.0;
 
     float farPlane = uShadowFarPlanes[slot];
     if (farPlane <= 0.0) return 1.0;
@@ -267,6 +254,11 @@ float shadowVisibility(int lightIndex, vec3 lightPos, vec3 normal) {
     vec3 directionToLight = -lightToFrag / max(currentDepth, 0.0001);
     float angle = max(dot(normal, directionToLight), 0.0);
     float bias = max(0.01 * (1.0 - angle), 0.005);
+
+    // Compensar la variacion de profundidad dentro de un texel, sobre todo con luces lejanas.
+    float texelRadius = 1.414214 * currentDepth / float(SHADOW_MAP_RESOLUTION);
+    float slope = sqrt(max(1.0 - angle * angle, 0.0)) / max(angle, 0.15);
+    bias += texelRadius * slope;
 
 	float storedDistance = readShadowDepth(slot, lightToFrag) * farPlane;
 
@@ -1546,8 +1538,26 @@ GLuint createShaderProgram(const char* vertex, const char* fragment) {
     return program;
 }
 
-GLuint setShaders() {
-    const GLuint program = createShaderProgram(vertexSrc, fragmentSrc);
+std::string makeLightingFragmentSource(int shadowLimit) {
+    std::string source = "#version 330 core\n#define MAX_LIGHTS " + std::to_string(MAX_LIGHTS)
+        + "\n#define MAX_SHADOW_LIGHTS " + std::to_string(shadowLimit)
+        + "\n#define SHADOW_MAP_RESOLUTION " + std::to_string(PointShadowMap::Resolution)
+        + "\nuniform samplerCube uShadowMaps[MAX_SHADOW_LIGHTS];\n";
+
+    // GLSL 330 exige indices constantes para los arrays de samplers.
+    source += "float readShadowDepth(int slot, vec3 direction) {\n";
+    for (int slot = 0; slot < shadowLimit; ++slot) {
+        const std::string index = std::to_string(slot);
+        source += "    if (slot == " + index + ") return textureLod(uShadowMaps["
+            + index + "], direction, 0.0).r;\n";
+    }
+    source += "    return 1.0;\n}\n";
+    source += fragmentSrc;
+    return source;
+}
+
+GLuint setShaders(const char* lightingFragment) {
+    const GLuint program = createShaderProgram(vertexSrc, lightingFragment);
     glEnable(GL_DEPTH_TEST); // Z-Buffer
 
     glUseProgram(program);

@@ -1,6 +1,12 @@
 #include "Renderer.h"
 
+#include <array>
+
+namespace {
 constexpr GLint ALBEDO_TEXTURE_UNIT = 0;
+constexpr int NO_SHADOW_EXCLUSION = -1;
+constexpr int EXCLUDE_FROM_ALL_SHADOWS = -2;
+}
 
 Renderer::Renderer() {
     w_locViewProj = -1;
@@ -25,15 +31,18 @@ void Renderer::init(GLuint program) {
 void Renderer::submitLights(std::vector<SceneLight>& lights, const float time) {
     if (lights.empty()) return;
     lights[0].light.pos = glm::vec3(3.0f * cos(time), 3.0f, 3.0f * sin(time));    // UPDATE
-    for (const SceneLight& l : lights) this->submitLight(l.light);
+    for (const SceneLight& l : lights) this->submitLight(l.light, l.castsShadow);
 }
 
-void Renderer::submitLight(const Light& light) {
-    if (w_lights.size() >= MAX_LIGHTS) return;     // de momento se ignoran las que sobran
-    w_lights.push_back(light);
+int Renderer::submitLight(const Light& light, bool castsShadow) {
+    if (w_lights.size() >= MAX_LIGHTS) return -1;     // de momento se ignoran las que sobran
+    const int lightIndex = static_cast<int>(w_lights.size());
+    w_lights.push_back({ light, castsShadow });
+    return lightIndex;
 }
  
-void Renderer::submit(MeshId id, MaterialId matId, const glm::mat4& model, const glm::vec4& color, int kind) {
+void Renderer::submit(MeshId id, MaterialId matId, const glm::mat4& model, const glm::vec4& color,
+    int kind, bool castsShadow, int ignoredShadowLight) {
     assert(id != INVALID_MESH);
     assert(matId != INVALID_MATERIAL_ID);
     if (id >= w_batches.size()) {
@@ -44,26 +53,52 @@ void Renderer::submit(MeshId id, MaterialId matId, const glm::mat4& model, const
     auto it = std::find_if(batches.begin(), batches.end(), [matId](const RenderBatch& batch) { return batch.material == matId; });
 
     if (it == batches.end()) {
-        batches.push_back({ matId, {} });
+        batches.push_back({ matId, {}, {} });
         it = std::prev(batches.end());
     }
+
+    // Los billboards se orientan hacia la camara en la pasada de color.
+    const int excludedLight = (!castsShadow || model[0][3] > 0.5f)
+        ? EXCLUDE_FROM_ALL_SHADOWS : ignoredShadowLight;
+    if (excludedLight != NO_SHADOW_EXCLUSION && it->shadowExclusions.empty())
+        it->shadowExclusions.resize(it->instances.size(), NO_SHADOW_EXCLUSION);
+    if (excludedLight != NO_SHADOW_EXCLUSION || !it->shadowExclusions.empty())
+        it->shadowExclusions.push_back(excludedLight);
 
     it->instances.push_back({ model, color, (float)kind });
 }
 
-void Renderer::drawShadowGeometry(const MeshLibrary& lib) const {
+void Renderer::drawShadowGeometry(const MeshLibrary& lib, int lightIndex) const {
+    std::vector<InstanceData> casters;
     for (MeshId i = 0; i < w_batches.size(); ++i) {
         for (const RenderBatch& batch : w_batches[i]) {
-            lib.get(i).drawInstances(batch.instances);
+            if (batch.shadowExclusions.empty()) {
+                lib.get(i).drawInstances(batch.instances);
+                continue;
+            }
+
+            casters.clear();
+            for (std::size_t j = 0; j < batch.instances.size(); ++j) {
+                const int excludedLight = batch.shadowExclusions[j];
+                if (excludedLight != EXCLUDE_FROM_ALL_SHADOWS && excludedLight != lightIndex)
+                    casters.push_back(batch.instances[j]);
+            }
+            if (!casters.empty()) lib.get(i).drawInstances(casters);
         }
     }
 }
 
 void Renderer::applyLights(GLuint program) const {
     glUniform1i(glGetUniformLocation(program, "uNumLights"), (GLint)w_lights.size());
-    if (!w_lights.empty())
-        glUniform4fv(glGetUniformLocation(program, "uLights[0]"),
-            (GLsizei)(w_lights.size() * 2), (const GLfloat*)w_lights.data());
+    if (w_lights.empty()) return;
+
+    std::array<Light, MAX_LIGHTS> gpuLights;
+    for (std::size_t i = 0; i < w_lights.size(); ++i)
+        gpuLights[i] = w_lights[i].light;
+
+    glUniform4fv(glGetUniformLocation(program, "uLights[0]"),
+        static_cast<GLsizei>(w_lights.size() * 2),
+        reinterpret_cast<const GLfloat*>(gpuLights.data()));
 } 
 
 void Renderer::drawLighting(const MeshLibrary& lib, const MaterialLibrary& matLib, const glm::mat4& viewProj,

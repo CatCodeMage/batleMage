@@ -13,13 +13,13 @@ namespace bm::anim { class SkinnedRenderer; }
 class ShadowSystem {
 public:
     // Maximo de luces que pueden proyectar sombras simultaneamente.
-    static constexpr int MaxShadowLights = 4;
+    static constexpr int MaxShadowLights = MAX_LIGHTS;
 
-    // Usaremos las unidades de textura 4, 5, 6 y 7.
+    // Las primeras unidades quedan reservadas para los materiales.
     static constexpr int FirstTextureUnit = 4;
 
     // Funcion que dibuja la geometria de la escena.
-    using DrawGeometry = std::function<void()>;
+    using DrawGeometry = std::function<void(int lightIndex)>;
 
     ShadowSystem();
     ~ShadowSystem();
@@ -36,7 +36,7 @@ public:
     }
 
     // Generar los cubemaps de las luces con castsShadow = true.
-    // Llamar antes de Renderer::flush().
+    // Llamar antes de dibujar las vistas del frame.
     void render(
         const std::vector<SceneLight>& lights,
         const DrawGeometry& drawGeometry,
@@ -55,6 +55,7 @@ public:
     }
 
     void procesInit();
+    int shadowLimit() const { return m_shadowLimit; }
 
 private:
     // Crear el programa de profundidad.
@@ -81,6 +82,7 @@ private:
 
     // Cantidad de slots utilizados en el frame actual.
     int m_activeCount = 0;
+    int m_shadowLimit = 0;
 
     // Interruptor global.
     bool m_enabled = true;
