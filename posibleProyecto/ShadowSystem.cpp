@@ -16,16 +16,19 @@ constexpr const char* DepthVertexSource = R"GLSL(
 #version 330 core
 
 layout(location = 0) in vec3 aPos;
+layout(location = 2) in vec2 aUV;
 layout(location = 3) in mat4 iModel;
 
 uniform mat4 uLightViewProjection;
 
 out vec3 vWorldPos;
+out vec2 vUV;
 
 void main() {
     vec4 worldPos = iModel * vec4(aPos, 1.0);
 
     vWorldPos = worldPos.xyz;
+    vUV = aUV;
 
     gl_Position = uLightViewProjection * worldPos;
 }
@@ -91,6 +94,7 @@ bool ShadowSystem::initialize() {
         << combinedUnits << " combinadas)\n";
 
     m_depthProgram = createShaderProgram(DepthVertexSource, depthFragmentSrc);
+    m_locAlphaMask = glGetUniformLocation(m_depthProgram, "uAlphaMask");
 
     // Buscar uniforms del shader de profundidad.
     m_locLightViewProjection = glGetUniformLocation(
@@ -245,7 +249,7 @@ void ShadowSystem::render(
 
                 // Dibujar la geometria con el
                 // shader de profundidad activo.
-                drawGeometry(static_cast<int>(lightIndex));
+                drawGeometry(static_cast<int>(lightIndex), m_locAlphaMask);
                 if (skinned && !skinned->empty()) {
                     // Las submallas animadas pueden tener superficies de una sola cara.
                     glDisable(GL_CULL_FACE);

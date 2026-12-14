@@ -283,8 +283,8 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 		mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);   // el vertex shader orienta los billboards por cada camara
 
 	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
-	shadows.render(renderer.getLights(), [&](int lightIndex) {
-		renderer.drawShadowGeometry(libMesh, lightIndex);
+	shadows.render(renderer.getLights(), [&](int lightIndex, GLint alphaMaskLocation) {
+		renderer.drawShadowGeometry(libMesh, libMaterial, lightIndex, alphaMaskLocation);
 	}, &skinnedRenderer);
 	prepareLightingPrograms();
 	particleModule.seek(framesInfo.frame);   // el tick fija el estado de las particulas, incluso en pausa; se pintan en cada vista
@@ -570,8 +570,8 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 		iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, f,
 			mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);
 
-		shadows.render(renderer.getLights(), [&](int lightIndex) {
-			renderer.drawShadowGeometry(libMesh, lightIndex);
+		shadows.render(renderer.getLights(), [&](int lightIndex, GLint alphaMaskLocation) {
+			renderer.drawShadowGeometry(libMesh, libMaterial, lightIndex, alphaMaskLocation);
 		}, &skinnedRenderer);
 		prepareLightingPrograms();
 		particleModule.seek(f);

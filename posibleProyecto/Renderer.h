@@ -43,7 +43,8 @@ public:
         const glm::vec3& cameraRight = glm::vec3(1.0f, 0.0f, 0.0f),
         const glm::vec3& cameraUp = glm::vec3(0.0f, 1.0f, 0.0f)) const;
     void clearFrame();
-    void drawShadowGeometry(const MeshLibrary& lib, int lightIndex) const;
+    void drawShadowGeometry(const MeshLibrary& lib, const MaterialLibrary& matLib,
+        int lightIndex, GLint alphaMaskLocation) const;
 
     void submitLights(std::vector<SceneLight>& lights, const float time);
     // Devuelve el indice de la luz en el frame, o -1 si se ha descartado.
@@ -67,4 +68,5 @@ private:
     GLint m_locRoughness = -1;
     GLint m_locMetallic = -1;
     GLint m_locOpacity = -1;
+    GLint m_locAlphaMask = -1;
 };

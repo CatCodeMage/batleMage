@@ -19,7 +19,7 @@ public:
     static constexpr int FirstTextureUnit = 4;
 
     // Funcion que dibuja la geometria de la escena.
-    using DrawGeometry = std::function<void(int lightIndex)>;
+    using DrawGeometry = std::function<void(int lightIndex, GLint alphaMaskLocation)>;
 
     ShadowSystem();
     ~ShadowSystem();
@@ -69,6 +69,7 @@ private:
     GLint m_locLightViewProjection = -1;
     GLint m_locLightPosition = -1;
     GLint m_locFarPlane = -1;
+    GLint m_locAlphaMask = -1;
 
     // Un cubemap por cada slot de sombras.
     std::array<PointShadowMap, MaxShadowLights> m_maps;

@@ -26,6 +26,7 @@ void Renderer::init(GLuint program) {
     m_locRoughness = glGetUniformLocation(w_program, "uRoughness");
     m_locMetallic = glGetUniformLocation(w_program, "uMetallic");
     m_locOpacity = glGetUniformLocation(w_program, "uOpacity");
+    m_locAlphaMask = glGetUniformLocation(w_program, "uAlphaMask");
 }
 
 void Renderer::submitLights(std::vector<SceneLight>& lights, const float time) {
@@ -68,12 +69,28 @@ void Renderer::submit(MeshId id, MaterialId matId, const glm::mat4& model, const
     it->instances.push_back({ model, color, (float)kind });
 }
 
-void Renderer::drawShadowGeometry(const MeshLibrary& lib, int lightIndex) const {
+void Renderer::drawShadowGeometry(const MeshLibrary& lib, const MaterialLibrary& matLib,
+    int lightIndex, GLint alphaMaskLocation) const {
     std::vector<InstanceData> casters;
+    glActiveTexture(GL_TEXTURE0 + ALBEDO_TEXTURE_UNIT);
+    const auto drawBatch = [&](MeshId mesh, MaterialId material, const std::vector<InstanceData>& instances) {
+        const auto& mat = matLib.get(material);
+        if (mat.alphaMask) {
+            glUniform1i(alphaMaskLocation, GL_TRUE);
+            glBindTexture(GL_TEXTURE_2D, mat.albedoTexture);
+            glDisable(GL_CULL_FACE);  // Las hojas son laminas visibles desde ambas caras.
+        }
+        lib.get(mesh).drawInstances(instances);
+        if (mat.alphaMask) {
+            glUniform1i(alphaMaskLocation, GL_FALSE);
+            glEnable(GL_CULL_FACE);
+        }
+    };
+
     for (MeshId i = 0; i < w_batches.size(); ++i) {
         for (const RenderBatch& batch : w_batches[i]) {
             if (batch.shadowExclusions.empty()) {
-                lib.get(i).drawInstances(batch.instances);
+                drawBatch(i, batch.material, batch.instances);
                 continue;
             }
 
@@ -83,7 +100,7 @@ void Renderer::drawShadowGeometry(const MeshLibrary& lib, int lightIndex) const 
                 if (excludedLight != EXCLUDE_FROM_ALL_SHADOWS && excludedLight != lightIndex)
                     casters.push_back(batch.instances[j]);
             }
-            if (!casters.empty()) lib.get(i).drawInstances(casters);
+            if (!casters.empty()) drawBatch(i, batch.material, casters);
         }
     }
 }
@@ -119,6 +136,7 @@ void Renderer::drawLighting(const MeshLibrary& lib, const MaterialLibrary& matLi
         glUniform1f(m_locRoughness, mat.roughness);
         glUniform1f(m_locMetallic, mat.metallic);
         glUniform1f(m_locOpacity, mat.opacity);
+        glUniform1i(m_locAlphaMask, mat.alphaMask);
         glBindTexture(GL_TEXTURE_2D, mat.albedoTexture);
         lib.get(meshId).drawInstances(batch.instances);
         };

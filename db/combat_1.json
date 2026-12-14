@@ -115,7 +115,7 @@
   "environment": {
     "pollen": true,
     "leaves": true,
-    "fog": 100
+    "fog": 25
   },
   "spells": "../db/spells.json",
   "spellsZone": "../db/spells_zone.json"

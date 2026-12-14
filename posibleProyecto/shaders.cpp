@@ -147,6 +147,7 @@ uniform vec3 uCamPos;
 uniform float uRoughness;
 uniform float uMetallic;
 uniform float uOpacity;
+uniform bool uAlphaMask;
 uniform int  uNumLights;
 uniform vec4 uLights[2 * MAX_LIGHTS];   // [2*i] = pos.xyz + alcance ; [2*i+1] = color.rgb + intensidad
 
@@ -306,6 +307,7 @@ void main() {
     }
 #endif
     vec4 texColor = texture(uAlbedo, vUV);
+    if (uAlphaMask && texColor.a < 0.5) discard;
     vec3 base;
     if (vKind > 0.5) {
         float c = mod(floor(vWorldPos.x) + floor(vWorldPos.z), 2.0);
@@ -1475,12 +1477,19 @@ void main() {
 
 const char* depthFragmentSrc = R"GLSL(#version 330 core
 in vec3 vWorldPos;
+#ifndef ASH_DISSOLVE
+in vec2 vUV;
+uniform sampler2D uAlbedo;
+uniform bool uAlphaMask;
+#endif
 uniform vec3 uLightPosition;
 uniform float uFarPlane;
 
 void main() {
 #ifdef ASH_DISSOLVE
     if (uDeathDissolve > 0.0 && ashDistance() <= 0.0) discard;
+#else
+    if (uAlphaMask && texture(uAlbedo, vUV).a < 0.5) discard;
 #endif
     float distanceToLight = length(vWorldPos - uLightPosition);
     gl_FragDepth = clamp(distanceToLight / uFarPlane, 0.0, 1.0);

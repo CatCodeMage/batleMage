@@ -296,8 +296,9 @@ void CombatSimulation::setup(const std::filesystem::path& combatConfigFile, Reco
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
     readCards(m_spells);
-    readMapLimits(dataPath("db/map.json"));
-    loadObstacles(dataPath("db/map.json"), dataPath("db/assets.json"));
+    const auto mapFile = mapDataPath();
+    readMapLimits(mapFile);
+    loadObstacles(mapFile, dataPath("db/assets.json"));
     createPlayers(config, combatConfigFile);
     connectOpponents();
     applyControllerChoices();
