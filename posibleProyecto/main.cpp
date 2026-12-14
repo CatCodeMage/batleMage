@@ -58,7 +58,8 @@ void updateShadowInput(GLFWwindow* window, ShadowSystem& shadows, std::vector<Sc
  
 constexpr float MAX_SECONDS_PER_SCREEN_FRAME = 0.25f;
 
-void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
+void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) 
+{
     simulationData simData;
     simData.init(window);
     std::unordered_set<int> sonidosDisparados;
@@ -73,6 +74,8 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
     const float secondsPerCombatFrame = 1.0f / simData.framesInfo.ticksPerSecond;
     float unplayedSeconds = 0.0f;   // tiempo real que aun no se ha convertido en frames del combate
     bool combatEnded = false;
+    bool wasPaused = simData.framesInfo.isPaused;
+    int prevFrame = 0;
 
     while (shouldContinue(window)) {
 
@@ -88,6 +91,11 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
             combatEnded = true;
             sonidosDisparados.clear();
         }
+        if (simData.framesInfo.frame < prevFrame) {
+            sonidosDisparados.clear();
+        }
+        prevFrame = simData.framesInfo.frame;
+
         const auto& entidadesFrame = simData.framesInfo.combat[simData.framesInfo.frame];
         for (const auto& e : entidadesFrame) {
             if (sonidosDisparados.count(e.id)) continue;
@@ -105,6 +113,11 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo) {
             }
         }
         simData.procesMainBodyLoopRealTime(window, sysInfo);
+        if (simData.framesInfo.isPaused != wasPaused) {
+            audio.PauseMusic(simData.framesInfo.isPaused);
+            audio.PauseSFX(simData.framesInfo.isPaused);
+            wasPaused = simData.framesInfo.isPaused;
+        }
         const CameraPose camPose = simData.viewCamera.getPose();
         audio.SetListenerTransform(
             camPose.position,

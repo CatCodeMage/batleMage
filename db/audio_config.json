@@ -87,6 +87,120 @@
         "path": "assets/audio/sfx/wind_spell.wav",
         "preload": true,
         "volume": 0.8
+      },
+      {
+        "id": "arcane_ray",
+        "path": "assets/audio/sfx/arcane_ray.wav",
+        "preload": true,
+        "volume": 0.75
+      },
+      {
+        "id": "meteor",
+        "path": "assets/audio/sfx/meteorito.wav",
+        "preload": true,
+        "volume": 0.95
+      },
+      {
+        "id": "bomb_throw",
+        "path": "assets/audio/sfx/lanzamiento.wav",
+        "preload": true,
+        "volume": 0.70
+      },
+      {
+        "id": "bomb_explosion",
+        "path": "assets/audio/sfx/explosion.wav",
+        "preload": true,
+        "volume": 0.95
+      },
+      {
+        "id": "poison_bomb",
+        "path": "assets/audio/sfx/poison_bomb.wav",
+        "preload": true,
+        "volume": 0.95
+      },      
+      {
+        "id": "ice_shard",
+        "path": "assets/audio/sfx/ice_shard.wav",
+        "preload": true,
+        "volume": 0.80
+      },
+      {
+        "id": "chain_lightning",
+        "path": "assets/audio/sfx/chain_lightning.wav",
+        "preload": true,
+        "volume": 0.85
+      },
+      {
+        "id": "poison_cloud",
+        "path": "assets/audio/sfx/nube_veneno.wav",
+        "preload": true,
+        "volume": 0.75
+      },
+      {
+        "id": "frost_nova",
+        "path": "assets/audio/sfx/frost_nova.wav",
+        "preload": true,
+        "volume": 0.90
+      },
+      {
+        "id": "thunder_storm",
+        "path": "assets/audio/sfx/thunder_storm.wav",
+        "preload": true,
+        "volume": 0.90
+      },
+      {
+        "id": "arcane_nova",
+        "path": "assets/audio/sfx/arcane_nova.wav",
+        "preload": true,
+        "volume": 0.90
+      },
+      {
+        "id": "fire_wall",
+        "path": "assets/audio/sfx/fire_wall.wav",
+        "preload": true,
+        "volume": 0.80
+      },
+      {
+        "id": "flame_wall",
+        "path": "assets/audio/sfx/fire_wall.wav",
+        "preload": true,
+        "volume": 0.80
+      },
+      {
+        "id": "dragon_breath",
+        "path": "assets/audio/sfx/dragon_breath.wav",
+        "preload": true,
+        "volume": 0.85
+      },
+      {
+        "id": "water_beam",
+        "path": "assets/audio/sfx/water_beam.wav",
+        "preload": true,
+        "volume": 0.85
+      },
+      {
+        "id": "tornado",
+        "path": "assets/audio/sfx/tornado.wav",
+        "preload": true,
+        "volume": 0.85
+      },
+      {
+        "id": "arcane_shield",
+        "path": "assets/audio/sfx/shield.wav",
+        "preload": true,
+        "volume": 0.80
+      },
+      {
+        "id": "healing",
+        "path": "assets/audio/sfx/curarse.wav",
+        "preload": true,
+        "volume": 0.85
+      },
+      {
+        "id": "self_heal",
+        "path": "assets/audio/sfx/curarse.wav",
+        "preload": true,
+        "volume": 0.85
       }
     ]
   }
