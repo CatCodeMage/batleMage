@@ -76,7 +76,7 @@ function renderMusicPicker() {
       <select id="music-select">
         ${tracks.map(t => `
           <option value="${t.id}" ${State.music === t.id ? 'selected' : ''}>
-            ${t.id}
+            ${t.name || t.id}
           </option>
         `).join('')}
       </select>

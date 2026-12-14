@@ -1,4 +1,5 @@
 #include "AudioMixer.h"
+#include "Paths.h"
 #include "miniaudio.h"
 #include "nlohmann/json.hpp"
 #include <fstream>
@@ -64,14 +65,14 @@ bool AudioMixer::loadConfig(const std::string& jsonPath) {
             for (const auto& it : a["music"]) {
                 const std::string id = it.value("id", "");
                 if (id.empty()) continue;
-                m_musicRegistry[id] = { it.value("path", ""), it.value("volume", 1.0f) };
+                m_musicRegistry[id] = { audioAssetPath(it.value("path", "")), it.value("volume", 1.0f) };
             }
         }
         if (a.contains("sfx") && a["sfx"].is_array()) {
             for (const auto& it : a["sfx"]) {
                 const std::string id = it.value("id", "");
                 if (id.empty()) continue;
-                m_sfxRegistry[id] = { it.value("path", ""), it.value("volume", 1.0f) };
+                m_sfxRegistry[id] = { audioAssetPath(it.value("path", "")), it.value("volume", 1.0f) };
             }
         }
     }

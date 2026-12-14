@@ -1,0 +1,76 @@
+{
+  "generation": 16,
+  "hallOfFame": [
+    [
+      "damage_plus",
+      "homing",
+      "bomb"
+    ],
+    [
+      "damage_plus",
+      "homing",
+      "double_spell",
+      "bomb",
+      "dagger_barrage"
+    ],
+    [
+      "damage_plus",
+      "homing",
+      "double_spell",
+      "dagger_barrage",
+      "bomb"
+    ]
+  ],
+  "wands": [
+    {
+      "cards": [
+        "damage_plus",
+        "homing",
+        "double_spell",
+        "dagger_barrage",
+        "bomb"
+      ],
+      "draws": 0.015625,
+      "fitness": 0.7080957293510437,
+      "losses": 0.25,
+      "wins": 0.734375
+    },
+    {
+      "cards": [
+        "damage_plus",
+        "homing",
+        "double_spell",
+        "bomb",
+        "dagger_barrage"
+      ],
+      "draws": 0.015625,
+      "fitness": 0.6155566573143005,
+      "losses": 0.2890625,
+      "wins": 0.6953125
+    },
+    {
+      "cards": [
+        "healing",
+        "homing",
+        "damage_plus",
+        "bomb"
+      ],
+      "draws": 0.03125,
+      "fitness": 0.3410888612270355,
+      "losses": 0.375,
+      "wins": 0.59375
+    },
+    {
+      "cards": [
+        "healing",
+        "damage_plus",
+        "homing",
+        "bomb"
+      ],
+      "draws": 0.03125,
+      "fitness": 0.32402342557907104,
+      "losses": 0.3828125,
+      "wins": 0.5859375
+    }
+  ]
+}

@@ -1,8 +1,10 @@
 #include "AssetLoadData.h"
 #include "Paths.h"
+#include "skeleton_animation/DeathDissolve.h"
 
 #include <algorithm>
 #include <cctype>
+#include <span>
 
 // La implementacion de tinyobjloader se compila aqui y en ningun otro .cpp.
 // fast_float desactivado: la version que trae la libreria no compila en C++20
@@ -260,8 +262,16 @@ static Model loadSkinnedModel(const std::filesystem::path& file, const json& con
                       << (hasIdle && action != "death" ? "idle" : "la pose de reposo") << ")\n";
     }
 
+    std::vector<std::vector<glm::vec3>> deathSurface;
+    if (const auto death = skinned.findClip("death"); death && death->durationSeconds() > 0.0) {
+        Animator firstPose(skinned.skeleton);
+        firstPose.play(death, false);
+        deathSurface = deathSurfaceCoordinates(*imported, firstPose);
+    }
+
     skinned.parts.reserve(imported->meshes.size());
-    for (const ImportedMesh& mesh : imported->meshes) {
+    for (std::size_t i = 0; i < imported->meshes.size(); ++i) {
+        const auto& mesh = imported->meshes[i];
         Material mat;
 
         mat.name = mesh.material.name;
@@ -272,20 +282,22 @@ static Model loadSkinnedModel(const std::filesystem::path& file, const json& con
         mat.emissive = glm::vec3(0.0f);
         mat.opacity = 1.0f;
         mat.isDoubleSided = mesh.material.isDoubleSided;
-        if (!mat.isDoubleSided) std::cout << "[Material] " << assetName << "/" << mat.name << ": una cara\n";   // comprobacion temporal
 
         const std::string key =
             assetName + "/" + mesh.material.name;
 
         const MaterialId matId = matLib.add(mat, key);
 
-        skinned.parts.push_back({ SkinnedMesh(mesh), matId});
+        const std::span<const glm::vec3> coordinates = deathSurface.empty()
+            ? std::span<const glm::vec3>{} : std::span<const glm::vec3>{deathSurface[i]};
+        skinned.parts.push_back({ SkinnedMesh(mesh, coordinates), matId});
     }
     return model;
 }
 
 int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes, ModelLibrary& models,
-    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels) {
+    MaterialLibrary& matLib, TextureLibrary& textures, size_t maxBones, bool skipSkinnedModels,
+    const std::unordered_set<std::string>& combatants) {
 
     std::ifstream in(manifest);
     if (!in) throw std::runtime_error("no se puede abrir " + std::filesystem::absolute(manifest).string());
@@ -297,6 +309,7 @@ int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes
         try {
             if (models.has(name)) throw std::runtime_error("nombre repetido");
             const json& config = it.value();
+            if (config.value("combatantOnly", false) && !combatants.contains(name)) continue;
             const auto file = dataPath(config.at("path").get<std::string>());
             std::string extension = file.extension().string();
             std::transform(extension.begin(), extension.end(), extension.begin(),

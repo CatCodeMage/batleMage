@@ -1,0 +1,56 @@
+{
+  "generation": 14,
+  "wands": [
+    {
+      "cards": [
+        "double_spell",
+        "speed_up",
+        "chain_lightning",
+        "damage_plus",
+        "chain_lightning"
+      ],
+      "draws": 0.0729166641831398,
+      "fitness": 1.3259634971618652,
+      "losses": 0.0,
+      "wins": 0.9270833134651184
+    },
+    {
+      "cards": [
+        "speed_up",
+        "damage_plus",
+        "speed_up",
+        "chain_lightning"
+      ],
+      "draws": 0.0729166641831398,
+      "fitness": 1.2738151550292969,
+      "losses": 0.0,
+      "wins": 0.9270833134651184
+    },
+    {
+      "cards": [
+        "double_spell",
+        "ice_lance",
+        "speed_up",
+        "damage_plus",
+        "chain_lightning"
+      ],
+      "draws": 0.1770833283662796,
+      "fitness": 1.1497917175292969,
+      "losses": 0.0,
+      "wins": 0.8229166865348816
+    },
+    {
+      "cards": [
+        "double_spell",
+        "damage_plus",
+        "speed_up",
+        "ice_lance",
+        "chain_lightning"
+      ],
+      "draws": 0.1770833283662796,
+      "fitness": 1.1436198949813843,
+      "losses": 0.0,
+      "wins": 0.8229166865348816
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+#include "TrainingProgressScreen.h"
+#include "UserInterface.h"
+#include "IA/TrainingLog.h"
+#include <imgui.h>
+#include <string>
+#include <vector>
+
+namespace
+{
+    // El entrenamiento escribe una linea cada 25 actualizaciones (decenas de segundos): releer mas a menudo no aporta
+    constexpr double SECONDS_BETWEEN_LOG_READS = 2.0;
+
+    void drawLastEvaluation(const TrainingLogRow& lastRow)
+    {
+        ImGui::Text("Gana a la maquina de estados: %.0f %%", 100.0f * lastRow.winsVsStateMachine);
+        if (lastRow.winsVsOldCopy)
+            ImGui::Text("Gana a una copia vieja suya: %.0f %%", 100.0f * *lastRow.winsVsOldCopy);
+        ImGui::Text("Entropia (lo que aun explora): %.2f", lastRow.entropy);
+    }
+
+    void drawStopButton(std::atomic<bool>& stopRequested, const char* stoppingText)
+    {
+        if (stopRequested)
+            ImGui::Text("%s", stoppingText);
+        else if (ImGui::Button("Parar"))
+            stopRequested = true;
+    }
+
+    void drawProgressPanel(const std::vector<TrainingLogRow>& rows, int totalUpdates, std::atomic<bool>& stopRequested)
+    {
+        const int updatesDone = rows.empty() ? 0 : rows.back().update;
+        const float fractionDone = static_cast<float>(updatesDone) / static_cast<float>(totalUpdates);
+        const std::string progressText = std::to_string(updatesDone) + " / " + std::to_string(totalUpdates) + " actualizaciones";
+
+        ImGui::Begin("Entrenamiento");
+        ImGui::ProgressBar(fractionDone, ImVec2(-1.0f, 0.0f), progressText.c_str());
+        if (rows.empty())
+            ImGui::Text("Esperando la primera evaluacion (cada 25 actualizaciones)...");
+        else
+            drawLastEvaluation(rows.back());
+        drawStopButton(stopRequested, "Parando: acaba la actualizacion en curso y guarda la red...");
+        ImGui::End();
+    }
+
+    void drawWandEvolutionPanel(const std::string& playerName, int generationsDone, int totalGenerations,
+        std::atomic<bool>& stopRequested)
+    {
+        const float fractionDone = static_cast<float>(generationsDone) / static_cast<float>(totalGenerations);
+        const std::string progressText = std::to_string(generationsDone) + " / " + std::to_string(totalGenerations) + " generaciones";
+
+        ImGui::Begin("Generar varitas con IA");
+        ImGui::Text("Mago: %s", playerName.c_str());
+        ImGui::ProgressBar(fractionDone, ImVec2(-1.0f, 0.0f), progressText.c_str());
+        drawStopButton(stopRequested, "Parando: acaba la generacion en curso y se queda con las 4 mejores varitas...");
+        ImGui::End();
+    }
+
+    // Dibuja con drawPanel hasta que el otro hilo acaba o se cierra la ventana (y entonces pide parar)
+    template <typename DrawPanel>
+    void runProgressScreen(GLFWwindow* window, std::atomic<bool>& stopRequested, const std::atomic<bool>& isWorkFinished,
+        DrawPanel drawPanel)
+    {
+        UserInterface progressInterface;   // propia: la app normal crea la suya despues
+        progressInterface.init(window);
+        while (!isWorkFinished && !glfwWindowShouldClose(window))
+        {
+            glfwPollEvents();
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            progressInterface.beginFrame(true);
+            drawPanel();
+            progressInterface.endFrame();
+            glfwSwapBuffers(window);
+        }
+
+        if (glfwWindowShouldClose(window))
+            stopRequested = true;   // cerrar la ventana tambien para el trabajo: si no, el hilo seguiria solo
+        progressInterface.destroy();
+    }
+}
+
+void showTrainingProgress(GLFWwindow* window, const std::filesystem::path& trainingLogFile, int totalUpdates,
+    std::atomic<bool>& stopRequested, const std::atomic<bool>& isTrainingFinished)
+{
+    std::vector<TrainingLogRow> rows;
+    double lastReadSeconds = -SECONDS_BETWEEN_LOG_READS;   // asi lee ya en el primer frame
+    runProgressScreen(window, stopRequested, isTrainingFinished, [&]()
+        {
+            const bool isTimeToReadLog = glfwGetTime() - lastReadSeconds >= SECONDS_BETWEEN_LOG_READS;
+            if (isTimeToReadLog)
+            {
+                rows = readTrainingLog(trainingLogFile);
+                lastReadSeconds = glfwGetTime();
+            }
+            drawProgressPanel(rows, totalUpdates, stopRequested);
+        });
+}
+
+void showWandEvolutionProgress(GLFWwindow* window, const std::string& playerName, int totalGenerations,
+    const std::atomic<int>& generationsDone, std::atomic<bool>& stopRequested, const std::atomic<bool>& isEvolutionFinished)
+{
+    runProgressScreen(window, stopRequested, isEvolutionFinished, [&]()
+        {
+            drawWandEvolutionPanel(playerName, generationsDone, totalGenerations, stopRequested);
+        });
+}

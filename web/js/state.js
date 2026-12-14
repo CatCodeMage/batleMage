@@ -5,7 +5,7 @@ const State = {
   mapId: null,
   spawn: { mode: 'auto', positions: {} },
   music: null,
-  enviroment: {
+  environment: {
     pollen: false,
     leaves: false,
     fog: 0,

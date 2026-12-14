@@ -43,7 +43,7 @@ struct ExportConfig {
 struct simulationData
 {
     ~simulationData();
-    void init(GLFWwindow* window);
+    void init(GLFWwindow* window, const std::filesystem::path& replay = dataPath("db/combate_generado.json"));
 
     void changeLights(std::vector<SceneLight>& newLights);
 
@@ -101,6 +101,7 @@ private:
     void drawSceneViews(const std::vector<SceneViewport>& views);
     void drawSceneInViewport(const SceneViewport& viewport, const CameraView& cameraView);
     CameraView cameraViewForView(int viewIndex, const std::vector<Entidad>& frameEntities) const;
+    std::vector<Entidad> entitiesForCameras() const;   // el frame actual, con los personajes suavizados para las camaras
 
     const bm::anim::Animator& poseFor(const Entidad& entity, const SkinnedModel& model);
     void submitEntities(const std::vector<Entidad>& entities);
@@ -121,6 +122,8 @@ private:
 
     bm::anim::SkinnedRenderer skinnedRenderer;
     bm::particles::ParticleModule particleModule;
+    bool hasFireBallRelease = false;
+    bool hasDeathAsh = false;
     std::unordered_map<int, ReplayAnimator> animators;
     IceLanceVFX iceLanceVfx;
 

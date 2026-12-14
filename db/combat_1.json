@@ -2,8 +2,8 @@
   "map": "../db/map.json",
   "metadata": {
     "combatType": "1v1",
-    "mode": "evolve_wands",
-    "music": "main_theme4"
+    "mode": "simulate",
+    "music": "main_theme"
   },
   "players": {
     "player_1": {
@@ -13,10 +13,60 @@
         0
       ],
       "type": "fire_mage",
-      "model": "trump",
-      "wands": [],
-      "basicSpell": null,
-      "aiWands": true
+      "model": "scarlet_mage",
+      "wands": [
+        {
+          "nombre": "Varita 1",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [
+            "speed_up",
+            "bounce",
+            "double_spell",
+            "ice_lance",
+            "fire_ball"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        },
+        {
+          "nombre": "Varita 2",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 4,
+          "dispersion": 2,
+          "ranuras": [
+            "arcane_shield"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        },
+        {
+          "nombre": "Varita 3",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 4,
+          "dispersion": 2,
+          "ranuras": [
+            "self_heal"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        }
+      ],
+      "basicSpell": "thunder_storm",
+      "aiWands": false
     },
     "player_2": {
       "position": [
@@ -24,26 +74,49 @@
         1,
         0
       ],
-      "type": "dwarf",
-      "model": "maga_kaykit",
-      "wands": [],
-      "basicSpell": null,
-      "aiWands": true
+      "type": "fire_mage",
+      "model": "mago_arcano",
+      "wands": [
+        {
+          "nombre": "Varita 1",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 5,
+          "dispersion": 2,
+          "ranuras": [
+            "frost_nova"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        },
+        {
+          "nombre": "Varita 2",
+          "castDelay": 0.15,
+          "rechargeTime": 0.8,
+          "manaMax": 100,
+          "manaActual": 100,
+          "recargaMana": 15,
+          "capacidad": 4,
+          "dispersion": 2,
+          "ranuras": [
+            "arcane_ray"
+          ],
+          "indiceActual": 0,
+          "tiempoEspera": 0
+        }
+      ],
+      "basicSpell": "chain_lightning",
+      "aiWands": false
     }
   },
   "environment": {
     "pollen": true,
     "leaves": true,
-    "fog": 25
+    "fog": 100
   },
   "spells": "../db/spells.json",
-  "spellsZone": "../db/spells_zone.json",
-  "wandEvolution": {
-    "policyFile": "models/battle_mage_rl.bin",
-    "outputName": "web_wands",
-    "generations": 15,
-    "populationSize": 24,
-    "episodesPerWand": 96,
-    "seed": 9
-  }
+  "spellsZone": "../db/spells_zone.json"
 }

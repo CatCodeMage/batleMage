@@ -37,11 +37,11 @@
 
   "ground_grass":     { "path": "./posibleProyecto/assets/kenney_nature/ground_grass.obj" },
   "path_stoneCircle": { "path": "./posibleProyecto/assets/kenney_nature/path_stoneCircle.obj" },
-  "statue_column":    { "path": "./posibleProyecto/assets/kenney_nature/statue_column.obj", "hitbox": "cilinder" },
-  "rock_tallA":       { "path": "./posibleProyecto/assets/kenney_nature/rock_tallA.obj", "hitbox": "cube" },
+  "statue_column":    { "path": "./posibleProyecto/assets/kenney_nature/statue_column.obj", "hitbox": "cilinder", "collider": { "radius": 0.15, "height": 1.0 } },
+  "rock_tallA":       { "path": "./posibleProyecto/assets/kenney_nature/rock_tallA.obj", "hitbox": "cube", "collider": { "radius": 0.42, "height": 1.0 } },
   "plant_bushLarge":  { "path": "./posibleProyecto/assets/kenney_nature/plant_bushLarge.obj", "hitbox": "sphere" },
-  "tree_oak":         { "path": "./posibleProyecto/assets/kenney_nature/tree_oak.obj", "hitbox": "cilinder" },
-  "tree_pineTallA":   { "path": "./posibleProyecto/assets/kenney_nature/tree_pineTallA.obj", "hitbox": "cilinder" },
+  "tree_oak":         { "path": "./posibleProyecto/assets/kenney_nature/tree_oak.obj", "hitbox": "cilinder", "collider": { "radius": 0.2, "height": 1.23 } },
+  "tree_pineTallA":   { "path": "./posibleProyecto/assets/kenney_nature/tree_pineTallA.obj", "hitbox": "cilinder", "collider": { "radius": 0.07, "height": 1.53 } },
 
   "elaina": {
     "type": "skinned",
@@ -51,6 +51,7 @@
   "demonio": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/demonio_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "mago_fuego": {
@@ -61,26 +62,31 @@
   "mago_hielo": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/mago_hielo_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "mago_tierra": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/mago_tierra_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "mago_veneno": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/mago_veneno_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "mago_arcano": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/mago_arcano_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "maga_fuego": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/maga_fuego_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "maga_hielo": {
@@ -91,31 +97,43 @@
   "maga_tierra": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/maga_tierra_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "maga_veneno": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/maga_veneno_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "maga_arcano": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/maga_arcano_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "maga_kaykit": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/maga_kaykit_varita1.glb",
+    "combatantOnly": true,
+    "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
+  },
+  "kaykit": {
+    "type": "skinned",
+    "path": "./posibleProyecto/assets/maga_kaykit_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
   "scarlet_mage": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/scarlet_mage_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   },
    "trump": {
     "type": "skinned",
     "path": "./posibleProyecto/assets/trump_varita1.glb",
+    "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
   }
 }

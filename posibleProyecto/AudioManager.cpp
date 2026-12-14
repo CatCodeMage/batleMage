@@ -1,5 +1,6 @@
 #define MINIAUDIO_IMPLEMENTATION
 #include "AudioManager.hpp"
+#include "Paths.h"
 #include "nlohmann/json.hpp"
 
 #include <fstream>
@@ -109,7 +110,7 @@ bool AudioManager::LoadConfig(const std::string& jsonPath) {
                 if (id.empty() || path.empty()) continue;
 
                 m_musicRegistry[id] = MusicAsset{
-                    path,
+                    audioAssetPath(path),
                     item.value("loop", true),
                     item.value("volume", 1.0f)
                 };
@@ -123,7 +124,7 @@ bool AudioManager::LoadConfig(const std::string& jsonPath) {
                 if (id.empty() || path.empty()) continue;
 
                 SfxAsset sfx;
-                sfx.path = path;
+                sfx.path = audioAssetPath(path);
                 sfx.volume = item.value("volume", 1.0f);
 
                 if (item.value("preload", false)) {

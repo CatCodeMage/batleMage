@@ -1,7 +1,7 @@
 {
     "bomb": {
         "cast_type": "line", "movement_pattern": "parabolic",
-        "element": "fire", "damage": 30.0, "cost": 20.0, "cooldown": 4.0,
+        "element": "fire", "damage": 20.0, "cost": 20.0, "cooldown": 4.0,
         "speed": 8, "radious": 1, "scale": [1.0, 1.0, 1.0],
         "zone": { "shape": "sphere", "radius": 6.0, "scale_start": 0.05, "duration": 2.0 }
     },

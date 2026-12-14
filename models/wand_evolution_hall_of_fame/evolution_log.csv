@@ -1,0 +1,16 @@
+generation,best_fitness,mean_fitness,best_wins,best_losses,best_draws,mean_draws,seconds,best_cards
+0,0.753151,-0.158289,0.645833,0.0833333,0.270833,0.715278,58.5553,damage_plus triple_spell chain_lightning earth_spike chain_lightning
+1,0.385742,-0.34979,0.5625,0.28125,0.15625,0.451823,52.3643,damage_plus triple_spell chain_lightning earth_spike chain_lightning
+2,0.628047,-0.160039,0.65625,0.197917,0.145833,0.363715,44.2392,damage_plus triple_spell chain_lightning chain_lightning earth_spike
+3,0.591797,-0.119423,0.6875,0.25,0.0625,0.197917,43.6352,damage_plus triple_spell chain_lightning chain_lightning earth_spike
+4,0.425573,0.0301421,0.583333,0.260417,0.15625,0.210069,41.9467,damage_plus triple_spell chain_lightning chain_lightning earth_spike
+5,0.550026,-0.0965973,0.645833,0.229167,0.125,0.250434,44.268,damage_plus triple_spell chain_lightning chain_lightning lightning_bolt
+6,0.643463,0.0251234,0.6875,0.21875,0.09375,0.138021,38.8644,lightning_bolt double_spell chain_lightning chain_lightning
+7,0.711354,-0.08447,0.697917,0.1875,0.114583,0.189236,42.2556,damage_plus double_spell chain_lightning chain_lightning lightning_bolt
+8,0.431875,-0.156052,0.59375,0.291667,0.114583,0.153212,29.602,damage_plus triple_spell chain_lightning lightning_bolt chain_lightning
+9,0.469714,-0.0999184,0.625,0.28125,0.09375,0.15191,24.6069,damage_plus double_spell chain_lightning chain_lightning lightning_bolt
+10,0.501823,-0.174753,0.65625,0.28125,0.0625,0.144097,26.0291,double_spell chain_lightning damage_plus chain_lightning
+11,0.516719,-0.124272,0.65625,0.28125,0.0625,0.115885,34.3059,double_spell chain_lightning damage_plus chain_lightning
+12,0.676406,-0.145426,0.729167,0.25,0.0208333,0.143229,32.8161,damage_plus double_spell lightning_bolt speed_up chain_lightning
+13,0.54849,-0.292471,0.6875,0.291667,0.0208333,0.121094,34.6801,damage_plus double_spell lightning_bolt speed_up chain_lightning
+14,0.66099,-0.114456,0.65625,0.177083,0.166667,0.124132,28.2894,double_spell chain_lightning damage_plus bounce chain_lightning

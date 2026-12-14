@@ -20,6 +20,11 @@ public:
     void seek(int targetTick); // Limita el tick al intervalo disponible.
     void reset(); // Vuelve al estado previo al tick 0, conservando los fotogramas.
     int currentTick() const { return currentTick_; }
+    const AmbientMistState* mist() const {
+        if (currentTick_ < 0 || !frames_[currentTick_].mist) return nullptr;
+        return &*frames_[currentTick_].mist;
+    }
+    float timeSeconds() const { return static_cast<float>(currentTick_) / ticksPerSecond_; }
 
 private:
     ParticleSystem& system_;
