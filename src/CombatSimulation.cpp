@@ -697,6 +697,7 @@ void CombatSimulation::applySpellHits()
     for (const std::unique_ptr<Hechizo>& spell : m_spells.getActiveHechizos())
     {
         if (!spell->IsActive()) continue;
+        tryReflectWithEnemyShield(*spell);   // si rebota sigue volando, ya como proyectil del dueno del escudo
         if (tryBlockWithEnemyFireWall(*spell)) continue;
 
         const bool hitPlayerOrObstacle = tryHitAnyPlayer(*spell) || tryHitAnyObstacle(*spell);
@@ -708,6 +709,21 @@ void CombatSimulation::applySpellHits()
 }
 
 // Un muro de fuego enemigo para el proyectil y lo destruye
+// Un escudo enemigo (zona con "reflects") hace rebotar el proyectil, que pasa a ser del dueno del escudo
+// y por tanto puede danar a quien lo lanzo
+bool CombatSimulation::tryReflectWithEnemyShield(Hechizo& spell)
+{
+    const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };
+    int shieldOwner = -1;
+    const CollisionInfo shieldHit = m_combat.detectarReflejoEscudoEnemigo(spellCollider, spell.getLanzador(), m_spells, shieldOwner);
+    if (!shieldHit.collision) return false;
+
+    m_spells.procesarReflejo(&spell, shieldHit.normal, shieldHit.penetration, shieldOwner);
+    if (isRecordingReplay())
+        std::cout << "[Escudo] " << spell.getName() << " rebota en el escudo del jugador " << shieldOwner << '\n';
+    return true;
+}
+
 bool CombatSimulation::tryBlockWithEnemyFireWall(Hechizo& spell)
 {
     const SphereCollider spellCollider{ spell.getPosition(), SPELL_HIT_RADIUS };

@@ -113,6 +113,7 @@ private:
     void applySpellHits();
 
     bool tryBlockWithEnemyFireWall(Hechizo& spell);
+    bool tryReflectWithEnemyShield(Hechizo& spell);
     void applyZoneDamage();
     void applyCasterEffects();
     void recordZoneEntities(nlohmann::json& frame) const;

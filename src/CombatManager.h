@@ -57,5 +57,14 @@ public:
         const HechizosGestor& gestor
     );
 
+    // Devuelve informacion de colision si un proyectil enemigo toca un escudo activo
+    // (zona con "reflects" en el JSON). En idDuenoEscudo deja quien lanzo el escudo
+    CollisionInfo detectarReflejoEscudoEnemigo(
+        const SphereCollider& hechizoCollider,
+        int idLanzadorHechizo,
+        const HechizosGestor& gestor,
+        int& idDuenoEscudo
+    );
+
     static float duracionImpactoVFX(const std::string& spellName);
 };

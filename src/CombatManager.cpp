@@ -268,6 +268,43 @@ CollisionInfo CombatManager::detectarBloqueoMuroEnemigo(
     return {};
 }
 
+CollisionInfo CombatManager::detectarReflejoEscudoEnemigo(
+    const SphereCollider& hechizoCollider,
+    int idLanzadorHechizo,
+    const HechizosGestor& gestor,
+    int& idDuenoEscudo)
+{
+    for (const EfectoZona& zona : gestor.getEfectosZona())
+    {
+        // Solo escudos enemigos: los proyectiles propios atraviesan el escudo
+        if (!zona.datos.reflejaProyectiles || zona.idLanzador == idLanzadorHechizo)
+        {
+            continue;
+        }
+        const Caja* caja = std::get_if<Caja>(&zona.datos.forma);
+        if (!caja)
+        {
+            continue;
+        }
+        // La caja crece de ancho y de largo, igual que en detectarBloqueoMuroEnemigo
+        const float escala = zona.escalaActual();
+        const BoxZoneCollider box{
+            zona.posicion,
+            zona.direccion,
+            caja->ancho * escala,
+            caja->alto,
+            caja->largo * escala
+        };
+        const CollisionInfo info = m_collisionManager.getCollisionInfo(box, hechizoCollider);
+        if (info.collision)
+        {
+            idDuenoEscudo = zona.idLanzador;
+            return info;
+        }
+    }
+    return {};
+}
+
 float CombatManager::duracionImpactoVFX(const std::string& spellName)
 {
     if (spellName == "ice_lance")      return 1.90f;
