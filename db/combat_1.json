@@ -65,9 +65,8 @@
         }
       ],
       "basicSpell": null,
-      "controller": "rl",
-      "aiWands": false,
-      "policyFile": "models/rl_final/snapshot_1500.bin"
+      "controller": "train",
+      "aiWands": true
     },
     "player_2": {
       "position": [
@@ -109,5 +108,35 @@
     "fog": 48
   },
   "spells": "../db/spells.json",
-  "spellsZone": "../db/spells_zone.json"
+  "spellsZone": "../db/spells_zone.json",
+  "training": {
+    "outputName": "rl_final",
+    "updates": 1500,
+    "episodesPerBatch": 96,
+    "learningRate": 0.0003,
+    "entropyWeight": 0.01,
+    "discount": 0.999,
+    "hiddenLayers": [
+      128,
+      128
+    ],
+    "episodeSeconds": 600,
+    "decisionIntervalSeconds": 0.5,
+    "rewards": {
+      "damageDealt": 1,
+      "damageReceived": 1,
+      "win": 2,
+      "loss": 1,
+      "timePenaltyPerSecond": 0.001
+    },
+    "seed": 21
+  },
+  "wandEvolution": {
+    "policyFile": "models/battle_mage_rl.bin",
+    "outputName": "wands_final",
+    "generations": 2,
+    "populationSize": 32,
+    "episodesPerWand": 30,
+    "seed": 10
+  }
 }

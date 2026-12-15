@@ -16,9 +16,22 @@ namespace
 
     void beginProgressWindow(const char* title)
     {
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+
         ImGui::PushFont(nullptr, PROGRESS_FONT_SIZE);
-        ImGui::SetNextWindowSize(PROGRESS_WINDOW_SIZE, ImGuiCond_Appearing);   // Appearing: imgui.ini no la deja a pantalla completa
-        ImGui::Begin(title, nullptr, ImGuiWindowFlags_NoDocking);   // acoplada al dockspace pierde la barra de titulo
+
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        ImGui::SetNextWindowSize(viewport->WorkSize);
+        ImGui::SetNextWindowViewport(viewport->ID);
+
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoDocking |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoResize |
+            ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoSavedSettings;
+
+        ImGui::Begin(title, nullptr, flags);
     }
 
     void endProgressWindow()

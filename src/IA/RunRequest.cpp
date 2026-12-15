@@ -165,6 +165,7 @@ namespace
 
             WandEvolutionRequest request = sharedSettings;
             request.playerName = namedPlayer.key();
+            request.usesNewlyTrainedPolicy = isTrainedHere(player);
             request.policyFile = policyFileToTestWands(player, stateMachinePolicyFile, training, whereInFile + request.playerName);
             request.outputFolder = "models/" + outputName + "/" + request.playerName;
             if (isTrainedHere(player))   // la red nueva decide al ritmo con el que se entreno

@@ -49,7 +49,7 @@
 
 int trainModelShowingProgress(GLFWwindow* window, const TrainingRequest& request);
 
-void prepareAndRecordCombat(GLFWwindow* window, const RunRequest& request);
+void prepareAndRecordCombat(GLFWwindow* window, RunRequest request);
 
 // el que escribe la web: que hacer y con que magos
 constexpr const char* COMBAT_FILE = "db/combat_1.json";            
@@ -202,9 +202,11 @@ GLFWwindow* createWindow() {
         glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
         glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
         // ventana normal con su X ocupando la pantalla; sin pantalla completa exclusiva, la grabacion no tiene pantallazos negros
+        glfwWindowHint(GLFW_DECORATED, GLFW_TRUE);
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
         glfwWindowHint(GLFW_MAXIMIZED, GLFW_TRUE);
-        window = glfwCreateWindow(mode->width, mode->height, "Battle Mage", nullptr, nullptr);
-        if (window != nullptr) glfwSetWindowPos(window, 0, 0);
+
+        window = glfwCreateWindow(1280, 720, "Battle Mage", nullptr, nullptr);
     }
 
     return window;
@@ -316,12 +318,30 @@ void leaveOneCoreForTheWindow()
     omp_set_num_threads(trainingThreads);
 }
 
+std::string createUniqueTrainingFolder(const std::string& baseName)
+{
+    const std::filesystem::path modelsFolder = dataPath("models");
+    std::filesystem::create_directories(modelsFolder);
+
+    std::string folderName = baseName;
+    int suffix = 1;
+
+    while (!std::filesystem::create_directory(modelsFolder / folderName))
+    {
+        folderName = baseName + "_" + std::to_string(suffix);
+        ++suffix;
+    }
+
+    return folderName;
+}
+
 // Entrena en un hilo aparte mientras la ventana ensena el progreso. Devuelve las actualizaciones hechas
 int trainModelShowingProgress(GLFWwindow* window, const TrainingRequest& request)
 {
     const SelfPlaySettings settings = selfPlaySettingsFor(request);
-    const std::filesystem::path logFile = settings.outputFolder / "training_log.csv";
-    std::filesystem::remove(logFile);   // si no, la barra arranca con el log de un entrenamiento anterior
+
+    const std::filesystem::path logFile =
+        settings.outputFolder / "training_log.csv";
 
     std::atomic<bool> stopRequested = false;
     std::atomic<bool> isTrainingFinished = false;
@@ -403,13 +423,32 @@ std::vector<std::vector<std::string>> evolveWandsShowingProgress(GLFWwindow* win
 }
 
 // En orden, solo lo que haga falta: entrenar, generar varitas y grabar el combate que se ve al acabar
-void prepareAndRecordCombat(GLFWwindow* window, const RunRequest& request)
+void prepareAndRecordCombat(GLFWwindow* window, RunRequest request)
 {
     CombatSimulation simulation;
+
     if (request.hasTrainingMage)
-        simulation.useNewlyTrainedPolicy(trainModel(window, request.training));
-    for (const WandEvolutionRequest& evolution : request.wandEvolutions)
-        simulation.useEvolvedWands(evolution.playerName, evolveWandsShowingProgress(window, evolution));
+    {
+        request.training.outputName =
+            createUniqueTrainingFolder(request.training.outputName);
+
+        simulation.useNewlyTrainedPolicy(
+            trainModel(window, request.training));
+    }
+
+    for (WandEvolutionRequest& evolution : request.wandEvolutions)
+    {
+        if (evolution.usesNewlyTrainedPolicy)
+        {
+            evolution.policyFile =
+                "models/" + request.training.outputName + "/current.bin";
+        }
+
+        simulation.useEvolvedWands(
+            evolution.playerName,
+            evolveWandsShowingProgress(window, evolution));
+    }
+
     recordCombat(simulation);
 }
 #endif
