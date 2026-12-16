@@ -521,7 +521,6 @@ int main(int argc, char* argv[])
     g_pruebaHechizosMode = USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos");
 
     std::srand(COMBAT_SEED);
-    //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
     RunRequest request;
     try
