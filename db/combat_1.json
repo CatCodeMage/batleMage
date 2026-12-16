@@ -24,49 +24,16 @@
           "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "speed_up",
-            "triple_spell",
-            "ice_lance",
-            "lightning_bolt",
-            "fire_ball"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        },
-        {
-          "nombre": "Varita 2",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
-          "capacidad": 4,
-          "dispersion": 2,
-          "ranuras": [
-            "self_heal"
-          ],
-          "indiceActual": 0,
-          "tiempoEspera": 0
-        },
-        {
-          "nombre": "Varita 3",
-          "castDelay": 0.15,
-          "rechargeTime": 0.8,
-          "manaMax": 100,
-          "manaActual": 100,
-          "recargaMana": 15,
-          "capacidad": 4,
-          "dispersion": 2,
-          "ranuras": [
-            "arcane_shield"
+            "ice_lance"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
         }
       ],
       "basicSpell": null,
-      "controller": "train",
-      "aiWands": true
+      "controller": "rl",
+      "aiWands": false,
+      "policyFile": "models/rl_final/snapshot_1500.bin"
     },
     "player_2": {
       "position": [
@@ -87,10 +54,7 @@
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
-            "arcane_nova",
-            "water_jet",
-            "thunder_storm",
-            "meteor"
+            "fire_ball"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
@@ -105,38 +69,8 @@
   "environment": {
     "pollen": true,
     "leaves": true,
-    "fog": 48
+    "fog": 100
   },
   "spells": "../db/spells.json",
-  "spellsZone": "../db/spells_zone.json",
-  "training": {
-    "outputName": "rl_final",
-    "updates": 1500,
-    "episodesPerBatch": 96,
-    "learningRate": 0.0003,
-    "entropyWeight": 0.01,
-    "discount": 0.999,
-    "hiddenLayers": [
-      128,
-      128
-    ],
-    "episodeSeconds": 600,
-    "decisionIntervalSeconds": 0.5,
-    "rewards": {
-      "damageDealt": 1,
-      "damageReceived": 1,
-      "win": 2,
-      "loss": 1,
-      "timePenaltyPerSecond": 0.001
-    },
-    "seed": 21
-  },
-  "wandEvolution": {
-    "policyFile": "models/battle_mage_rl.bin",
-    "outputName": "wands_final",
-    "generations": 2,
-    "populationSize": 32,
-    "episodesPerWand": 30,
-    "seed": 10
-  }
+  "spellsZone": "../db/spells_zone.json"
 }

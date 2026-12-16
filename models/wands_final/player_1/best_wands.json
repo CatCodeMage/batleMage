@@ -11,25 +11,41 @@
         "meteor"
       ],
       "draws": 0.0,
-      "fitness": 1.4830000400543213,
+      "fitness": 1.443333387374878,
       "losses": 0.0,
       "wins": 1.0
     },
     {
       "cards": [
-        "water_jet",
+        "lightning_bolt",
+        "fire_wall",
+        "arcane_ray",
+        "bounce",
+        "arcane_ray",
         "healing",
-        "speed_up",
-        "bomb",
-        "triple_spell",
-        "thunder_storm",
-        "bomb",
-        "thunder_storm"
+        "duration_minus",
+        "bomb"
       ],
-      "draws": 0.06666667014360428,
-      "fitness": 1.3970832824707031,
+      "draws": 0.0,
+      "fitness": 1.4083055257797241,
       "losses": 0.0,
-      "wins": 0.9333333373069763
+      "wins": 1.0
+    },
+    {
+      "cards": [
+        "fire_wall",
+        "homing",
+        "thunder_storm",
+        "wind_blade",
+        "damage_plus",
+        "healing",
+        "duration_plus",
+        "fire_wall"
+      ],
+      "draws": 0.0,
+      "fitness": 1.3915555477142334,
+      "losses": 0.0,
+      "wins": 1.0
     },
     {
       "cards": [
@@ -38,28 +54,10 @@
         "damage_plus",
         "bomb"
       ],
-      "draws": 0.03333333507180214,
-      "fitness": 1.3463056087493896,
-      "losses": 0.0,
+      "draws": 0.0,
+      "fitness": 1.310499906539917,
+      "losses": 0.03333333507180214,
       "wins": 0.9666666388511658
-    },
-    {
-      "cards": [
-        "homing",
-        "thunder_storm",
-        "speed_up",
-        "dragon_breath",
-        "dragon_breath",
-        "triple_spell",
-        "dagger_barrage",
-        "bomb",
-        "thunder_storm",
-        "meteor"
-      ],
-      "draws": 0.13333334028720856,
-      "fitness": 1.1758334636688232,
-      "losses": 0.0,
-      "wins": 0.8666666746139526
     }
   ]
 }

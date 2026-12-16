@@ -366,7 +366,7 @@ void CombatSimulation::recordEnding()
 
 // Los hechizos salen a ~2 m de quien los lanza (radio + radio del hechizo + castMargin, personaje.cpp).
 // Mas cerca, el rival queda detras del punto de salida y no le da: la IA aprendio a pegarse para sobrevivir
-constexpr float MIN_DISTANCE_BETWEEN_PLAYERS = 3.0f;
+constexpr float MIN_DISTANCE_BETWEEN_PLAYERS = 6.0f;
 
 // Si dos magos vivos estan mas cerca que eso, cada uno retrocede la mitad de lo que sobra
 void CombatSimulation::keepPlayersApart() {

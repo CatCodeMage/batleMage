@@ -52,7 +52,9 @@ int trainModelShowingProgress(GLFWwindow* window, const TrainingRequest& request
 void prepareAndRecordCombat(GLFWwindow* window, RunRequest request);
 
 // el que escribe la web: que hacer y con que magos
-constexpr const char* COMBAT_FILE = "db/combat_1.json";            
+constexpr const char* COMBAT_FILE = "db/combat_1.json";
+// Cambiar el numero da otro combate con la misma configuracion
+constexpr unsigned COMBAT_SEED = 42;
 // donde se graba el combate para que los graficos lo reproduzcan
 constexpr const char* REPLAY_FILE = "db/combate_generado.json";    
 
@@ -469,7 +471,7 @@ int main(int argc, char* argv[])
     }
     g_pruebaHechizosMode = USAR_PRUEBA_HECHIZOS || (argc > 1 && std::string_view(argv[1]) == "--prueba-hechizos");
 
-    std::srand(static_cast<unsigned>(std::time(nullptr)));   // cada ejecucion, un combate distinto
+    std::srand(COMBAT_SEED);
     //sendForm();   // cuando se active: antes de simular, porque es el formulario el que escribe combat.json
 
     RunRequest request;
