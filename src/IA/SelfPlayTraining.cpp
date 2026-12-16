@@ -10,6 +10,8 @@
 #include <optional>
 #include <stdexcept>
 #include "Paths.h"
+#include "IA/SelfPlayTraining.h"
+#include <algorithm>
 
 namespace
 {
@@ -102,7 +104,6 @@ int trainBySelfPlay(const SelfPlaySettings& settings,
 
     // Fase 1: superar el 90% contra la maquina de estados.
     // Fase 2: entrenar contra la reserva de rivales.
-    constexpr float REQUIRED_WIN_RATE = 0.90f;
     bool hasUnlockedSelfPlay = false;
 
     RivalPool rivals(RivalMix{}, settings.maxCopies);

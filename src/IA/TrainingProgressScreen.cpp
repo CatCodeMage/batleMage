@@ -4,6 +4,8 @@
 #include <imgui.h>
 #include <string>
 #include <vector>
+#include "IA/SelfPlayTraining.h"
+#include <algorithm>
 
 namespace
 {
@@ -49,11 +51,39 @@ namespace
         ImGui::Text("%s", countText.c_str());
     }
 
-    void drawLastEvaluation(const TrainingLogRow& lastRow)
+    // Misma regla que trainBySelfPlay: desde la evaluacion que llega al 90 %, entrena contra la reserva
+    bool hasUnlockedSelfPlay(const std::vector<TrainingLogRow>& rows)
     {
-        ImGui::Text("Gana a la maquina de estados: %.0f %%", 100.0f * lastRow.winsVsStateMachine);
+        return std::ranges::any_of(rows, [](const TrainingLogRow& row)
+            { return row.winsVsStateMachine >= WIN_RATE_TO_UNLOCK_SELF_PLAY; });
+    }
+
+    void drawCurrentRivals(bool isSelfPlayUnlocked)
+    {
+        if (isSelfPlayUnlocked)
+            ImGui::Text("Entrenando contra: ella misma 50 %%, copias viejas 30 %%, maquina de estados 20 %%");
+        else
+            ImGui::Text("Entrenando contra: la maquina de estados (hasta ganarle el 90 %%)");
+    }
+
+    void drawWinsAndDraws(const char* rivalName, float winFraction, float drawFraction)
+    {
+        ImGui::Text("%s: gana %.0f %%, empata %.0f %%", rivalName, 100.0f * winFraction, 100.0f * drawFraction);
+    }
+
+    void drawTrainingSection(const std::vector<TrainingLogRow>& rows)
+    {
+        ImGui::SeparatorText("Entreno");
+        drawCurrentRivals(hasUnlockedSelfPlay(rows));
+        ImGui::Text("Recompensa media en el entreno: %.2f", rows.back().trainingReward);
+    }
+
+    void drawValidationSection(const TrainingLogRow& lastRow)
+    {
+        ImGui::SeparatorText("Validacion");
+        drawWinsAndDraws("Contra la maquina de estados", lastRow.winsVsStateMachine, lastRow.drawsVsStateMachine);
         if (lastRow.winsVsOldCopy)
-            ImGui::Text("Gana a una copia vieja suya: %.0f %%", 100.0f * *lastRow.winsVsOldCopy);
+            drawWinsAndDraws("Contra una copia vieja suya", *lastRow.winsVsOldCopy, *lastRow.drawsVsOldCopy);
         ImGui::Text("Entropia (lo que aun explora): %.2f", lastRow.entropy);
     }
 
@@ -75,8 +105,10 @@ namespace
         drawProgressBarWithCount(fractionDone, progressText);
         if (rows.empty())
             ImGui::Text("Esperando la primera evaluacion (cada 25 actualizaciones)...");
-        else
-            drawLastEvaluation(rows.back());
+        else {
+            drawTrainingSection(rows);
+            drawValidationSection(rows.back());
+        }
         drawStopButton(stopRequested, "Parando: acaba la actualizacion en curso y guarda la red...");
         endProgressWindow();
     }
