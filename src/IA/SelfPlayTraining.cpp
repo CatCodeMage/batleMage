@@ -203,7 +203,7 @@ int trainBySelfPlay(const SelfPlaySettings& settings,
 
             // Desbloquear el autoentrenamiento una sola vez.
             if (!hasUnlockedSelfPlay &&
-                vsStateMachine.winFraction >= REQUIRED_WIN_RATE)
+                vsStateMachine.winFraction >= WIN_RATE_TO_UNLOCK_SELF_PLAY)
             {
                 hasUnlockedSelfPlay = true;
 
