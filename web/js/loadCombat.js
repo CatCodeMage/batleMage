@@ -61,7 +61,6 @@ function applyConfigToState (cfg) {
     }
 
     const combatType = cfg.metadata.combatType || '1v1';
-    const mode = cfg.metadata.mode || 'simulate';
     const playerKeys = Object.keys(cfg.players).sort((a, b) =>
         parseInt(a.replace('player_', ''), 10) - parseInt(b.replace('player_', ''), 10)
     );
@@ -73,13 +72,14 @@ function applyConfigToState (cfg) {
     State.teams = { A: [], B: [] };
     State.spawn = { mode: 'auto', positions: {} };
     State.music = cfg.metadata.music || null;
+    State.mapId = mapNameFromPath(cfg.map);
     const env = cfg.environment || {};
     State.environment = {
         pollen: env.pollen === true,
         leaves: env.leaves === true,
         fog: clampFog(env.fog ?? 0),
     };
-    State.ai = { mode, training: null, wandEvolution: null };
+    State.ai = { training: null, wandEvolution: null };
 
     playerKeys.forEach((key, i) => {
         const p = cfg.players[key];
@@ -124,16 +124,23 @@ function applyConfigToState (cfg) {
         });
     }
 
-    if (mode === 'train_model') {
+    if (cfg.training) {
         const base = getDefaultTraining();
-        State.ai.training = { ...base, ...(cfg.training || {}) };
+        State.ai.training = { ...base, ...cfg.training };
         if (cfg.training?.rewards) {
             State.ai.training.rewards = { ...base.rewards, ...cfg.training.rewards };
         }
     }
-    if (mode === 'evolve_wands') {
-        State.ai.wandEvolution = { ...getDefaultWandEvolution(), ...(cfg.wandEvolution || {}) };
+    if (cfg.wandEvolution) {
+        State.ai.wandEvolution = { ...getDefaultWandEvolution(), ...cfg.wandEvolution };
     }
+}
+
+// Combates viejos sin "map" o con una ruta desconocida: null, y el paso 4 marca el predeterminado
+function mapNameFromPath(mapPath) {
+  const fileName = (mapPath || '').split('/').pop();
+  const match = Object.entries(MAP_FILES).find(([, file]) => file === fileName);
+  return match ? match[0] : null;
 }
 
 function deriveTeamSizes(combatType, total) {

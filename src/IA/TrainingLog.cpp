@@ -33,7 +33,10 @@ namespace
         row.drawsVsStateMachine = std::stof(fields[DRAWS_VS_STATE_MACHINE]);
         const bool hasOldCopyResult = !fields[WINS_VS_OLD_COPY].empty();
         if (hasOldCopyResult)
+        {
             row.winsVsOldCopy = std::stof(fields[WINS_VS_OLD_COPY]);
+            row.drawsVsOldCopy = std::stof(fields[DRAWS_VS_OLD_COPY]);
+        }
         row.entropy = std::stof(fields[ENTROPY]);
         return row;
     }

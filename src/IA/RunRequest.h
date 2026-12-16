@@ -28,6 +28,7 @@ struct WandEvolutionRequest
     int episodesPerWand = 96;
     unsigned seed = 9;
     TrainingSettings environment;   // db/rl_environment.json: las varitas se prueban en combat_training.json (4.9)
+    bool usesNewlyTrainedPolicy = false;
 };
 
 // Lo que la app tiene que hacer antes de ensenar el combate, segun lo que lleva cada mago

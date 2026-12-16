@@ -64,9 +64,8 @@ function renderTeamSummary(team, chars) {
           <div class="summary-char">
             <strong>${playerName}</strong> (${c.playerType})
             <ul>
-              ${c.aiWands 
-                ? '<li><em>Varitas generadas por la IA</em></li>'
-                : (c.wands.length === 0 
+              ${c.aiWands ? '<li><em>La IA cambiará las cartas de la primera varita</em></li>' : ''}
+              ${(c.wands.length === 0 
                     ? '<li><em>Sin varitas</em></li>'
                     : c.wands.map(w => `
                         <li>
@@ -90,7 +89,7 @@ function renderTeamSummary(team, chars) {
 function bindActions() {
   document.getElementById('btn-simulate').addEventListener('click', async () => {
     if (!validateAllSteps()) return;
-    const cfg = buildCombatConfig(State.ai.mode || 'simulate');
+    const cfg = buildCombatConfig();
     showJson(cfg);
 
     try {

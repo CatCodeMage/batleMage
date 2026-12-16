@@ -1,4 +1,4 @@
-function buildCombatConfig(mode) {
+function buildCombatConfig() {
   const playersObj = {};
   let playerCounter = 1;
 
@@ -22,7 +22,7 @@ function buildCombatConfig(mode) {
         pos = State.spawn.positions[`${char.team}${char.idx}`];
     }
 
-    const wandsCalculation = char.aiWands ? [] : char.wands.map((w, wIdx) => {
+    const wandsCalculation = char.wands.map((w, wIdx) => {
       const MANA_MAX_POR_VARITA = 100; 
       const CAST_DELAY_FIJO = 0.15;
       const RECHARGE_FIJO = 0.80;
@@ -49,17 +49,20 @@ function buildCombatConfig(mode) {
       model: char.model,
       wands: wandsCalculation,
       basicSpell: char.basicSpell || null,
+      controller: char.controller || 'fsm',
       aiWands: char.aiWands || false
     };
+    if (char.controller === 'rl') {
+      playersObj[playerKey].policyFile = char.policyFile;
+    }
 
     playerCounter++;
   });
 
   const cfg = {
-    map: '../db/map.json',
+    map: '../db/' + (MAP_FILES[State.mapId] || 'map.json'),
     metadata: {
       combatType: State.combat.combatType,
-      mode: mode,
       music: State.music || null
     },
     players: playersObj,
@@ -72,11 +75,11 @@ function buildCombatConfig(mode) {
     spellsZone: '../db/spells_zone.json'
   }
 
-  if (mode === 'train_model') {
+  if (hasTrainingMage()) {
     cfg.training = JSON.parse(JSON.stringify(State.ai.training));
   }
 
-  if (mode === 'evolve_wands') {
+  if (hasAiWandsMage()) {
     cfg.wandEvolution = JSON.parse(JSON.stringify(State.ai.wandEvolution));
   }
 
@@ -98,7 +101,7 @@ function cleanChar(c) {
     controller: c.controller || 'fsm',
     policyFile: c.policyFile || null,
     aiWands: c.aiWands || false,
-    wands: c.aiWands ? [] : c.wands.map(w => ({ slots: w.slots, spells: [...w.spells] })),
+    wands: c.wands.map(w => ({ slots: w.slots, spells: [...w.spells] })),
     basicSpell: c.basicSpell || null,
   };
 }

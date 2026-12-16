@@ -12,6 +12,7 @@ struct TrainingLogRow
     float drawsVsStateMachine = 0.0f;
     std::optional<float> winsVsOldCopy;   // vacio hasta que hay una copia vieja contra la que medir
     float entropy = 0.0f;
+    std::optional<float> drawsVsOldCopy;   // vacio a la vez que winsVsOldCopy
 };
 
 // Sin fichero devuelve una lista vacia: el panel puede abrirse antes de que el entrenamiento escriba nada

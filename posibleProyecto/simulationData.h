@@ -85,7 +85,7 @@ struct simulationData
     std::vector<int> characterIds;   // los combatientes del replay, para elegir a quien sigue una camara
     int selectedViewIndex = 0;
     int freeCameraView = 0;          // la vista que mueve viewCamera (la ultima libre controlada)
-
+    std::string musicTrack = "main_theme";
     void exportVideoOffline(const ExportConfig& cfg);
 
 private:

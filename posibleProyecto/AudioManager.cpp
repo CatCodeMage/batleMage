@@ -235,6 +235,12 @@ void AudioManager::PauseMusic(bool pause) {
     else       ma_sound_start(&m_currentMusic);
 }
 
+void AudioManager::PauseSFX(bool pause) {
+    if (!m_isInitialized) return;
+    if (pause) ma_sound_group_stop(&m_sfxGroup);
+    else       ma_sound_group_start(&m_sfxGroup);
+}
+
 void AudioManager::SetVolume(AudioBus bus, float volume) {
     if (!m_isInitialized) return;
     if (volume < 0.0f) volume = 0.0f;

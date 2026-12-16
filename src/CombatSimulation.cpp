@@ -296,8 +296,9 @@ void CombatSimulation::setup(const std::filesystem::path& combatConfigFile, Reco
     // connectOpponents le pasa el catalogo
     readSpells(m_spells);
     readCards(m_spells);
-    readMapLimits(dataPath("db/map.json"));
-    loadObstacles(dataPath("db/map.json"), dataPath("db/assets.json"));
+    const auto mapFile = mapDataPath();
+    readMapLimits(mapFile);
+    loadObstacles(mapFile, dataPath("db/assets.json"));
     createPlayers(config, combatConfigFile);
     connectOpponents();
     applyControllerChoices();
@@ -361,6 +362,34 @@ void CombatSimulation::recordEnding()
     {
         countDownHitEffects();
         recordFrame(true);
+    }
+}
+
+// Los hechizos salen a ~2 m de quien los lanza (radio + radio del hechizo + castMargin, personaje.cpp).
+// Mas cerca, el rival queda detras del punto de salida y no le da: la IA aprendio a pegarse para sobrevivir
+constexpr float MIN_DISTANCE_BETWEEN_PLAYERS = 6.0f;
+
+// Si dos magos vivos estan mas cerca que eso, cada uno retrocede la mitad de lo que sobra
+void CombatSimulation::keepPlayersApart() {
+    for (size_t first = 0; first < m_players.size(); ++first) {
+        for (size_t second = first + 1; second < m_players.size(); ++second) {
+            Personaje& playerA = *m_players[first];
+            Personaje& playerB = *m_players[second];
+            const bool areBothAlive = playerA.getVida() > 0.0f && playerB.getVida() > 0.0f;
+            if (!areBothAlive) continue;
+
+            const glm::vec3 offset = playerB.getPosicion() - playerA.getPosicion();
+            glm::vec2 groundOffset(offset.x, offset.z);   // la altura no cuenta, como en keepPlayersInsideArena
+            const float distance = glm::length(groundOffset);
+            if (distance >= MIN_DISTANCE_BETWEEN_PLAYERS) continue;
+
+            const bool areOnSameSpot = distance < 0.0001f;
+            const glm::vec2 awayFromA = areOnSameSpot ? glm::vec2(1.0f, 0.0f) : groundOffset / distance;
+            const float halfOverlap = (MIN_DISTANCE_BETWEEN_PLAYERS - distance) * 0.5f;
+            const glm::vec3 push(awayFromA.x * halfOverlap, 0.0f, awayFromA.y * halfOverlap);
+            playerA.setPosicion(playerA.getPosicion() - push);
+            playerB.setPosicion(playerB.getPosicion() + push);
+        }
     }
 }
 
@@ -463,6 +492,7 @@ void CombatSimulation::step()
         player->update(SECONDS_PER_TICK);
     }
 
+    keepPlayersApart();            // antes que obstaculos y arena: esos limites mandan si chocan
     keepPlayersOutOfObstacles();
     keepPlayersInsideArena();
     updatePlayerVelocities(positionsBeforeMoving);

@@ -37,6 +37,7 @@ public:
 
     void StopMusic();
     void PauseMusic(bool pause);
+    void PauseSFX(bool pause);
     void SetVolume(AudioBus bus, float volume);
     float GetVolume(AudioBus bus) const;
 

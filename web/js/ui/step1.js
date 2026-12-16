@@ -1,8 +1,8 @@
 const COMBAT_MODES = [
-  { id: '1v1',           label: '1 vs 1',          desc: 'Duelo clásico' },
-  { id: '2v2',           label: '2 vs 2',          desc: 'Duelo por parejas' },
-  { id: '1vhorde',       label: '1 vs Horda',      desc: 'Un héroe contra N enemigos' },
-  { id: 'hordevshorde',  label: 'Horda vs Horda',  desc: 'Dos grupos enfrentados' },
+  { id: '1v1',           label: '1 vs 1',          desc: 'Duelo clásico',              ready: true },
+  { id: '2v2',           label: '2 vs 2',          desc: 'Duelo por parejas',          ready: false },
+  { id: '1vhorde',       label: '1 vs Horda',      desc: 'Un héroe contra N enemigos', ready: false },
+  { id: 'hordevshorde',  label: 'Horda vs Horda',  desc: 'Dos grupos enfrentados',     ready: false },
 ];
 
 function renderStep1() {
@@ -15,9 +15,9 @@ function renderStep1() {
     <div class="mode-grid">
       ${COMBAT_MODES.map(m => `
         <div class="mode-card ${State.combat.combatType === m.id ? 'selected' : ''}"
-             data-mode="${m.id}">
+             data-mode="${m.id}" ${m.ready ? '' : 'style="opacity:0.4;cursor:not-allowed"'}>
           <h3>${m.label}</h3>
-          <p>${m.desc}</p>
+          <p>${m.ready ? m.desc : 'En desarrollo'}</p>
         </div>
       `).join('')}
     </div>
@@ -30,6 +30,8 @@ function renderStep1() {
 
   root.querySelectorAll('.mode-card').forEach(card => {
     card.addEventListener('click', () => {
+      const isReady = COMBAT_MODES.find(m => m.id === card.dataset.mode).ready;
+      if (!isReady) return;
       State.combat.combatType = card.dataset.mode;
       renderStep1();
     });

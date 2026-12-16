@@ -257,6 +257,40 @@ static ModelId entityModel(const json& catalog, const std::string& key, const Mo
 	return models.find(key);
 }
 
+static std::string resolveSfxId(const std::string& spellName) 
+{
+	static const std::unordered_map<std::string, std::string> kMap = {
+		{ "fire_ball",          "fire_spell" },
+		{ "ice_lance",          "ice_spell" },
+		{ "earth_spike",        "earth_spell" },
+		{ "lightning_bolt",     "lightning_bolt" },
+		{ "water_jet",          "water_spell" },
+		{ "wind_blade",         "wind_spell" },
+		{ "dagger_barrage",     "dagger_throw" },
+		{ "arcane_ray",         "arcane_ray" },
+		{ "meteor",             "meteor" },
+		{ "bomb",               "bomb_throw" },
+		{ "zona_bomb",          "bomb_explosion" },
+		{ "poison_bomb",        "poison_bomb" },
+		{ "ice_shard",          "ice_shard" },
+		{ "chain_lightning",    "chain_lightning" },
+		{ "poison_cloud",       "poison_cloud" },
+		{ "flame_wall",         "flame_wall" },
+		{ "zona_fire_wall",     "fire_wall" },
+		{ "zona_frost_nova",    "frost_nova" },
+		{ "zona_thunder_storm", "thunder_storm" },
+		{ "zona_arcane_nova",   "arcane_nova" },
+		{ "zona_dragon_breath", "dragon_breath" },
+		{ "water_beam",         "water_beam" },
+		{ "zona_water_beam",    "water_beam" },
+		{ "zona_tornado",       "tornado" },
+		{ "arcane_shield",      "arcane_shield" },
+		{ "healing",            "healing" },
+		{ "self_heal",          "self_heal" }
+	};
+	auto it = kMap.find(spellName);
+	return (it != kMap.end()) ? it->second : "";
+}
 // Los hechizos con efecto propio los dibuja IceLanceVFX; drawObjects deja de pintar su modelo simple
 static void markSpellEffect(Entidad& entity, const std::string& spellName) {
 	entity.isIceLance = spellName == "ice_lance";
@@ -275,6 +309,7 @@ static void markSpellEffect(Entidad& entity, const std::string& spellName) {
 	entity.isArcaneNova = (spellName == "zona_arcane_nova" || spellName == "arcane_nova");
 	entity.isFrostNova = (spellName == "zona_frost_nova" || spellName == "frost_nova");
 	entity.isArcaneRay = spellName == "arcane_ray";
+	entity.sfxId = resolveSfxId(spellName);
 }
 
 FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::path& replayFile) {
@@ -418,7 +453,9 @@ FramesData generateCombat(const ModelLibrary& modelLib, const std::filesystem::p
 			entity.transform.scale = replayVector(definition->at("scale"));
 			const std::string& recordName = record.at(2).get_ref<const std::string&>();
 			const bool isSpellWithId = extra && !extra->contains("animation") && entity.id != INVALID_ENTITY;
-			const bool isZoneVfx = (recordName == "zona_fire_wall" || recordName == "zona_tornado" || recordName == "zona_thunder_storm" || recordName == "zona_dragon_breath" || recordName == "zona_arcane_nova" || recordName == "zona_frost_nova");
+			const bool isZoneVfx = (recordName.rfind("zona_", 0) == 0) ||
+    								recordName == "water_beam" || recordName == "arcane_shield" ||
+    								recordName == "healing" || recordName == "self_heal";
 			if (isSpellWithId || isZoneVfx) {
 				markSpellEffect(entity, recordName);
 				if (entity.isDragonBreath) {

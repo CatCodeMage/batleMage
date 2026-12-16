@@ -2,11 +2,28 @@ import http.server
 import socketserver
 import json
 import os
+import tkinter
+from tkinter import filedialog
 
 PORT = 8000
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_DIR = os.path.abspath(os.path.join(BASE_DIR, '..', 'db'))
 COMBAT_FILE = 'combat_1.json'
+PROJECT_DIR = os.path.abspath(os.path.join(BASE_DIR, '..'))
+MODELS_DIR = os.path.join(PROJECT_DIR, 'models')
+
+
+def pick_model_file():
+    # El navegador no da la ruta completa de un fichero, así que el explorador de Windows lo abre el servidor
+    window = tkinter.Tk()
+    window.withdraw()
+    window.attributes('-topmost', True)
+    chosen = filedialog.askopenfilename(title='Elige la red (.bin)', initialdir=MODELS_DIR,
+                                        filetypes=[('Red neuronal', '*.bin')], parent=window)
+    window.destroy()
+    if not chosen:
+        return None
+    return os.path.relpath(chosen, PROJECT_DIR).replace(os.sep, '/')   # como lo espera policyFile: models/...
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -14,6 +31,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
     def do_GET(self):
+        if self.path == '/pick-model':
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"path": pick_model_file()}).encode())
+            return
+
         if self.path.startswith('/data/'):
             relative_path = self.path[len('/data/'):]
             file_path = os.path.abspath(os.path.join(DB_DIR, relative_path))

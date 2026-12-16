@@ -17,38 +17,57 @@ namespace {
 
 	void collectSfxEventsFromReplay(const FramesData& frames, AudioMixer& mixer) {
 		std::unordered_set<int> seen;
+		std::unordered_map<std::string, double> lastSfxTime;
 		const double tick = 1.0 / frames.ticksPerSecond;
+		constexpr double MIN_SFX_INTERVAL = 0.6;
 
+		// 1. Hechizos y zonas en frames.combat
 		for (size_t f = 0; f < frames.combat.size(); ++f) {
+			const double now = f * tick;
 			for (const auto& e : frames.combat[f]) {
-				if (seen.count(e.id)) continue;
-				const char* id = nullptr;
-				if (e.isFireBall) {
-					id = "fire_spell";
-				}
-				else if (e.isIceLance) {
-					id = "ice_spell";
-				}
-				else if (e.isEarthSpike) {
-					id = "earth_spell";
-				}
-				else if (e.isLightningBolt) {
-					id = "lightning_bolt";
-				}
-				else if (e.isWaterBolt) {
-					id = "water_spell";
-				}
-				else if (e.isWindBlade) {
-					id = "wind_spell";
-				}
-				else if (e.isDaggerBarrage) {
-					id = "dagger_throw";
-				}
-				if (!id) {
+				const int audioEntityId = (e.id != INVALID_ENTITY) ? e.id : e.poolIndex;
+				if (e.sfxId.empty() || seen.count(audioEntityId)) continue;
+
+				auto it = lastSfxTime.find(e.sfxId);
+				if (it != lastSfxTime.end() && (now - it->second) < MIN_SFX_INTERVAL) {
+					seen.insert(audioEntityId);
 					continue;
 				}
-				mixer.addSfx({ id, e.transform.pos, f * tick });
-				seen.insert(e.id);
+
+				mixer.addSfx(SfxEvent{ e.sfxId, e.transform.pos, now });
+				seen.insert(audioEntityId);
+				lastSfxTime[e.sfxId] = now;
+			}
+		}
+
+		// 2. Explosiones de bombas en frames.impacts
+		for (const auto& imp : frames.impacts) {
+			if (imp.type == "bomb" || imp.type == "poison_bomb") {
+				mixer.addSfx(SfxEvent{ "bomb_explosion", imp.position, imp.startTick * tick });
+			}
+		}
+
+		// 3. Curaciones (healing y self_heal) en frames.particleFrames
+		std::unordered_set<uint32_t> healingStyleIds;
+		for (const auto& [styleId, style] : frames.particleStyles) {
+			if (style.material == "healing_cross" || style.material == "healing_aura") {
+				healingStyleIds.insert(styleId);
+			}
+		}
+
+		if (!healingStyleIds.empty()) {
+			for (size_t f = 0; f < frames.particleFrames.size(); ++f) {
+				const double now = f * tick;
+				for (const auto& burst : frames.particleFrames[f].bursts) {
+					if (!healingStyleIds.count(burst.styleId)) continue;
+
+					auto it = lastSfxTime.find("healing");
+					if (it == lastSfxTime.end() || (now - it->second) >= MIN_SFX_INTERVAL) {
+						mixer.addSfx(SfxEvent{ "healing", burst.position, now });
+						lastSfxTime["healing"] = now;
+					}
+					break;
+				}
 			}
 		}
 	}
@@ -85,6 +104,15 @@ std::vector<SceneLight> simulationData::setLights() {
 }
 
 void simulationData::init(GLFWwindow* window, const std::filesystem::path& replay) {
+	// Leer musica principal desde combat_1.json
+	if (std::ifstream f(dataPath("db/combat_1.json")); f.is_open()) {
+		nlohmann::json j;
+		f >> j;
+		if (j.contains("metadata") && j["metadata"].contains("music") && j["metadata"]["music"].is_string()) {
+			musicTrack = j["metadata"]["music"].get<std::string>();
+		}
+	}
+
 	std::ifstream replayStream(replay);
 	if (!replayStream) throw std::runtime_error("no se puede abrir " + replay.string());
 	const auto replayData = nlohmann::json::parse(replayStream);
@@ -98,9 +126,11 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 			if (model != record[3].end() && model->is_string()) combatants.insert(model->get<std::string>());
 		}
 	}
+	shadows.procesInit();
+	const std::string lightingFragment = makeLightingFragmentSource(shadows.shadowLimit());
 	textures.init();
 	if (!g_pruebaHechizosMode) {
-		skinnedRenderer.initialize();
+		skinnedRenderer.initialize(lightingFragment.c_str());
 	}
 	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures,
 		skinnedRenderer.maxBones(), g_pruebaHechizosMode, combatants);
@@ -110,10 +140,9 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 
 	lights = setLights();
 
-	program = setShaders();
+	program = setShaders(lightingFragment.c_str());
 	 
 	renderer.init(program);
-	shadows.procesInit();
 	keysInput.init(window);
 
 	framesInfo = generateCombat(libModel, replay, replayData);
@@ -150,10 +179,11 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 		loadMaterials(bm::particles::presets::HealingMaterials);
 		loadMaterials(bm::particles::presets::GroundMaterials);
 		loadMaterials(bm::particles::presets::AmbientMaterials);
-		particleModule.initialize(std::move(framesInfo.particleStyles), std::move(particleMaterials));
+		auto particleStylesCopy = framesInfo.particleStyles;
+		particleModule.initialize(std::move(particleStylesCopy), std::move(particleMaterials));
 	}
-	particleModule.setFrames(std::move(framesInfo.particleFrames), framesInfo.ticksPerSecond);
-
+	auto particleFramesCopy = framesInfo.particleFrames;
+	particleModule.setFrames(std::move(particleFramesCopy), framesInfo.ticksPerSecond);
 	visualInterface.init(window);
 
 	constexpr int FIRST_FRAME = 0;
@@ -282,7 +312,9 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 		mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);   // el vertex shader orienta los billboards por cada camara
 
 	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
-	shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
+	shadows.render(renderer.getLights(), [&](int lightIndex, GLint alphaMaskLocation) {
+		renderer.drawShadowGeometry(libMesh, libMaterial, lightIndex, alphaMaskLocation);
+	}, &skinnedRenderer);
 	prepareLightingPrograms();
 	particleModule.seek(framesInfo.frame);   // el tick fija el estado de las particulas, incluso en pausa; se pintan en cada vista
 
@@ -524,7 +556,7 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 	}
 
 	const double duration = double(framesInfo.combat.size()) / framesInfo.ticksPerSecond;
-	mixer.addMusic({ "main_theme", 0.0, duration, true });
+	mixer.addMusic({ musicTrack, 0.0, duration, true });
 
 	collectSfxEventsFromReplay(framesInfo, mixer);
 
@@ -567,7 +599,9 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 		iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, f,
 			mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);
 
-		shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
+		shadows.render(renderer.getLights(), [&](int lightIndex, GLint alphaMaskLocation) {
+			renderer.drawShadowGeometry(libMesh, libMaterial, lightIndex, alphaMaskLocation);
+		}, &skinnedRenderer);
 		prepareLightingPrograms();
 		particleModule.seek(f);
 

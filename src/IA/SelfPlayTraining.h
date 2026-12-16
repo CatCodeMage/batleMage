@@ -6,6 +6,9 @@
 #include <atomic>
 #include "RunRequest.h"
 
+// Ganar este porcentaje a la maquina de estados desbloquea la fase 2 (contra la reserva de rivales)
+constexpr float WIN_RATE_TO_UNLOCK_SELF_PLAY = 0.90f;
+
 struct SelfPlaySettings
 {
     int updates = 1000;

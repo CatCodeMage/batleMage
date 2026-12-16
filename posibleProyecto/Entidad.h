@@ -46,6 +46,7 @@ struct Entidad {
     float  coneAngleDeg = 0.0f;
     float  coneHeight   = 0.0f;
     int    poolIndex = -1;
+    std::string sfxId;
 };
 
 struct ImpactVFX {

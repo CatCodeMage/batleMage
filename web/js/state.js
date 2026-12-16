@@ -11,7 +11,6 @@ const State = {
     fog: 0,
   },
   ai: {
-    mode: 'simulate',
     training: null,
     wandEvolution: null,
   },
@@ -25,5 +24,5 @@ function resetState() {
   State.spawn  = { mode: 'auto', positions: {} };
   State.music  = null;
   State.environment = { pollen: false, leaves: false, fog: 0 };
-  State.ai     = { mode: 'simulate', training: null, wandEvolution: null };
+  State.ai     = { training: null, wandEvolution: null };
 }

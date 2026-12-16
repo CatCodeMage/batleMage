@@ -1,0 +1,3 @@
+update,trainingReward,winsVsStateMachine,drawsVsStateMachine,winsVsOldCopy,drawsVsOldCopy,secondsVsOldCopy,entropy
+25,-0.923413,0.47,0,,,,2.07409
+50,-0.850652,0.47,0,,,,2.05981
