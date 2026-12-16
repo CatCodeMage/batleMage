@@ -27,7 +27,11 @@
 #include <ctime>
 #include "IA/TrainingProgressScreen.h"
 #include <atomic>
-
+#include <exception>
+#include <optional>
+#include <thread>
+#include "UserInterface.h"
+#include <imgui.h>
 
 #ifdef BATTLEMAGE_TRAINING
 #include "IA/SelfPlayTraining.h"
@@ -47,9 +51,19 @@
 #include "IA/RunRequest.h"
 #include <tinyfiledialogs.h>
 
+// En portatiles con dos graficas, el driver lee estos simbolos del exe y elige la dedicada en vez de la integrada
+extern "C" {
+    __declspec(dllexport) unsigned long NvOptimusEnablement = 1;              // NVIDIA (vuestro caso)
+    __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;       // AMD dedicada, por si otro PC la tiene
+}
+
 int trainModelShowingProgress(GLFWwindow* window, const TrainingRequest& request);
 
 void prepareAndRecordCombat(GLFWwindow* window, RunRequest request);
+
+template <typename Simulation> void recordCombatKeepingWindowAlive(GLFWwindow* window, Simulation& simulation);
+
+void recordPlainCombat(GLFWwindow* window);
 
 // el que escribe la web: que hacer y con que magos
 constexpr const char* COMBAT_FILE = "db/combat_1.json";
@@ -81,9 +95,17 @@ void reportError(const std::string& message)
 }
 
 template <typename Simulation>
-void simulateCombatToReplay() {
+void simulateCombatToReplay(GLFWwindow* window) {
     Simulation simulation;
-    recordCombat(simulation);
+    recordCombatKeepingWindowAlive(window, simulation);
+}
+
+// Combate sin entrenar ni generar varitas: el modo prueba de hechizos usa otra simulacion
+void recordPlainCombat(GLFWwindow* window) {
+    if (g_pruebaHechizosMode)
+        simulateCombatToReplay<PruebaHechizos>(window);
+    else
+        simulateCombatToReplay<CombatSimulation>(window);
 }
 
 // Antes de abrir la ventana: si hay trabajo previo y esta configuracion no puede, avisa en vez de ensenar el combate viejo
@@ -104,6 +126,57 @@ void updateFrame(GLFWwindow* window) {
     glfwSwapBuffers(window);
     glfwPollEvents();
 } 
+
+// Sin esto la ventana se queda en blanco mientras se simula y parece colgada
+void drawRecordingCombatMessage() {
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::Begin("Cargando", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove);
+    constexpr float LOADING_TEXT_SIZE = 200.0f;
+    ImGui::PushFont(nullptr, LOADING_TEXT_SIZE);   // nullptr = la fuente actual, solo cambia el tamano
+    ImGui::Text("Simulando el combate...");
+    ImGui::PopFont();
+    ImGui::End();
+}
+
+// La simulacion no toca OpenGL (el entrenamiento ya la corre en hilos), asi que va aparte
+// y la ventana sigue atendiendo a Windows: si no, sale "No responde"
+template <typename Simulation>
+void recordCombatKeepingWindowAlive(GLFWwindow* window, Simulation& simulation)
+{
+    std::atomic<bool> isRecordingFinished = false;
+    std::exception_ptr recordingError;   // una excepcion que sale de un hilo cierra el programa
+    std::thread recordingThread([&]()
+        {
+            try
+            {
+                std::srand(COMBAT_SEED);   // en MSVC rand() guarda su estado por hilo
+                recordCombat(simulation);
+            }
+            catch (...)
+            {
+                recordingError = std::current_exception();
+            }
+            isRecordingFinished = true;
+        });
+
+    UserInterface loadingInterface;   // propia, como la del entrenamiento: la app normal crea la suya despues
+    loadingInterface.init(window);
+    while (!isRecordingFinished)   // aunque se cierre la ventana: el hilo no se puede abandonar sin join
+    {
+        glfwPollEvents();
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        loadingInterface.beginFrame(true);
+        drawRecordingCombatMessage();
+        loadingInterface.endFrame();
+        glfwSwapBuffers(window);
+    }
+    loadingInterface.destroy();
+
+    recordingThread.join();
+    if (recordingError)
+        std::rethrow_exception(recordingError);
+}
 
 constexpr float MAX_SECONDS_PER_SCREEN_FRAME = 0.25f;
 
@@ -297,7 +370,19 @@ void testObjLoader() {
     }
 }
 
-int createSimulation(const std::filesystem::path& replay, const RunRequest& request = RunRequest{}) {
+// Entrenar y generar varitas solo existen con LibTorch; si no hay nada de eso, se graba el combate tal cual
+void recordRequestedCombat(GLFWwindow* window, const RunRequest& request) {
+#ifdef BATTLEMAGE_TRAINING
+    if (request.hasWorkBeforeCombat()) {
+        prepareAndRecordCombat(window, request);
+        return;
+    }
+#endif
+    recordPlainCombat(window);
+}
+
+// Sin combate que grabar, la repeticion ya esta hecha (la prueba de ambiente la graba antes)
+int createSimulation(const std::filesystem::path& replay, const std::optional<RunRequest>& combatToRecord = std::nullopt) {
     GLFWwindow* window = createWindow();
 
     SystemInfo sysInfo; // Se tiene que hacer despues de createWindow, respetar orden
@@ -315,10 +400,8 @@ int createSimulation(const std::filesystem::path& replay, const RunRequest& requ
     glViewport(0, 0, sysInfo.getWidht(), sysInfo.getHeight());
 
     try {
-#ifdef BATTLEMAGE_TRAINING
-        if (request.hasWorkBeforeCombat())
-            prepareAndRecordCombat(window, request);
-#endif
+        if (combatToRecord)
+            recordRequestedCombat(window, *combatToRecord);
         buclePrincipaLTiempoReal(window, sysInfo, replay);
     }
     catch (const std::exception& ex) {
@@ -500,7 +583,7 @@ void prepareAndRecordCombat(GLFWwindow* window, RunRequest request)
             evolveWandsShowingProgress(window, evolution));
     }
 
-    recordCombat(simulation);
+    recordCombatKeepingWindowAlive(window, simulation);
 }
 #endif
 
@@ -529,14 +612,7 @@ int main(int argc, char* argv[])
         std::cout << "[Battle Mage] " << (request.hasTrainingMage ? "hay que entrenar un modelo nuevo" : "sin entrenamiento")
             << ", magos con varitas generadas por IA: " << request.wandEvolutions.size() << '\n';
         checkWorkBeforeCombatIsAvailable(request);
-        // Entrenar y generar varitas necesitan la ventana para ensenar el progreso: ese combate se graba en createSimulation
-        if (!request.hasWorkBeforeCombat())
-        {
-            if (g_pruebaHechizosMode)
-                simulateCombatToReplay<PruebaHechizos>();
-            else
-                simulateCombatToReplay<CombatSimulation>();
-        }
+        // Todos los combates se graban en createSimulation, con la ventana ya abierta para que no parezca colgado
     }
     catch (const std::exception& error)   // si no, un error en combat_X.json cierra el programa sin decir por que
     {
