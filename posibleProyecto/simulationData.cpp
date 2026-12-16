@@ -17,38 +17,57 @@ namespace {
 
 	void collectSfxEventsFromReplay(const FramesData& frames, AudioMixer& mixer) {
 		std::unordered_set<int> seen;
+		std::unordered_map<std::string, double> lastSfxTime;
 		const double tick = 1.0 / frames.ticksPerSecond;
+		constexpr double MIN_SFX_INTERVAL = 0.6;
 
+		// 1. Hechizos y zonas en frames.combat
 		for (size_t f = 0; f < frames.combat.size(); ++f) {
+			const double now = f * tick;
 			for (const auto& e : frames.combat[f]) {
-				if (seen.count(e.id)) continue;
-				const char* id = nullptr;
-				if (e.isFireBall) {
-					id = "fire_spell";
-				}
-				else if (e.isIceLance) {
-					id = "ice_spell";
-				}
-				else if (e.isEarthSpike) {
-					id = "earth_spell";
-				}
-				else if (e.isLightningBolt) {
-					id = "lightning_bolt";
-				}
-				else if (e.isWaterBolt) {
-					id = "water_spell";
-				}
-				else if (e.isWindBlade) {
-					id = "wind_spell";
-				}
-				else if (e.isDaggerBarrage) {
-					id = "dagger_throw";
-				}
-				if (!id) {
+				const int audioEntityId = (e.id != INVALID_ENTITY) ? e.id : e.poolIndex;
+				if (e.sfxId.empty() || seen.count(audioEntityId)) continue;
+
+				auto it = lastSfxTime.find(e.sfxId);
+				if (it != lastSfxTime.end() && (now - it->second) < MIN_SFX_INTERVAL) {
+					seen.insert(audioEntityId);
 					continue;
 				}
-				mixer.addSfx({ id, e.transform.pos, f * tick });
-				seen.insert(e.id);
+
+				mixer.addSfx(SfxEvent{ e.sfxId, e.transform.pos, now });
+				seen.insert(audioEntityId);
+				lastSfxTime[e.sfxId] = now;
+			}
+		}
+
+		// 2. Explosiones de bombas en frames.impacts
+		for (const auto& imp : frames.impacts) {
+			if (imp.type == "bomb" || imp.type == "poison_bomb") {
+				mixer.addSfx(SfxEvent{ "bomb_explosion", imp.position, imp.startTick * tick });
+			}
+		}
+
+		// 3. Curaciones (healing y self_heal) en frames.particleFrames
+		std::unordered_set<uint32_t> healingStyleIds;
+		for (const auto& [styleId, style] : frames.particleStyles) {
+			if (style.material == "healing_cross" || style.material == "healing_aura") {
+				healingStyleIds.insert(styleId);
+			}
+		}
+
+		if (!healingStyleIds.empty()) {
+			for (size_t f = 0; f < frames.particleFrames.size(); ++f) {
+				const double now = f * tick;
+				for (const auto& burst : frames.particleFrames[f].bursts) {
+					if (!healingStyleIds.count(burst.styleId)) continue;
+
+					auto it = lastSfxTime.find("healing");
+					if (it == lastSfxTime.end() || (now - it->second) >= MIN_SFX_INTERVAL) {
+						mixer.addSfx(SfxEvent{ "healing", burst.position, now });
+						lastSfxTime["healing"] = now;
+					}
+					break;
+				}
 			}
 		}
 	}
@@ -159,10 +178,11 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 		loadMaterials(bm::particles::presets::HealingMaterials);
 		loadMaterials(bm::particles::presets::GroundMaterials);
 		loadMaterials(bm::particles::presets::AmbientMaterials);
-		particleModule.initialize(std::move(framesInfo.particleStyles), std::move(particleMaterials));
+		auto particleStylesCopy = framesInfo.particleStyles;
+		particleModule.initialize(std::move(particleStylesCopy), std::move(particleMaterials));
 	}
-	particleModule.setFrames(std::move(framesInfo.particleFrames), framesInfo.ticksPerSecond);
-
+	auto particleFramesCopy = framesInfo.particleFrames;
+	particleModule.setFrames(std::move(particleFramesCopy), framesInfo.ticksPerSecond);
 	visualInterface.init(window);
 
 	constexpr int FIRST_FRAME = 0;

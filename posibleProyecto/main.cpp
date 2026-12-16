@@ -109,7 +109,15 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo, const std
     simulationData simData;
     simData.init(window, replay);
 
+    std::unordered_set<uint32_t> healingStyleIds;
+    for (const auto& [styleId, style] : simData.framesInfo.particleStyles) {
+        if (style.material == "healing_cross" || style.material == "healing_aura") {
+            healingStyleIds.insert(styleId);
+        }
+    }
     std::unordered_set<int> sonidosDisparados;
+    std::unordered_set<size_t> impactosDisparados;
+    std::unordered_map<std::string, double> ultimoTiempoSfx;
     AudioManager audio;
     if (audio.Init())
     {
@@ -137,26 +145,55 @@ void buclePrincipaLTiempoReal(GLFWwindow* window, SystemInfo& sysInfo, const std
             simData.framesInfo.frame = 0;
             combatEnded = true;
             sonidosDisparados.clear();
+            impactosDisparados.clear();
+            ultimoTiempoSfx.clear();
         }
         if (simData.framesInfo.frame < prevFrame) {
             sonidosDisparados.clear();
+            impactosDisparados.clear();
+            ultimoTiempoSfx.clear();
         }
         prevFrame = simData.framesInfo.frame;
 
+        const double tiempoActual = simData.framesInfo.frame * secondsPerCombatFrame;
+        constexpr double MIN_INTERVALO_SFX = 0.6;
+
         const auto& entidadesFrame = simData.framesInfo.combat[simData.framesInfo.frame];
         for (const auto& e : entidadesFrame) {
-            if (sonidosDisparados.count(e.id)) continue;
-            const char* sfxId = nullptr;
-            if (e.isFireBall)           sfxId = "fire_spell";
-            else if (e.isIceLance)      sfxId = "ice_spell";
-            else if (e.isEarthSpike)    sfxId = "earth_spell";
-            else if (e.isLightningBolt) sfxId = "lightning_bolt";
-            else if (e.isWaterBolt)     sfxId = "water_spell";
-            else if (e.isWindBlade)     sfxId = "wind_spell";
-            else if (e.isDaggerBarrage) sfxId = "dagger_throw";
-            if (sfxId != nullptr) {
-                audio.PlaySFX3D(sfxId, e.transform.pos);
-                sonidosDisparados.insert(e.id);
+            const int audioEntityId = (e.id != INVALID_ENTITY) ? e.id : e.poolIndex;
+            if (e.sfxId.empty() || sonidosDisparados.count(audioEntityId)) continue;
+
+            auto it = ultimoTiempoSfx.find(e.sfxId);
+            if (it != ultimoTiempoSfx.end() && (tiempoActual - it->second) < MIN_INTERVALO_SFX) {
+                sonidosDisparados.insert(audioEntityId);
+                continue;
+            }
+
+            audio.PlaySFX3D(e.sfxId, e.transform.pos);
+            sonidosDisparados.insert(audioEntityId);
+            ultimoTiempoSfx[e.sfxId] = tiempoActual;
+        }
+        const auto& impactos = simData.framesInfo.impacts;
+        for (size_t i = 0; i < impactos.size(); ++i) {
+            if (impactosDisparados.count(i)) continue;
+            const auto& imp = impactos[i];
+            if (imp.startTick <= simData.framesInfo.frame &&
+                (imp.type == "bomb")) {
+                audio.PlaySFX3D("bomb_explosion", imp.position);
+                impactosDisparados.insert(i);
+            }
+        }
+        const size_t frameIdx = static_cast<size_t>(simData.framesInfo.frame);
+        if (!healingStyleIds.empty() && frameIdx < simData.framesInfo.particleFrames.size()) {
+            for (const auto& burst : simData.framesInfo.particleFrames[frameIdx].bursts) {
+                if (!healingStyleIds.count(burst.styleId)) continue;
+
+                auto it = ultimoTiempoSfx.find("healing");
+                if (it == ultimoTiempoSfx.end() || (tiempoActual - it->second) >= MIN_INTERVALO_SFX) {
+                    audio.PlaySFX3D("healing", burst.position);
+                    ultimoTiempoSfx["healing"] = tiempoActual;
+                }
+                break;
             }
         }
         simData.procesMainBodyLoopRealTime(window, sysInfo);

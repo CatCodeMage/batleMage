@@ -156,7 +156,7 @@
         "id": "arcane_nova",
         "path": "assets/audio/sfx/arcane_nova.wav",
         "preload": true,
-        "volume": 0.90
+        "volume": 0.80
       },
       {
         "id": "fire_wall",
@@ -178,7 +178,7 @@
       },
       {
         "id": "water_beam",
-        "path": "assets/audio/sfx/water_beam.wav",
+        "path": "assets/audio/sfx/water beam.wav",
         "preload": true,
         "volume": 0.85
       },
@@ -198,13 +198,13 @@
         "id": "healing",
         "path": "assets/audio/sfx/curarse.wav",
         "preload": true,
-        "volume": 0.85
+        "volume": 0.95
       },
       {
         "id": "self_heal",
         "path": "assets/audio/sfx/curarse.wav",
         "preload": true,
-        "volume": 0.85
+        "volume": 0.95
       }
     ]
   }
