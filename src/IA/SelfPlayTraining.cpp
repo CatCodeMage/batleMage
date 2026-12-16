@@ -87,61 +87,137 @@ SelfPlaySettings selfPlaySettingsFor(const TrainingRequest& request)
     return settings;
 }
 
-int trainBySelfPlay(const SelfPlaySettings& settings, const TrainingSettings& environmentSettings,
+int trainBySelfPlay(const SelfPlaySettings& settings,
+    const TrainingSettings& environmentSettings,
     const std::atomic<bool>& stopRequested)
 {
     std::filesystem::create_directories(settings.outputFolder);
-    // antes de entrenar: si se para, la red ya lo tiene al lado
-    writePolicyInfo(settings.outputFolder, environmentSettings);   
+    writePolicyInfo(settings.outputFolder, environmentSettings);
 
-    const std::filesystem::path currentWeights = settings.outputFolder / "current.bin";
-    const std::filesystem::path logFile = settings.outputFolder / "training_log.csv";
+    const std::filesystem::path currentWeights =
+        settings.outputFolder / "current.bin";
+
+    const std::filesystem::path logFile =
+        settings.outputFolder / "training_log.csv";
+
+    // Fase 1: superar el 90% contra la maquina de estados.
+    // Fase 2: entrenar contra la reserva de rivales.
+    constexpr float REQUIRED_WIN_RATE = 0.90f;
+    bool hasUnlockedSelfPlay = false;
 
     RivalPool rivals(RivalMix{}, settings.maxCopies);
-    auto createEnvironment = [&]() { return std::make_unique<TrainingEnvironment>(environmentSettings, &rivals); };
-    PolicyTrainer trainer(createEnvironment, settings.hiddenLayers, settings.trainer, currentWeights);
+
+    auto createEnvironment = [&]()
+        {
+            const RivalPool* activeRivals =
+                hasUnlockedSelfPlay ? &rivals : nullptr;
+
+            return std::make_unique<TrainingEnvironment>(
+                environmentSettings, activeRivals);
+        };
+
+    PolicyTrainer trainer(
+        createEnvironment,
+        settings.hiddenLayers,
+        settings.trainer,
+        currentWeights);
+
     rivals.setCurrentPolicy(trainer.getPlayingPolicy());
 
     std::ofstream log(logFile);
+
     if (!log)
-        throw std::runtime_error("no se puede escribir " + logFile.string());
+        throw std::runtime_error(
+            "no se puede escribir " + logFile.string());
+
     writeLogHeader(log);
 
-    std::vector<PolicyPointer> snapshots;   // todas, para la evaluacion; en la reserva solo las maxCopies ultimas
+    std::vector<PolicyPointer> snapshots;
     std::mt19937 random(settings.seed);
+
     float rewardSinceLastEvaluation = 0.0f;
     int updatesDone = 0;
+
+    std::cout << "[IA] Fase 1: entrenamiento exclusivo "
+        << "contra la maquina de estados.\n";
+
     for (int update = 1; update <= settings.updates; ++update)
     {
-        if (stopRequested) break;   // entre actualizaciones, para no dejar current.bin a medias
+        if (stopRequested)
+            break;
 
+        // Entrenamiento con los rivales de la fase actual.
         rewardSinceLastEvaluation += trainer.trainOneBatch(random);
-        rivals.setCurrentPolicy(trainer.getPlayingPolicy());   // el rival "actual" juega con los pesos recien actualizados
 
+        rivals.setCurrentPolicy(trainer.getPlayingPolicy());
+
+        // Guardamos copias durante ambas fases.
         if (update % settings.snapshotEvery == 0)
         {
-            saveSnapshotFile(currentWeights, settings.outputFolder, update);
-            snapshots.push_back(trainer.getPlayingPolicy());   // ya no cambia: la siguiente exportacion crea otra red
+            saveSnapshotFile(
+                currentWeights, settings.outputFolder, update);
+
+            snapshots.push_back(trainer.getPlayingPolicy());
             rivals.addCopy(snapshots.back());
         }
 
+        // La evaluacion se mantiene igual en ambas fases.
         if (update % settings.evaluateEvery == 0)
         {
-            const PolicyWeights& policy = *trainer.getPlayingPolicy();
-            const float trainingReward = rewardSinceLastEvaluation / settings.evaluateEvery;
+            const PolicyWeights& policy =
+                *trainer.getPlayingPolicy();
+
+            const float trainingReward =
+                rewardSinceLastEvaluation / settings.evaluateEvery;
+
+            // Evaluar siempre contra la maquina de estados.
             const EvaluationResult vsStateMachine =
-                evaluatePolicy(policy, environmentSettings, nullptr, settings.evaluationEpisodes, EVALUATION_SEED);
+                evaluatePolicy(
+                    policy,
+                    environmentSettings,
+                    nullptr,
+                    settings.evaluationEpisodes,
+                    EVALUATION_SEED);
 
+            // Evaluar contra una copia anterior cuando exista.
             std::optional<EvaluationResult> vsOldCopy;
-            if (const PolicyPointer oldCopy = oldCopyFor(update, snapshots, settings))
-                vsOldCopy = evaluateAgainstCopy(policy, environmentSettings, oldCopy, settings.evaluationEpisodes);
 
-            writeLogLine(log, update, trainingReward, vsStateMachine, vsOldCopy);
-            printProgress(update, trainingReward, vsStateMachine, vsOldCopy);
+            if (const PolicyPointer oldCopy =
+                oldCopyFor(update, snapshots, settings))
+            {
+                vsOldCopy = evaluateAgainstCopy(
+                    policy,
+                    environmentSettings,
+                    oldCopy,
+                    settings.evaluationEpisodes);
+            }
+
+            writeLogLine(
+                log, update, trainingReward,
+                vsStateMachine, vsOldCopy);
+
+            printProgress(
+                update, trainingReward,
+                vsStateMachine, vsOldCopy);
+
+            // Desbloquear el autoentrenamiento una sola vez.
+            if (!hasUnlockedSelfPlay &&
+                vsStateMachine.winFraction >= REQUIRED_WIN_RATE)
+            {
+                hasUnlockedSelfPlay = true;
+
+                std::cout << "[IA] Fase 2 desbloqueada en la "
+                    << "actualizacion " << update
+                    << " con un "
+                    << vsStateMachine.winFraction * 100.0f
+                    << "% de victorias.\n";
+            }
+
             rewardSinceLastEvaluation = 0.0f;
         }
 
         updatesDone = update;
     }
+
     return updatesDone;
 }

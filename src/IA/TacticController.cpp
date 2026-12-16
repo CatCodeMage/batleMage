@@ -121,15 +121,20 @@ void TacticController::switchWandOnce(Personaje& player)
         player.cambiarVarita((player.getIndiceVaritaActual() + 1) % wandCount);
 }
 
-// Hacia donde estara el rival cuando llegue el hechizo, como calcularDireccionAnticipada de la maquina de estados
+// Mas alla de la siguiente decision (asumiendo que es 0,5 s) el rival puede cambiar de rumbo: adelantarse mas manda la bala
+// lejisimos cuando el hechizo es lento, madre mia el bug xD, al ultimo momento detectado
+constexpr float MAX_LEAD_SECONDS = 0.5f;
+
+// Hacia donde estara el rival cuando llegue el hechizo, como calcularDireccionAnticipada del rival
 glm::vec3 TacticController::anticipatedAim(const Personaje& player, const Personaje& rival, float spellSpeed) const
 {
     const glm::vec3 towardRival = onGround(rival.getPosicion() - player.getPosicion());
     if (spellSpeed <= 0.0f)
         return directionOrZero(towardRival);
     const float flightSeconds = glm::length(towardRival) / spellSpeed;
+    const float leadSeconds = std::min(flightSeconds, MAX_LEAD_SECONDS);
     const glm::vec3 rivalVelocity = onGround(m_simulation.getPlayerVelocity(rivalIndex()));
-    return directionOrZero(towardRival + rivalVelocity * flightSeconds);
+    return directionOrZero(towardRival + rivalVelocity * leadSeconds);
 }
 
 // El escondite mas cercano al que se puede llegar. Fuera de la arena tambien hay obstaculos (columnas,

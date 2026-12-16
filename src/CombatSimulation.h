@@ -136,6 +136,7 @@ private:
     void readMapLimits(const std::filesystem::path& mapFile);
     void loadObstacles(const std::filesystem::path& mapFile, const std::filesystem::path& assetsFile);
     void keepPlayersInsideArena();
+    void keepPlayersApart();
     void keepPlayersOutOfObstacles();
 
     void replaceController(size_t playerIndex, std::unique_ptr<ControladorPersonaje> controller);

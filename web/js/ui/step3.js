@@ -68,11 +68,10 @@ function buildCharacterBlock(team, charIdx, char) {
     const notice = document.createElement('div');
     notice.className = 'ai-notice';
     notice.innerHTML = `
-      <p>La IA elegirá las varitas y los hechizos de <strong>${char.playerType}</strong> automáticamente.</p>
-      <p><small>Podrás revisar la configuración final en el paso 5.</small></p>
+      <p>La IA sustituirá las cartas de la primera varita de <strong>${char.playerType}</strong> por las que evolucione.</p>
+      <p><small>La varita sigue haciendo falta: la red entrena con ella y de ella salen el maná, la recarga y la capacidad.</small></p>
     `;
     div.appendChild(notice);
-    return div;
   }
 
  const wandConfig = document.createElement('div');
@@ -366,8 +365,6 @@ function moveSpell(char, fromWand, fromSlot, toWand, toSlot) {
 function validateStep3() {
   for (const team of ['A', 'B']) {
     for (const char of State.teams[team]) {
-      if (char.aiWands) continue; 
-
       if (char.wands.length === 0) {
         alert(`${char.playerType} (Equipo ${team}) no tiene ninguna varita.`);
         return false;

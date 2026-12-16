@@ -10,6 +10,45 @@ namespace
     // El entrenamiento escribe una linea cada 25 actualizaciones (decenas de segundos): releer mas a menudo no aporta
     constexpr double SECONDS_BETWEEN_LOG_READS = 2.0;
 
+    // La fuente por defecto de ImGui (13 px) no se lee de lejos; 1.93 escala la fuente sin que se vea borrosa
+    constexpr float PROGRESS_FONT_SIZE = 50.0f;
+    const ImVec2 PROGRESS_WINDOW_SIZE(900.0f, 320.0f);
+
+    void beginProgressWindow(const char* title)
+    {
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+
+        ImGui::PushFont(nullptr, PROGRESS_FONT_SIZE);
+
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        ImGui::SetNextWindowSize(viewport->WorkSize);
+        ImGui::SetNextWindowViewport(viewport->ID);
+
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoDocking |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoResize |
+            ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoSavedSettings;
+
+        ImGui::Begin(title, nullptr, flags);
+    }
+
+    void endProgressWindow()
+    {
+        ImGui::End();
+        ImGui::PopFont();
+    }
+
+    // El texto dentro de la barra se lee mal: la barra ocupa lo que queda y la cuenta va a su derecha
+    void drawProgressBarWithCount(float fractionDone, const std::string& countText)
+    {
+        const float countWidth = ImGui::CalcTextSize(countText.c_str()).x + ImGui::GetStyle().ItemSpacing.x;
+        ImGui::ProgressBar(fractionDone, ImVec2(-countWidth, 0.0f), "");
+        ImGui::SameLine();
+        ImGui::Text("%s", countText.c_str());
+    }
+
     void drawLastEvaluation(const TrainingLogRow& lastRow)
     {
         ImGui::Text("Gana a la maquina de estados: %.0f %%", 100.0f * lastRow.winsVsStateMachine);
@@ -32,14 +71,14 @@ namespace
         const float fractionDone = static_cast<float>(updatesDone) / static_cast<float>(totalUpdates);
         const std::string progressText = std::to_string(updatesDone) + " / " + std::to_string(totalUpdates) + " actualizaciones";
 
-        ImGui::Begin("Entrenamiento");
-        ImGui::ProgressBar(fractionDone, ImVec2(-1.0f, 0.0f), progressText.c_str());
+        beginProgressWindow("Entrenamiento");
+        drawProgressBarWithCount(fractionDone, progressText);
         if (rows.empty())
             ImGui::Text("Esperando la primera evaluacion (cada 25 actualizaciones)...");
         else
             drawLastEvaluation(rows.back());
         drawStopButton(stopRequested, "Parando: acaba la actualizacion en curso y guarda la red...");
-        ImGui::End();
+        endProgressWindow();
     }
 
     void drawWandEvolutionPanel(const std::string& playerName, int generationsDone, int totalGenerations,
@@ -48,11 +87,11 @@ namespace
         const float fractionDone = static_cast<float>(generationsDone) / static_cast<float>(totalGenerations);
         const std::string progressText = std::to_string(generationsDone) + " / " + std::to_string(totalGenerations) + " generaciones";
 
-        ImGui::Begin("Generar varitas con IA");
+        beginProgressWindow("Generar varitas con IA");
         ImGui::Text("Mago: %s", playerName.c_str());
-        ImGui::ProgressBar(fractionDone, ImVec2(-1.0f, 0.0f), progressText.c_str());
+        drawProgressBarWithCount(fractionDone, progressText);
         drawStopButton(stopRequested, "Parando: acaba la generacion en curso y se queda con las 4 mejores varitas...");
-        ImGui::End();
+        endProgressWindow();
     }
 
     // Dibuja con drawPanel hasta que el otro hilo acaba o se cierra la ventana (y entonces pide parar)
