@@ -1169,12 +1169,20 @@ void IceLanceVFX::submitFlightAndTrails(
         bodyTransform.rot.z = std::fmod(age * LANCE_SPIN_RAD, GX_TAU);
 
         const float seedFrac = gx_hash11(static_cast<float>(e.poolIndex >= 0 ? e.poolIndex * 19 + 7 : 17));
+        // Luz puntual fria que acompana al Ice Lance en vuelo
+        const int shadowLight = renderer.submitLight({
+            e.transform.pos,
+            4.5f,
+            ICE_LIGHT_COLOR,
+            1.25f * grow
+        });
+
         renderer.submit(
             m_lanceBodyMesh,
             m_whiteMaterial,
             bodyTransform.toMatrix(),
             glm::vec4(0.75f, seedFrac, 1.0f, 1.0f),
-            KIND_ICE_CRYSTAL
+            KIND_ICE_CRYSTAL, true, shadowLight
         );
 
         // Nucleo cristalino interior rotado 30 grados para mayor riqueza visual
@@ -1186,16 +1194,8 @@ void IceLanceVFX::submitFlightAndTrails(
             m_whiteMaterial,
             coreTransform.toMatrix(),
             glm::vec4(0.95f, gx_fract(seedFrac + 0.37f), 1.0f, 1.0f),
-            KIND_ICE_CRYSTAL
+            KIND_ICE_CRYSTAL, true, shadowLight
         );
-
-        // Luz puntual fria que acompana al Ice Lance en vuelo
-        renderer.submitLight({
-            e.transform.pos,
-            4.5f,
-            ICE_LIGHT_COLOR,
-            1.25f * grow
-        });
     }
 
     // 2. Estela de vuelo: sigue la trayectoria REAL (lineal, parabolica o con rebotes)
@@ -1363,7 +1363,7 @@ void IceLanceVFX::submitSingleImpact(
             m_whiteMaterial,
             frostModel,
             glm::vec4(fill, frostRand, 1.0f, frostOpacity * fade),
-            KIND_FROST_PATCH
+            KIND_FROST_PATCH, false
         );
     }
 
@@ -1632,7 +1632,7 @@ void IceLanceVFX::submitLegacyFireRelease(
                     m_whiteMaterial,
                     ringModel,
                     glm::vec4(ringRad, gx_hash11(seedSalt + 5.0f), 0.85f, (1.0f - u) * 0.95f),
-                    KIND_FIRE_DECAL
+                    KIND_FIRE_DECAL, false
                 );
             }
 
@@ -1769,7 +1769,7 @@ void IceLanceVFX::submitFireFlight(
             m_whiteMaterial,
             orbTransform.toMatrix(),
             glm::vec4(1.0f, age * 2.2f, 0.4f, 0.96f),
-            KIND_FIRE_ORB
+            KIND_FIRE_ORB, false
         );
 
         // Capa exterior envolvente del Orb para darle volumen de plasma ardiente
@@ -1779,7 +1779,7 @@ void IceLanceVFX::submitFireFlight(
             m_whiteTexture,
             orbTransform.toMatrix(),
             glm::vec4(1.0f, age * 2.2f + 1.7f, 0.2f, 0.68f),
-            KIND_FIRE_ORB
+            KIND_FIRE_ORB, false
         );
 
         // 2.3 CoreFlames (amount = 8, lifetime = 0.25 s en bucle continuo alrededor del nucleo)
@@ -1989,7 +1989,7 @@ void IceLanceVFX::submitFireImpact(
                 m_whiteMaterial,
                 scorchModel,
                 glm::vec4(hotCore, randSeed, 0.10f, 0.88f * fade),
-                KIND_FIRE_DECAL
+                KIND_FIRE_DECAL, false
             );
         }
 
@@ -2010,7 +2010,7 @@ void IceLanceVFX::submitFireImpact(
                 m_whiteMaterial,
                 glowModel,
                 glm::vec4(grow, randSeed, 0.45f, fade * 0.90f),
-                KIND_FIRE_DECAL
+                KIND_FIRE_DECAL, false
             );
         }
     }
@@ -2034,7 +2034,7 @@ void IceLanceVFX::submitFireImpact(
             m_whiteMaterial,
             ringModel,
             glm::vec4(ringRad, randSeed, 0.85f, fade),
-            KIND_FIRE_DECAL
+            KIND_FIRE_DECAL, false
         );
     }
 
@@ -2251,7 +2251,7 @@ void IceLanceVFX::submitLightningCastAndFlight(
                     m_whiteMaterial,
                     ringModel,
                     glm::vec4(ringRad, gx_hash11(seedSalt + 3.0f), 0.85f, (1.0f - u) * 0.90f),
-                    KIND_FIRE_DECAL
+                    KIND_FIRE_DECAL, false
                 );
             }
 
@@ -2339,7 +2339,7 @@ void IceLanceVFX::submitLightningCastAndFlight(
             m_whiteMaterial,
             orbTransform.toMatrix(),
             glm::vec4(0.55f, age * 3.0f, 0.95f, 0.95f),
-            KIND_FIRE_ORB
+            KIND_FIRE_ORB, false
         );
 
         // 2.3 5 Arcs radiales alrededor del nucleo (flicker_rate = 18.0, duty = 0.55)
@@ -2493,7 +2493,7 @@ void IceLanceVFX::submitLightningImpact(
                 m_whiteMaterial,
                 scModel,
                 glm::vec4(1.0f - gx_smoothstep(0.0f, 0.35f, age), randSeed, 0.10f, 0.85f * fade),
-                KIND_FIRE_DECAL
+                KIND_FIRE_DECAL, false
             );
         }
 
@@ -2513,7 +2513,7 @@ void IceLanceVFX::submitLightningImpact(
                 m_whiteMaterial,
                 burnModel,
                 glm::vec4(grow, randSeed, 0.45f, fade * 0.75f),
-                KIND_FIRE_DECAL
+                KIND_FIRE_DECAL, false
             );
         }
     }
@@ -2536,7 +2536,7 @@ void IceLanceVFX::submitLightningImpact(
             m_whiteMaterial,
             ringModel,
             glm::vec4(ringRad, randSeed, 0.85f, fade),
-            KIND_FIRE_DECAL
+            KIND_FIRE_DECAL, false
         );
     }
 
@@ -2569,7 +2569,7 @@ void IceLanceVFX::submitLightningImpact(
             m_whiteMaterial,
             shockT.toMatrix(),
             glm::vec4(0.55f, age * 3.0f, 0.95f, (1.0f - gx_smoothstep(0.4f, 1.0f, u)) * 0.75f),
-            KIND_FIRE_ORB
+            KIND_FIRE_ORB, false
         );
     }
 
@@ -2721,6 +2721,14 @@ void IceLanceVFX::submitEarthCastAndFlight(
         const glm::vec3 pos = e.transform.pos;
         const float age = static_cast<float>(e.animationAge >= 0.0 ? e.animationAge : timeSeconds);
 
+        // Luz calida sutil acompaniando a la roca
+        const int shadowLight = renderer.submitLight({
+            pos,
+            3.5f,
+            EARTH_LIGHT_COLOR,
+            1.1f
+        });
+
         // Roca principal (rock.obj) con rotacion angular_velocity = 360 deg/s
         Transform rockT;
         rockT.pos = pos;
@@ -2733,16 +2741,8 @@ void IceLanceVFX::submitEarthCastAndFlight(
             m_whiteMaterial,
             rockT.toMatrix(),
             glm::vec4(0.42f, 0.34f, 0.28f, 1.0f),
-            0
+            0, true, shadowLight
         );
-
-        // Luz calida sutil acompaniando a la roca
-        renderer.submitLight({
-            pos,
-            3.5f,
-            EARTH_LIGHT_COLOR,
-            1.1f
-        });
     }
 
     // =========================================================================
@@ -2999,7 +2999,7 @@ void IceLanceVFX::submitWindCastAndFlight(
                 m_whiteMaterial,
                 castSwirlMat,
                 glm::vec4(0.82f, 0.96f, 0.92f, 0.72f * castFade),
-                KIND_WIND_DECAL
+                KIND_WIND_DECAL, false
             );
 
             // Líneas curvas de viento convergiendo
@@ -3035,7 +3035,7 @@ void IceLanceVFX::submitWindCastAndFlight(
             m_whiteMaterial,
             coreOrbMat,
             glm::vec4(0.87f, 0.97f, 0.93f, 0.88f),
-            KIND_WIND_ORB
+            KIND_WIND_ORB, false
         );
 
         // 2.2 Capa exterior translúcida de aire giratorio
@@ -3047,7 +3047,7 @@ void IceLanceVFX::submitWindCastAndFlight(
             m_whiteMaterial,
             outerOrbMat,
             glm::vec4(0.95f, 1.00f, 0.98f, 0.42f),
-            KIND_WIND_ORB
+            KIND_WIND_ORB, false
         );
 
         // 2.3 Corrientes curvas / espirales rodeando el orbe
@@ -3172,7 +3172,7 @@ void IceLanceVFX::submitWindImpact(
             m_whiteMaterial,
             decalMat,
             glm::vec4(0.15f + progress * 0.78f, gx_fract(seed * 0.13f), 0.0f, 0.85f * ringFade * alphaMult),
-            KIND_WIND_DECAL
+            KIND_WIND_DECAL, false
         );
     }
 
@@ -3189,7 +3189,7 @@ void IceLanceVFX::submitWindImpact(
             m_whiteMaterial,
             shellMat,
             glm::vec4(0.90f, 0.98f, 0.95f, 0.72f * shellFade * alphaMult),
-            KIND_WIND_ORB
+            KIND_WIND_ORB, false
         );
     }
 
@@ -3308,7 +3308,7 @@ void IceLanceVFX::submitWaterCastAndFlight(
                 m_whiteMaterial,
                 castRingMat,
                 glm::vec4(0.55f, 0.88f, 0.98f, 0.68f * castFade),
-                KIND_WATER_MIST
+                KIND_WATER_MIST, false
             );
 
             const glm::vec3 upHint = (std::abs(vel.y) > 0.9f) ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
@@ -3342,7 +3342,7 @@ void IceLanceVFX::submitWaterCastAndFlight(
             m_whiteMaterial,
             coreMat,
             glm::vec4(0.78f, 0.94f, 1.00f, 0.92f),
-            KIND_WATER_ORB
+            KIND_WATER_ORB, false
         );
 
         glm::mat4 outerMat = glm::translate(glm::mat4(1.0f), pos);
@@ -3353,7 +3353,7 @@ void IceLanceVFX::submitWaterCastAndFlight(
             m_whiteMaterial,
             outerMat,
             glm::vec4(0.85f, 0.96f, 1.00f, 0.48f),
-            KIND_WATER_ORB
+            KIND_WATER_ORB, false
         );
 
         // ------------------------------------------------------------------
@@ -3468,7 +3468,7 @@ void IceLanceVFX::submitWaterImpact(
             m_whiteMaterial,
             decalMat,
             glm::vec4(0.68f, 0.92f, 0.98f, 0.75f * ringFade * alphaMult),
-            KIND_WATER_MIST
+            KIND_WATER_MIST, false
         );
     }
 
@@ -3735,7 +3735,7 @@ void IceLanceVFX::submitDaggerImpact(
             m_whiteMaterial,
             decalMat,
             glm::vec4(0.15f + progress * 0.78f, gx_fract(seed * 0.13f), 0.0f, 0.72f * ringFade * alphaMult),
-            KIND_WIND_DECAL
+            KIND_WIND_DECAL, false
         );
     }
 
@@ -3972,7 +3972,7 @@ void IceLanceVFX::submitBombImpact(
             m_whiteMaterial,
             coreMat,
             glm::vec4(1.0f, 0.52f * (1.0f - eU * 0.6f), 0.12f, 0.90f * fade * alphaMult),
-            KIND_FIRE_ORB
+            KIND_FIRE_ORB, false
         );
 
         const int flameCount = isBounceOnly ? 3 : 6;
@@ -4005,7 +4005,7 @@ void IceLanceVFX::submitBombImpact(
             m_whiteMaterial,
             makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.05f, decalNormal, (1.2f + rU * 5.2f) * scaleMult),
             glm::vec4(0.75f, 0.6f, 0.3f, 0.88f * rFade * alphaMult),
-            KIND_BOMB_RING
+            KIND_BOMB_RING, false
         );
     }
     if (hasGroundDecal && !isBounceOnly && age > 0.08f && age < 0.90f) {
@@ -4016,7 +4016,7 @@ void IceLanceVFX::submitBombImpact(
             m_whiteMaterial,
             makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.07f, decalNormal, (0.9f + r2U * 4.4f) * scaleMult),
             glm::vec4(0.65f, 0.4f, 0.2f, 0.48f * r2Fade * alphaMult),
-            KIND_BOMB_RING
+            KIND_BOMB_RING, false
         );
     }
 
@@ -4028,7 +4028,7 @@ void IceLanceVFX::submitBombImpact(
             m_whiteMaterial,
             makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.02f, decalNormal, 3.4f * scaleMult),
             glm::vec4(1.0f, gx_fract(seed * 0.13f), gx_fract(seed * 0.37f), 0.82f * sFade),
-            KIND_BOMB_SCORCH
+            KIND_BOMB_SCORCH, false
         );
     }
 
@@ -4166,7 +4166,7 @@ void IceLanceVFX::submitFireWall(
             m_whiteMaterial,
             baseMat,
             glm::vec4(gx_fract(age * 0.25f), 0.0f, pulse, 0.88f * fadeAlpha),
-            KIND_FIRE_WALL_BASE
+            KIND_FIRE_WALL_BASE, false
         );
 
         // 3. Cuerpo principal 3D de llamas (superficies cruzadas y en profundidad)
@@ -4178,7 +4178,7 @@ void IceLanceVFX::submitFireWall(
             m_whiteMaterial,
             wallMat,
             glm::vec4(gx_fract(age * 0.12f), heightFactor, pulse, 0.92f * fadeAlpha),
-            KIND_FIRE_WALL_FLAME
+            KIND_FIRE_WALL_FLAME, false
         );
 
         // 4. Chispas y brasas deterministas ascendiendo con turbulencia lateral (cesan al desaparecer)
@@ -4306,7 +4306,7 @@ void IceLanceVFX::submitTornado(
                 m_whiteMaterial,
                 baseMat,
                 glm::vec4(tAnim, 0.0f, 0.0f, 0.86f * lifeAlpha),
-                KIND_TORNADO_BASE
+                KIND_TORNADO_BASE, false
             );
         }
 
@@ -4339,7 +4339,7 @@ void IceLanceVFX::submitTornado(
                 m_whiteMaterial,
                 m,
                 glm::vec4(tAnim + static_cast<float>(s) * 0.7f, sh.wobbleAmp * appear, sh.layerVal, sh.alpha * lifeAlpha),
-                KIND_TORNADO_BODY
+                KIND_TORNADO_BODY, false
             );
         }
 
@@ -4373,7 +4373,7 @@ void IceLanceVFX::submitTornado(
                 m_whiteMaterial,
                 rMat,
                 glm::vec4(tAnim * (0.9f + 0.3f * h1), 0.16f * appear, ribbonTint, 0.88f * lifeAlpha),
-                KIND_TORNADO_RIBBON
+                KIND_TORNADO_RIBBON, false
             );
         }
 
@@ -4462,7 +4462,7 @@ void IceLanceVFX::submitTornado(
                 m_whiteMaterial,
                 sMat,
                 glm::vec4(tAnim, 0.0f, 0.85f, 0.62f * sFade),
-                KIND_TORNADO_RIBBON
+                KIND_TORNADO_RIBBON, false
             );
         }
 
@@ -4505,7 +4505,7 @@ void IceLanceVFX::submitMeteorWarning(
         m_whiteMaterial,
         warnMat,
         glm::vec4(age, prox, 0.0f, (0.68f + 0.28f * prox) * appear),
-        KIND_METEOR_WARNING
+        KIND_METEOR_WARNING, false
     );
 
     // Pequenas particulas / brasas ascendentes alrededor del perimetro del indicador
@@ -4601,6 +4601,14 @@ void IceLanceVFX::submitMeteorCastAndFlight(
         // 1. Indicador previo al impacto en el suelo (desaparece automaticamente al impactar)
         submitMeteorWarning(renderer, landingPos, METEOR_AOE_RADIUS, proximity, age, seed, camRight, camUp, camForward);
 
+        // Luz puntual calida acompañando la caida del meteorito
+        const int shadowLight = renderer.submitLight({
+            pos,
+            9.5f,
+            glm::vec3(1.0f, 0.58f, 0.18f),
+            3.2f
+        });
+
         // 2. Cuerpo del meteorito: roca volcanica 3D con grietas Voronoi incandescentes y rotacion dinamica
         const float rockRadius = 1.05f; // acorde al collider esferico de vuelo (radious = 1.0)
         const glm::vec3 spinAxis = glm::normalize(glm::vec3(0.45f, 0.72f, 0.53f));
@@ -4612,7 +4620,7 @@ void IceLanceVFX::submitMeteorCastAndFlight(
             m_whiteMaterial,
             rockMat,
             glm::vec4(age, 1.15f, seed, 1.0f),
-            KIND_METEOR_ROCK
+            KIND_METEOR_ROCK, true, shadowLight
         );
 
         // 3. Envoltura de fuego 3D (cono Mach orientado en sentido contrario al desplazamiento)
@@ -4631,7 +4639,7 @@ void IceLanceVFX::submitMeteorCastAndFlight(
             m_whiteMaterial,
             coneMat,
             glm::vec4(age, 0.0f, 0.0f, 0.94f),
-            KIND_METEOR_FLAME
+            KIND_METEOR_FLAME, false
         );
 
         // Nucleo incandescente rodeando el frente del meteorito
@@ -4642,7 +4650,7 @@ void IceLanceVFX::submitMeteorCastAndFlight(
             m_whiteMaterial,
             coreMat,
             glm::vec4(1.0f, 0.72f, 0.25f, 0.42f),
-            KIND_FIRE_ORB
+            KIND_FIRE_ORB, false
         );
 
         // 4. Estela larga y dinamica siguiendo el historial REAL del replay (fuego, humo, brasas y fragmentos)
@@ -4707,14 +4715,6 @@ void IceLanceVFX::submitMeteorCastAndFlight(
                 break;
             }
         }
-
-        // 5. Luz puntual calida acompañando la caida del meteorito
-        renderer.submitLight({
-            pos,
-            9.5f,
-            glm::vec3(1.0f, 0.58f, 0.18f),
-            3.2f
-        });
     }
 }
 
@@ -4774,7 +4774,7 @@ void IceLanceVFX::submitMeteorImpact(
                 m_whiteMaterial,
                 pilMat,
                 glm::vec4(age, fU * 0.75f, 0.0f, 0.88f * fFade),
-                KIND_METEOR_FLAME
+                KIND_METEOR_FLAME, false
             );
         }
     }
@@ -4798,7 +4798,7 @@ void IceLanceVFX::submitMeteorImpact(
             m_whiteMaterial,
             domeMat,
             glm::vec4(age, gx_smoothstep(0.28f, 0.98f, eU), 0.0f, 0.88f * domeFade),
-            KIND_METEOR_FLAME
+            KIND_METEOR_FLAME, false
         );
 
         // Capas de llamas turbulentas expandiendose dentro del radio AoE
@@ -4838,7 +4838,7 @@ void IceLanceVFX::submitMeteorImpact(
             m_whiteMaterial,
             m1,
             glm::vec4(1.0f, 0.76f, 0.30f, 0.92f * (1.0f - gx_smoothstep(0.35f, 1.0f, w1))),
-            KIND_BOMB_RING
+            KIND_BOMB_RING, false
         );
     }
     if (age >= 0.14f && age < 1.35f) {
@@ -4851,7 +4851,7 @@ void IceLanceVFX::submitMeteorImpact(
             m_whiteMaterial,
             m2,
             glm::vec4(1.0f, 0.48f, 0.16f, 0.72f * (1.0f - gx_smoothstep(0.28f, 1.0f, w2))),
-            KIND_BOMB_RING
+            KIND_BOMB_RING, false
         );
     }
 
@@ -4953,7 +4953,7 @@ void IceLanceVFX::submitMeteorImpact(
             m_whiteMaterial,
             crMat,
             glm::vec4(age, craterHeat, craterDissolve, 0.96f * craterAppear),
-            KIND_METEOR_CRATER
+            KIND_METEOR_CRATER, false
         );
 
         // Brasas residuales ascendiendo lentamente del crater
@@ -5113,7 +5113,7 @@ void IceLanceVFX::submitThunderStorm(
                 m_whiteMaterial,
                 cMat,
                 glm::vec4(age, strikePulse, 0.0f, 0.90f * lifeAlpha),
-                KIND_THUNDER_CLOUD
+                KIND_THUNDER_CLOUD, false
             );
 
             // 6 volutas de nube cargada rodeando el vortice superior
@@ -5147,7 +5147,7 @@ void IceLanceVFX::submitThunderStorm(
                 m_whiteMaterial,
                 gMat,
                 glm::vec4(age, strikePulse, shockProg, 0.88f * lifeAlpha),
-                KIND_THUNDER_GROUND
+                KIND_THUNDER_GROUND, false
             );
         }
 
@@ -5348,7 +5348,7 @@ void IceLanceVFX::submitDragonBreath(
                 m_whiteMaterial,
                 coreMat,
                 glm::vec4(age * 1.25f + seed * 0.1f, headExtent, tailCutoff, 0.96f * overallAlpha),
-                KIND_DRAGON_CONE
+                KIND_DRAGON_CONE, false
             );
 
             // Capa 2 (cuerpo principal): llamas naranjas densas llenando el cono
@@ -5360,7 +5360,7 @@ void IceLanceVFX::submitDragonBreath(
                 m_whiteMaterial,
                 midMat,
                 glm::vec4(age * 1.05f + seed * 0.25f, headExtent, tailCutoff, 0.88f * overallAlpha),
-                KIND_DRAGON_CONE
+                KIND_DRAGON_CONE, false
             );
 
             // Capa 3 (envoltura exterior heat_sheath): llamas rojizas turbulentas sobresaliendo sutilmente
@@ -5372,7 +5372,7 @@ void IceLanceVFX::submitDragonBreath(
                 m_whiteMaterial,
                 outerMat,
                 glm::vec4(age * 0.92f + seed * 0.45f, headExtent, tailCutoff, 0.72f * overallAlpha),
-                KIND_DRAGON_CONE
+                KIND_DRAGON_CONE, false
             );
         }
 
@@ -5406,7 +5406,7 @@ void IceLanceVFX::submitDragonBreath(
                 m_whiteMaterial,
                 tMat,
                 glm::vec4(age, cycle * 0.75f, h1, 0.94f * tAlpha),
-                KIND_DRAGON_TONGUE
+                KIND_DRAGON_TONGUE, false
             );
         }
 
@@ -5634,7 +5634,7 @@ void IceLanceVFX::submitArcaneNova(
                 m_whiteMaterial,
                 circleMat,
                 glm::vec4(age, circlePulse, gx_fract(seed * 0.17f), 0.94f * circleFade),
-                KIND_ARCANE_CIRCLE
+                KIND_ARCANE_CIRCLE, false
             );
         }
 
@@ -5653,7 +5653,7 @@ void IceLanceVFX::submitArcaneNova(
                     m_whiteMaterial,
                     coreMat,
                     glm::vec4(age, 0.0f, 0.0f, 0.90f * cAlpha),
-                    KIND_ARCANE_DOME
+                    KIND_ARCANE_DOME, false
                 );
 
                 // 16 motas espirales convergiendo hacia el centro
@@ -5720,7 +5720,7 @@ void IceLanceVFX::submitArcaneNova(
                         m_whiteMaterial,
                         mIn,
                         glm::vec4(age, 0.0f, dU * 0.85f, 0.90f * innerFade),
-                        KIND_ARCANE_DOME
+                        KIND_ARCANE_DOME, false
                     );
                 }
 
@@ -5735,7 +5735,7 @@ void IceLanceVFX::submitArcaneNova(
                         m_whiteMaterial,
                         mMid,
                         glm::vec4(age, 0.5f, dU, 0.84f * dFade),
-                        KIND_ARCANE_DOME
+                        KIND_ARCANE_DOME, false
                     );
                 }
 
@@ -5750,7 +5750,7 @@ void IceLanceVFX::submitArcaneNova(
                         m_whiteMaterial,
                         mOut,
                         glm::vec4(age, 1.0f, dU, 0.68f * dFade),
-                        KIND_ARCANE_DOME
+                        KIND_ARCANE_DOME, false
                     );
                 }
             }
@@ -5772,7 +5772,7 @@ void IceLanceVFX::submitArcaneNova(
                     m_whiteMaterial,
                     rm1,
                     glm::vec4(w1, gx_fract(seed * 0.31f), 0.0f, 0.94f * fade1),
-                    KIND_ARCANE_RING
+                    KIND_ARCANE_RING, false
                 );
             }
 
@@ -5789,7 +5789,7 @@ void IceLanceVFX::submitArcaneNova(
                     m_whiteMaterial,
                     rm2,
                     glm::vec4(w2, gx_fract(seed * 0.73f), 1.0f, 0.78f * fade2),
-                    KIND_ARCANE_RING
+                    KIND_ARCANE_RING, false
                 );
             }
 
@@ -5810,7 +5810,7 @@ void IceLanceVFX::submitArcaneNova(
                     m_whiteMaterial,
                     tm1,
                     glm::vec4(age, 0.5f, tU, 0.90f * tFade),
-                    KIND_ARCANE_DOME
+                    KIND_ARCANE_DOME, false
                 );
 
                 // Segundo toro 3D inclinado (equivalente 3D real al UprightRing de magic_arcane_burst.tscn)
@@ -5823,7 +5823,7 @@ void IceLanceVFX::submitArcaneNova(
                     m_whiteMaterial,
                     tm2,
                     glm::vec4(age, 1.0f, tU, 0.78f * tFade),
-                    KIND_ARCANE_DOME
+                    KIND_ARCANE_DOME, false
                 );
             }
 
@@ -5910,7 +5910,7 @@ void IceLanceVFX::submitArcaneNova(
                         m_whiteMaterial,
                         cMat,
                         glm::vec4(age, (i % 2 == 0) ? 0.5f : 1.0f, crU * 0.65f, 0.92f * crFade),
-                        KIND_ARCANE_DOME
+                        KIND_ARCANE_DOME, false
                     );
                 }
             }
@@ -6065,7 +6065,7 @@ void IceLanceVFX::submitFrostNova(
                 m_whiteMaterial,
                 domeMat,
                 glm::vec4(dU, gx_fract(seed * 0.19f), 1.0f, 0.76f * dFade),
-                KIND_FROST_NOVA_RING
+                KIND_FROST_NOVA_RING, false
             );
         }
 
@@ -6085,7 +6085,7 @@ void IceLanceVFX::submitFrostNova(
                 m_whiteMaterial,
                 novaMat,
                 glm::vec4(wU, gx_fract(seed * 0.37f), 0.0f, 0.96f * wFade),
-                KIND_FROST_NOVA_RING
+                KIND_FROST_NOVA_RING, false
             );
 
             // Anillo toroidal 3D de hielo expandiendose a ras de suelo con volumen real
@@ -6099,7 +6099,7 @@ void IceLanceVFX::submitFrostNova(
                 m_whiteMaterial,
                 torMat,
                 glm::vec4(wU, gx_fract(seed * 0.53f), 1.0f, 0.86f * tFade),
-                KIND_FROST_NOVA_RING
+                KIND_FROST_NOVA_RING, false
             );
         }
 
@@ -6116,7 +6116,7 @@ void IceLanceVFX::submitFrostNova(
                     m_whiteMaterial,
                     frostMat,
                     glm::vec4(fill, gx_fract(seed * 0.23f), 1.0f, 0.88f * frostFade),
-                    KIND_FROST_PATCH
+                    KIND_FROST_PATCH, false
                 );
             }
         }
@@ -6376,7 +6376,7 @@ void IceLanceVFX::submitArcaneRayCastAndFlight(
                 m_whiteMaterial,
                 castRingMat,
                 glm::vec4(age * 1.8f, 1.0f - cU, gx_fract(seed * 0.19f), 0.92f * cFade),
-                KIND_ARCANE_CIRCLE
+                KIND_ARCANE_CIRCLE, false
             );
             // 10 particulas convergiendo rapidamente hacia el origen
             if (age < 0.22f) {
@@ -6409,7 +6409,7 @@ void IceLanceVFX::submitArcaneRayCastAndFlight(
                 m_whiteMaterial,
                 coreMat,
                 glm::vec4(age, pulse, gx_fract(seed * 0.17f), 0.96f),
-                KIND_ARCANE_RAY_CORE
+                KIND_ARCANE_RAY_CORE, false
             );
 
             // Halo estelar incandescente en la cabeza del proyectil
@@ -6442,7 +6442,7 @@ void IceLanceVFX::submitArcaneRayCastAndFlight(
                 m_whiteMaterial,
                 hMat,
                 glm::vec4(age, hs.colorMode, gx_fract(seed * 0.13f + h * 0.27f), hs.alpha),
-                KIND_ARCANE_RAY_HELIX
+                KIND_ARCANE_RAY_HELIX, false
             );
         }
 
@@ -6595,7 +6595,7 @@ void IceLanceVFX::submitArcaneRayImpact(
             m_whiteMaterial,
             orbMat,
             glm::vec4(age, 0.5f, eU, 0.88f * eFade * alphaMult),
-            KIND_ARCANE_DOME
+            KIND_ARCANE_DOME, false
         );
     }
 
@@ -6614,7 +6614,7 @@ void IceLanceVFX::submitArcaneRayImpact(
             m_whiteMaterial,
             torMat,
             glm::vec4(age, 1.0f, tU, 0.85f * tFade * alphaMult),
-            KIND_ARCANE_DOME
+            KIND_ARCANE_DOME, false
         );
     }
 
@@ -6634,7 +6634,7 @@ void IceLanceVFX::submitArcaneRayImpact(
                 m_whiteMaterial,
                 makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.045f, decalNormal, r1),
                 glm::vec4(w1, gx_fract(seed * 0.31f), 0.0f, 0.92f * f1 * alphaMult),
-                KIND_ARCANE_RING
+                KIND_ARCANE_RING, false
             );
         }
         if (!isBounceOnly && age > 0.09f && age < 0.68f) {
@@ -6646,7 +6646,7 @@ void IceLanceVFX::submitArcaneRayImpact(
                 m_whiteMaterial,
                 makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.065f, decalNormal, r2),
                 glm::vec4(w2, gx_fract(seed * 0.67f), 1.0f, 0.72f * f2 * alphaMult),
-                KIND_ARCANE_RING
+                KIND_ARCANE_RING, false
             );
         }
         // Sello runico temporal compacto en el suelo (solo en impacto definitivo)
@@ -6659,7 +6659,7 @@ void IceLanceVFX::submitArcaneRayImpact(
                 m_whiteMaterial,
                 makeAxisAlignedMatrix(decalBasePos + decalNormal * 0.025f, decalNormal, 2.55f * (0.45f + 0.55f * ruGrow)),
                 glm::vec4(age * 1.4f, 1.0f - ruU, gx_fract(seed * 0.23f), 0.84f * ruFade),
-                KIND_ARCANE_CIRCLE
+                KIND_ARCANE_CIRCLE, false
             );
         }
     }
@@ -6733,7 +6733,7 @@ void IceLanceVFX::submitArcaneRayImpact(
                 m_whiteMaterial,
                 cMat,
                 glm::vec4(age, (i % 2 == 0) ? 0.5f : 1.0f, cU * 0.6f, 0.90f * cFade),
-                KIND_ARCANE_DOME
+                KIND_ARCANE_DOME, false
             );
         }
     }

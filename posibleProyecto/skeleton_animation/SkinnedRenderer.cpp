@@ -89,7 +89,7 @@ SkinnedRenderer::Program SkinnedRenderer::createProgram(const std::string& verte
         glGetUniformLocation(id, "uDeathDissolve") };
 }
 
-void SkinnedRenderer::initialize() {
+void SkinnedRenderer::initialize(const char* lightingFragment) {
     if (m_lighting.id) return;
     GLint components = 0, attributes = 0;
     glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &components);
@@ -102,7 +102,7 @@ void SkinnedRenderer::initialize() {
 
     const auto capacity = static_cast<std::size_t>((std::min)(MAX_BONES, (components - RESERVED_COMPONENTS) / 16));
     const std::string header = "#version 330 core\nconst int MAX_BONES = " + std::to_string(capacity) + ";\n";
-    m_lighting = createProgram(header + VertexSource, fragmentSrc);
+    m_lighting = createProgram(header + VertexSource, lightingFragment);
     try {
         m_depth = createProgram(header + "#define DEPTH_PASS\n" + VertexSource, depthFragmentSrc);
     } catch (...) {

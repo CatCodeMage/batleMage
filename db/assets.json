@@ -135,5 +135,105 @@
     "path": "./posibleProyecto/assets/trump_varita1.glb",
     "combatantOnly": true,
     "animations": { "idle": "circle_combat", "move": "walk_v6", "cast": "cast_spell", "death": "death_dissolve", "hit": "cast_spell" }
+  },
+  "nature_pine": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pine_2.obj",
+    "mapOnly": "map_nature.json",
+    "collider": {
+      "radius": 0.24,
+      "height": 6.85
+    }
+  },
+  "nature_pine_tall": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pine_4.obj",
+    "mapOnly": "map_nature.json",
+    "collider": {
+      "radius": 0.4,
+      "height": 9.7
+    }
+  },
+  "nature_broadleaf": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/CommonTree_2.obj",
+    "mapOnly": "map_nature.json",
+    "collider": {
+      "radius": 0.55,
+      "height": 6.73
+    }
+  },
+  "nature_rock_rough": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Rock_Medium_1.obj",
+    "mapOnly": "map_nature.json",
+    "collider": {
+      "radius": 1.72,
+      "height": 1.99
+    }
+  },
+  "nature_rock_round": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Rock_Medium_2.obj",
+    "mapOnly": "map_nature.json",
+    "collider": {
+      "radius": 1.68,
+      "height": 1.85
+    }
+  },
+  "nature_grass": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Grass_Common_Short.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_leaves": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Plant_1.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_flowers": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Flower_3_Group.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_mushrooms": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Mushroom_Common.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_bush": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Bush_Common.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_ground": {
+    "path": "./posibleProyecto/assets/nature_arena/ground.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_pine_decor": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pine_2.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_pine_tall_decor": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pine_4.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_broadleaf_decor": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/CommonTree_2.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_pine_slender": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pine_3.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_grass_wispy": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Grass_Wispy_Short.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_flowers_alt": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Flower_4_Group.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_fern": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Fern_1.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_pebble_round": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pebble_Round_2.obj",
+    "mapOnly": "map_nature.json"
+  },
+  "nature_pebble_angular": {
+    "path": "./posibleProyecto/assets/quaternius_nature/OBJ/Pebble_Square_3.obj",
+    "mapOnly": "map_nature.json"
   }
 }
