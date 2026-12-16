@@ -126,9 +126,11 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 			if (model != record[3].end() && model->is_string()) combatants.insert(model->get<std::string>());
 		}
 	}
+	shadows.procesInit();
+	const std::string lightingFragment = makeLightingFragmentSource(shadows.shadowLimit());
 	textures.init();
 	if (!g_pruebaHechizosMode) {
-		skinnedRenderer.initialize();
+		skinnedRenderer.initialize(lightingFragment.c_str());
 	}
 	loadAssetManifest(dataPath("db/assets.json"), libMesh, libModel, libMaterial, textures,
 		skinnedRenderer.maxBones(), g_pruebaHechizosMode, combatants);
@@ -138,10 +140,9 @@ void simulationData::init(GLFWwindow* window, const std::filesystem::path& repla
 
 	lights = setLights();
 
-	program = setShaders();
+	program = setShaders(lightingFragment.c_str());
 	 
 	renderer.init(program);
-	shadows.procesInit();
 	keysInput.init(window);
 
 	framesInfo = generateCombat(libModel, replay, replayData);
@@ -311,7 +312,9 @@ void simulationData::procesMainBodyLoopRealTime(GLFWwindow* window, SystemInfo& 
 		mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);   // el vertex shader orienta los billboards por cada camara
 
 	// Las sombras no dependen de la camara: una vez por frame, aunque haya varias vistas
-	shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
+	shadows.render(renderer.getLights(), [&](int lightIndex, GLint alphaMaskLocation) {
+		renderer.drawShadowGeometry(libMesh, libMaterial, lightIndex, alphaMaskLocation);
+	}, &skinnedRenderer);
 	prepareLightingPrograms();
 	particleModule.seek(framesInfo.frame);   // el tick fija el estado de las particulas, incluso en pausa; se pintan en cada vista
 
@@ -596,7 +599,9 @@ void simulationData::exportVideoOffline(const ExportConfig& cfg) {
 		iceLanceVfx.submitFrame(renderer, framesInfo.combat, framesInfo.impacts, f,
 			mainCameraView(frameEntities).view, replaySeconds, hasFireBallRelease);
 
-		shadows.render(lights, [&]() { renderer.drawShadowGeometry(libMesh); }, &skinnedRenderer);
+		shadows.render(renderer.getLights(), [&](int lightIndex, GLint alphaMaskLocation) {
+			renderer.drawShadowGeometry(libMesh, libMaterial, lightIndex, alphaMaskLocation);
+		}, &skinnedRenderer);
 		prepareLightingPrograms();
 		particleModule.seek(f);
 

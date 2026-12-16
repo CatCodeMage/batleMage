@@ -189,6 +189,7 @@ static ObjMaterial describeMaterial(int materialId, const std::vector<tinyobj::m
 
     const bool hasAlbedoTexture = !source.diffuse_texname.empty();
     if (hasAlbedoTexture) material.albedoTexture = objFolder / source.diffuse_texname;
+    material.alphaMask = hasAlbedoTexture && source.alpha_texname == source.diffuse_texname;
     return material;
 }
 
@@ -230,6 +231,7 @@ static Model registerPieces(const std::string& assetName, const std::vector<ObjP
         mat.metallic = 0.0f;
         mat.emissive = glm::vec3(0.0f);
         mat.opacity = 1.0f;
+        mat.alphaMask = piece.material.alphaMask;
 
         const std::string materialKey = assetName + "/" + piece.material.name;
         const MaterialId matId = matLib.add(mat, materialKey);
@@ -303,6 +305,7 @@ int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes
     if (!in) throw std::runtime_error("no se puede abrir " + std::filesystem::absolute(manifest).string());
 
     json root = json::parse(in);
+    const auto mapName = mapDataPath().filename();
     int cargados = 0;
     for (json::const_iterator it = root.begin(); it != root.end(); ++it) {
         const std::string& name = it.key();
@@ -310,6 +313,8 @@ int loadAssetManifest(const std::filesystem::path& manifest, MeshLibrary& meshes
             if (models.has(name)) throw std::runtime_error("nombre repetido");
             const json& config = it.value();
             if (config.value("combatantOnly", false) && !combatants.contains(name)) continue;
+            if (const auto map = config.find("mapOnly"); map != config.end() && map->get<std::string>() != mapName)
+                continue;
             const auto file = dataPath(config.at("path").get<std::string>());
             std::string extension = file.extension().string();
             std::transform(extension.begin(), extension.end(), extension.begin(),
