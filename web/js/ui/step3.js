@@ -34,8 +34,18 @@ function renderAllWands() {
   }
 }
 
+// Siguen en los JSON (combates guardados y simulacion), pero no tienen efecto visual propio: no se ofrecen
+const SPELLS_WITHOUT_VISUAL_EFFECT = new Set([
+  'poison_cloud', 'flame_wall', 'ice_shard', 'chain_lightning', 'healing', 'poison_bomb', 'water_beam',
+]);
+
+function isOfferedInWeb(spellId) {
+  return !SPELLS_WITHOUT_VISUAL_EFFECT.has(spellId);
+}
+
 function hasVisualEffect(spellId) {
   if (Data.cards && Data.cards[spellId]) return false;
+  if (!isOfferedInWeb(spellId)) return false;
   if (Data.spellsZone && Data.spellsZone[spellId]) return true;
   return !!(Data.spells && Data.spells[spellId]);
 }
@@ -199,7 +209,7 @@ function buildSpellPool(char) {
   pool.innerHTML = `<h4>Pool de hechizos y cartas (arrastra a una varita)</h4><div class="spell-pool-list"></div>`;
   const list = pool.querySelector('.spell-pool-list');
 
-  Object.entries(Data.spells).forEach(([sid, sp]) => {
+  Object.entries(Data.spells).filter(([sid]) => isOfferedInWeb(sid)).forEach(([sid, sp]) => {
     const chip = document.createElement('div');
     chip.className = `spell-chip element-${sp.element} has-vfx`;
     chip.draggable = true;
@@ -210,7 +220,7 @@ function buildSpellPool(char) {
     list.appendChild(chip);
   });
 
-  Object.entries(Data.spellsZone || {}).forEach(([sid, sp]) => {
+  Object.entries(Data.spellsZone || {}).filter(([sid]) => isOfferedInWeb(sid)).forEach(([sid, sp]) => {
     if (Data.spells && Data.spells[sid]) return;
     const chip = document.createElement('div');
     chip.className = `spell-chip element-${sp.element || 'neutral'} has-vfx zone-chip`;
@@ -242,7 +252,7 @@ function buildBasicSpellSelector(char) {
   const div = document.createElement('div');
   div.className = 'basic-spell-row';
 
-  const options = Object.entries(Data.spells).map(([sid, sp]) =>
+  const options = Object.entries(Data.spells).filter(([sid]) => isOfferedInWeb(sid)).map(([sid, sp]) =>
     `<option value="${sid}" ${char.basicSpell === sid ? 'selected' : ''}>
       ${sid} (${sp.element}, dmg ${sp.damage})
     </option>`
