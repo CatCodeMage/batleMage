@@ -60,7 +60,7 @@ function buildCombatConfig() {
   });
 
   const cfg = {
-    map: '../db/map.json',
+    map: '../db/' + (MAP_FILES[State.mapId] || 'map.json'),
     metadata: {
       combatType: State.combat.combatType,
       music: State.music || null

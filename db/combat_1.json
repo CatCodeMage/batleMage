@@ -1,5 +1,5 @@
 {
-  "map": "../db/map.json",
+  "map": "../db/map_nature.json",
   "metadata": {
     "combatType": "1v1",
     "music": "main_theme"
@@ -31,8 +31,9 @@
         }
       ],
       "basicSpell": null,
-      "controller": "train",
-      "aiWands": false
+      "controller": "rl",
+      "aiWands": false,
+      "policyFile": "models/rl_final_13/snapshot_1300.bin"
     },
     "player_2": {
       "position": [
@@ -71,27 +72,5 @@
     "fog": 100
   },
   "spells": "../db/spells.json",
-  "spellsZone": "../db/spells_zone.json",
-  "training": {
-    "outputName": "rl_final",
-    "updates": 2000,
-    "episodesPerBatch": 256,
-    "learningRate": 0.0002,
-    "entropyWeight": 0.01,
-    "discount": 0.999,
-    "hiddenLayers": [
-      128,
-      128
-    ],
-    "episodeSeconds": 600,
-    "decisionIntervalSeconds": 0.5,
-    "rewards": {
-      "damageDealt": 1,
-      "damageReceived": 1,
-      "win": 2,
-      "loss": 1,
-      "timePenaltyPerSecond": 0.001
-    },
-    "seed": 21
-  }
+  "spellsZone": "../db/spells_zone.json"
 }

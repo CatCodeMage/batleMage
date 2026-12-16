@@ -72,6 +72,7 @@ function applyConfigToState (cfg) {
     State.teams = { A: [], B: [] };
     State.spawn = { mode: 'auto', positions: {} };
     State.music = cfg.metadata.music || null;
+    State.mapId = mapNameFromPath(cfg.map);
     const env = cfg.environment || {};
     State.environment = {
         pollen: env.pollen === true,
@@ -133,6 +134,13 @@ function applyConfigToState (cfg) {
     if (cfg.wandEvolution) {
         State.ai.wandEvolution = { ...getDefaultWandEvolution(), ...cfg.wandEvolution };
     }
+}
+
+// Combates viejos sin "map" o con una ruta desconocida: null, y el paso 4 marca el predeterminado
+function mapNameFromPath(mapPath) {
+  const fileName = (mapPath || '').split('/').pop();
+  const match = Object.entries(MAP_FILES).find(([, file]) => file === fileName);
+  return match ? match[0] : null;
 }
 
 function deriveTeamSizes(combatType, total) {
