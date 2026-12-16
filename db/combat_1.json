@@ -24,7 +24,9 @@
           "capacidad": 5,
           "dispersion": 2,
           "ranuras": [
-            "ice_lance"
+            "ice_lance",
+            "thunder_storm",
+            "meteor"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
@@ -54,16 +56,17 @@
           "capacidad": 4,
           "dispersion": 2,
           "ranuras": [
-            "fire_ball"
+            "fire_ball",
+            "frost_nova",
+            "wind_blade"
           ],
           "indiceActual": 0,
           "tiempoEspera": 0
         }
       ],
       "basicSpell": null,
-      "controller": "rl",
-      "aiWands": false,
-      "policyFile": "models/rl_final/snapshot_1500.bin"
+      "controller": "fsm",
+      "aiWands": false
     }
   },
   "environment": {
