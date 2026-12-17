@@ -1,5 +1,4 @@
 :root {
-  /* Colors */
   --bg: #1e1e2e;
   --panel: #2a2a3c;
   --panel-dark: #1a1a24;
@@ -18,7 +17,6 @@
   --gold: #f1c40f;
   --purple: #b478ff;
 
-  /* Elements */
   --el-fire: #e74c3c;
   --el-ice: #3498db;
   --el-lightning: #f1c40f;
@@ -29,20 +27,17 @@
   --el-water: #2980b9;
   --el-neutral: #888;
 
-  /* Spacing */
   --gap-xs: 0.25rem;
   --gap-sm: 0.5rem;
   --gap-md: 1rem;
   --gap-lg: 1.5rem;
   --gap-xl: 2rem;
 
-  /* Radii */
   --r-sm: 4px;
   --r-md: 6px;
   --r-lg: 8px;
   --r-pill: 20px;
 
-  /* Motion */
   --t-fast: 0.15s ease;
   --t-normal: 0.2s ease;
 }
