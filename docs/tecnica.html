@@ -18,7 +18,9 @@
   <a href="#t-enunciado">Enunciado y objetivos</a>
   <a href="#t-decisiones">Decisiones y porqués</a>
   <a href="#t-arquitectura">Arquitectura</a>
-  <a href="#t-bucle">Bucle de juego</a>
+  <a href="#t-flujo">Flujo de una ejecución</a>
+  <a href="#t-ia">IA</a>
+  <a href="#t-controles">Controles</a>
   <a href="#t-notas">Notas técnicas</a>
   <a href="#t-git">Git</a>
   <a href="#t-glosario">Glosario</a>
@@ -28,110 +30,100 @@
 
 <main>
 <h1>Guía técnica</h1>
-<p class="meta">Fase presentable 0 · Juego 3D en OpenGL · Equipo de 6 personas · Última actualización: 2026-09-30</p>
-<div class="todo"><b>Contexto:</b> esta fase es una demo inicial para demostrar que el proyecto es posible, no una entrega. <b>Pendiente:</b> asignar personas a cada área de trabajo y detallar la arquitectura del código.</div>
+<p class="meta">Battle Mage · Simulador 3D de combates de magos en OpenGL · Equipo de 6 personas · Última actualización: 2026-12-17</p>
+<p><a href="demo.mp4">Vídeo de la demo (MP4)</a></p>
 
 <h3 id="t-enunciado">Enunciado y objetivos</h3>
 <p><b>Enunciado (propuesta propia del equipo).</b> Entorno de desarrollo que permite generar batallas mágicas en 3D de forma autónoma y grabarlas para incrustarlas en series, reduciendo el coste de animar combates de alta calidad. El ahorro viene de dos ideas: que las batallas <b>se hagan solas</b> y que se <b>graben</b> automáticamente.</p>
 
-<p><b>Acciones de los combatientes (por ahora):</b></p>
-<table>
-  <tr><th>Acción</th><th>Descripción</th></tr>
-  <tr><td>Lanzar magia</td><td>Ataque a distancia con un proyectil simple (por ejemplo, un palo).</td></tr>
-  <tr><td>Esquivar</td><td>Evitar un ataque moviéndose.</td></tr>
-  <tr><td>Bloquear con magia</td><td>Escudo translúcido que absorbe un ataque.</td></tr>
-</table>
-
-<p><b>Objetivos de la demo (fase 0):</b></p>
+<p><b>Lo que hace la versión final:</b></p>
 <ol>
-  <li>Escena 3D con arena, iluminación y texturas.</li>
-  <li>Simulación autónoma de un combate <b>1 contra 1</b>: los combatientes deciden qué acción usar, mediante un bot de reglas sencillas.</li>
-  <li>Cámara automática que sigue la acción.</li>
-  <li>Grabación de la batalla como secuencia de imágenes (<code>.png</code>).</li>
-  <li>Duración de la batalla y acciones permitidas configurables.</li>
+  <li>Arena 3D con iluminación (con brillo especular), sombras, texturas, modelos <code>.obj</code> y personajes animados.</li>
+  <li>Combate autónomo <b>1 contra 1</b>: cada mago lo controla una máquina de estados o una red neuronal entrenada en el propio proyecto.</li>
+  <li>Varitas formadas por cartas (hechizos, modificadores y multicast), con maná, recarga y capacidad de 10 cartas.</li>
+  <li>Hechizos de proyectil y de zona con partículas y efectos visuales, y sonido 3D.</li>
+  <li>Varias cámaras y vistas a la vez, planos guardados en una línea de tiempo que se reproducen como montaje, y exportación a MP4.</li>
+  <li>Configuración del combate desde una web local, que escribe <code>db/combat_1.json</code>.</li>
+  <li>Entrenamiento de redes y evolución de varitas, con una pantalla de progreso.</li>
 </ol>
 
-<p><b>Objetivos posteriores (solo si los anteriores están completos):</b></p>
-<ul>
-  <li>Sustituir el bot de reglas por modelos entrenados con aprendizaje automático (ML), que aprendan a elegir acciones y hagan que la batalla dure un tiempo determinado.</li>
-  <li>Combates por equipos (más de 1 contra 1).</li>
-  <li>A largo plazo: efectos visuales de todo tipo (partículas, etc.) y alteración del propio mundo físico durante la batalla.</li>
-</ul>
-<div class="why"><b>¿Por qué 1 contra 1 y ML fuera de la demo?</b> Para no ser demasiado ambiciosos: primero se demuestra que la idea central (batalla autónoma + grabación) funciona. El ML y los equipos solo se abordan si sobra tiempo. Una de las personas del equipo tiene experiencia en ML.</div>
+<p><b>Fuera de esta entrega:</b> combates por equipos (la web los muestra como «En desarrollo») y la alteración del mundo físico durante la batalla.</p>
 
 <h3 id="t-decisiones">Decisiones y porqués</h3>
 <table>
   <tr><th>Decisión</th><th>Alternativas</th><th>Motivo</th><th>Estado</th></tr>
-  <tr><td>Lenguaje C++ con Visual Studio</td><td>—</td><td>Lo que pide la asignatura (Visual C++ y OpenGL).</td><td>Decidido</td></tr>
-  <tr><td>Proyecto vacío, x64</td><td>MFC, consola, DLL, ATL</td><td>Ver la <a href="instalacion.html#i-clonar">guía de instalación</a>.</td><td>Decidido</td></tr>
-  <tr><td>Juego 3D</td><td>2D</td><td>Decisión del equipo.</td><td>Decidido</td></tr>
-  <tr><td>GLFW 3.5.1</td><td>freeglut, SDL2, Win32 a pelo (WGL)</td><td>Es la librería del proyecto base del profe, es simple y crea la ventana y el contexto con pocas líneas. Win32 a pelo no necesita instalar nada, pero exige unas 80-100 líneas más y no es multiplataforma.</td><td>Decidido</td></tr>
-  <tr><td>GLEW 2.3.1 estático</td><td>GLAD, GLEW dinámico</td><td>Windows solo expone OpenGL 1.1. Estático para no depender de <code>glew32.dll</code>.</td><td>Decidido</td></tr>
-  <tr><td>GLM</td><td>Matemáticas propias</td><td>Vectores y matrices 3D ya hechos y probados; solo cabeceras.</td><td>Decidido</td></tr>
-  <tr><td>SOIL2 1.3.0</td><td>stb_image</td><td>Es la que usa el proyecto base del profe.</td><td>Decidido</td></tr>
-  <tr><td>Librerías incluidas en el repositorio</td><td>vcpkg, descarga manual por persona</td><td>Los compañeros clonan y compilan sin configurar nada. vcpkg en este equipo solo funciona en modo manifiesto y ocultaba lo que pasa por debajo.</td><td>Decidido</td></tr>
-  <tr><td>Contexto OpenGL 3.3 core</td><td>4.6 (proyecto base del profe), 1.1 a pelo</td><td>Shaders modernos sin depender de la versión más alta; lo soporta cualquier gráfica actual.</td><td>Decidido para la demo</td></tr>
-  <tr><td>Interfaz gráfica (menús)</td><td>ImGui, nfd (las del profe)</td><td>Se descartaron por ahora. Si hace falta, se buscará otra librería.</td><td><i>Pendiente</i></td></tr>
-  <tr><td>Enunciado propio (batallas mágicas autónomas)</td><td>Uno de los propuestos por el profe</td><td>La asignatura permite proponer un enunciado propio. Ver el apartado de enunciado.</td><td>Decidido</td></tr>
-  <tr><td>Combates 1 contra 1</td><td>Equipos</td><td>Limitar el alcance. Los equipos quedan como objetivo extra si sobra tiempo.</td><td>Decidido</td></tr>
-  <tr><td>Proyectiles simples y escudos translúcidos</td><td>Efectos de partículas</td><td>Suficiente para la demo. Los efectos avanzados quedan a largo plazo.</td><td>Decidido</td></tr>
-  <tr><td>Simulación separada del render</td><td>Lógica dentro del bucle de dibujo</td><td>La simulación no depende de OpenGL, usa paso de tiempo fijo y es determinista con semilla. Permite ejecutarla a toda velocidad y entrenar ML más adelante sin rehacer el código.</td><td>Decidido</td></tr>
-  <tr><td>Combatiente = estado de entrada, acción de salida</td><td>Comportamiento dentro del combatiente</td><td>En la demo decide un bot de reglas; más adelante, un modelo entrenado, sin cambiar el resto.</td><td>Decidido</td></tr>
-  <tr><td>Grabación como secuencia de imágenes</td><td>Vídeo directo</td><td>Es lo más simple; se puede convertir a vídeo después.</td><td>Decidido para la demo</td></tr>
-  <tr><td>Entrenamiento de ML</td><td>Python externo, neuroevolución en C++</td><td>Fuera de la demo. Se decidirá el enfoque cuando toque.</td><td><i>Pendiente</i></td></tr>
-  <tr><td>Librerías para modelos 3D y guardar imágenes</td><td>Assimp, tinyobjloader, stb_image_write...</td><td>Se elegirán cuando se necesiten.</td><td><i>Pendiente</i></td></tr>
+  <tr><td>Lenguaje C++20 con Visual Studio</td><td>—</td><td>Lo que pide la asignatura (Visual C++ y OpenGL).</td><td>Decidido</td></tr>
+  <tr><td>GLFW 3.5.1, GLEW 2.3.1 estático, GLM, SOIL2</td><td>freeglut, SDL2, GLAD, stb_image</td><td>GLFW y SOIL2 son las del proyecto base del profe. GLEW estático para no depender de <code>glew32.dll</code>. GLM trae las matemáticas 3D ya probadas.</td><td>Decidido</td></tr>
+  <tr><td>Librerías incluidas en el repositorio</td><td>vcpkg, descarga manual</td><td>Los compañeros clonan y compilan sin configurar nada. Excepción: LibTorch, que pesa demasiado.</td><td>Decidido</td></tr>
+  <tr><td>Contexto OpenGL 3.3 core</td><td>4.6 (proyecto base del profe)</td><td>Shaders modernos sin depender de la versión más alta; lo soporta cualquier gráfica actual.</td><td>Decidido</td></tr>
+  <tr><td>tinyobjloader y Assimp</td><td>Cargador propio</td><td>tinyobjloader para los <code>.obj</code> estáticos; Assimp para los personajes con esqueleto y animaciones.</td><td>Decidido</td></tr>
+  <tr><td>Dear ImGui (docking) para la interfaz</td><td>Interfaz propia</td><td>Paneles de combate, cámara y vista, y pantalla de progreso del entrenamiento con poco código.</td><td>Decidido</td></tr>
+  <tr><td>miniaudio para el sonido</td><td>—</td><td>Una sola cabecera, con sonido 3D.</td><td>Decidido</td></tr>
+  <tr><td>Configuración con una web local</td><td>Menús dentro del programa</td><td>Más cómoda para elegir magos y varitas. La web escribe <code>combat_1.json</code> y el programa lo lee.</td><td>Decidido</td></tr>
+  <tr><td>Combates 1 contra 1</td><td>Equipos</td><td>Limitar el alcance.</td><td>Decidido</td></tr>
+  <tr><td>Simulación separada del render</td><td>Lógica dentro del bucle de dibujo</td><td>La simulación no depende de OpenGL, usa paso de tiempo fijo y es determinista con semilla. Permite simular a toda velocidad, entrenar redes y reproducir el combate después.</td><td>Decidido</td></tr>
+  <tr><td>Semilla fija para el combate</td><td>Semilla según la hora</td><td><code>COMBAT_SEED</code> en <code>main.cpp</code>: la misma configuración da siempre el mismo combate, así que la demo se puede repetir. El entrenamiento usa su propia semilla (<code>training.seed</code>).</td><td>Decidido</td></tr>
+  <tr><td>Combatiente = observación de entrada, decisión de salida</td><td>Comportamiento dentro del combatiente</td><td>La máquina de estados y la red se pueden cambiar por mago sin tocar el resto.</td><td>Decidido</td></tr>
+  <tr><td>Red entrenada en C++ con LibTorch</td><td>Python externo, neuroevolución</td><td>Todo en el mismo programa y con la misma simulación. La red final se guarda como <code>.bin</code> y se ejecuta sin LibTorch.</td><td>Decidido</td></tr>
+  <tr><td>Exportación a MP4</td><td>Secuencia de imágenes</td><td>Da directamente el vídeo que se incrustaría en una serie.</td><td>Decidido</td></tr>
 </table>
 
 <h3 id="t-arquitectura">Arquitectura</h3>
-<p>Ahora mismo todo vive en <code>main.cpp</code> (ventana azul con el bucle de juego). Idea de organización en dos capas:</p>
 <table>
-  <tr><th>Capa</th><th>Qué hace</th><th>Reglas</th></tr>
-  <tr><td><b>Simulación</b></td><td>Combatientes, acciones, reglas del combate, estado.</td><td>Sin OpenGL ni ventana. Paso de tiempo fijo. Determinista con semilla.</td></tr>
-  <tr><td><b>Render</b></td><td>Arena, luces, texturas, cámara, grabación.</td><td>Solo lee el estado de la simulación y lo dibuja.</td></tr>
+  <tr><th>Capa</th><th>Dónde</th><th>Qué hace</th></tr>
+  <tr><td><b>Datos</b></td><td><code>db/</code></td><td>JSON de configuración: combate (<code>combat_1.json</code>), tipos de mago (<code>players.json</code>), hechizos, cartas, entidades, mapas, assets y audio.</td></tr>
+  <tr><td><b>Simulación</b></td><td><code>src/</code></td><td>Combate sin gráficos: magos, varitas, hechizos, colisiones y daño. Paso fijo y semilla. Genera el replay <code>db/combate_generado.json</code>.</td></tr>
+  <tr><td><b>IA</b></td><td><code>src/IA/</code></td><td>Observación, controlador de tácticas, red, entrenamiento, evaluación, reserva de rivales y evolución de varitas.</td></tr>
+  <tr><td><b>Render e interfaz</b></td><td><code>posibleProyecto/</code></td><td>Lee el replay y lo dibuja: arena, luces, sombras, modelos, partículas, cámaras, paneles ImGui, sonido y exportación MP4.</td></tr>
+  <tr><td><b>Configurador</b></td><td><code>web/</code></td><td>Web local servida por <code>server.py</code> que escribe <code>combat_1.json</code>.</td></tr>
 </table>
-<p><i>Pendiente:</i> estructura de carpetas y clases concretas.</p>
+<div class="why"><b>¿Por qué un replay en JSON?</b> El render solo lee lo que pasó en cada tick, así que puede avanzar, pausar, retroceder o exportar el combate sin volver a simularlo.</div>
 
-<p><b>Reparto propuesto en seis áreas</b> (nombres por rellenar):</p>
+<h3 id="t-flujo">Flujo de una ejecución</h3>
+<pre><code>leer db/combat_1.json
+si algún mago tiene controller "train":   (solo en Entrenamiento y Final)
+    entrenar la red, con pantalla de progreso
+si algún mago tiene aiWands:
+    evolucionar sus varitas
+simular el combate (semilla COMBAT_SEED) y grabar db/combate_generado.json
+abrir la arena 3D y reproducir el replay
+    procesar entrada, actualizar cámaras y partículas, dibujar cada vista, dibujar la interfaz</code></pre>
+
+<h3 id="t-ia">IA</h3>
+<ul>
+  <li><b>Controlador por mago</b> (en <code>combat_1.json</code>): <code>fsm</code>, <code>rl</code> (con <code>policyFile</code>, el <code>.bin</code> de la red) o <code>train</code>.</li>
+  <li><b>Máquina de estados:</b> esperar, perseguir, atacar y huir, con la distancia de seguridad y el margen de lanzamiento del tipo de mago.</li>
+  <li><b>Red:</b> un MLP con dos capas ocultas de 128 neuronas y activación <code>tanh</code> (<code>db/rl_network.json</code>). Recibe una observación del combate (posiciones, vida, maná, varitas, línea de visión...) y elige una de 8 tácticas (acercarse, alejarse, rodear por la izquierda o la derecha, cubrirse, atacar, cambiar de varita, quedarse quieto) cada cierto intervalo; el <code>TacticController</code> la convierte en movimiento y disparos. En combate se muestrea la táctica con las probabilidades del softmax.</li>
+  <li><b>Entrenamiento:</b> REINFORCE con línea base, en paralelo con OpenMP. Rival mixto: la red actual, copias anteriores de ella y la máquina de estados. Se evalúa cada cierto número de actualizaciones y el progreso queda en <code>training_log.csv</code>.</li>
+  <li><b>Evolución de varitas:</b> algoritmo evolutivo que busca las cartas y su orden; el cuerpo de la varita (maná, recarga, capacidad) sale del JSON.</li>
+  <li><b>Ejecución sin LibTorch:</b> <code>PolicyWeights</code> lee el <code>.bin</code> y hace la misma cuenta que la red, así que Debug y Release pueden usar redes entrenadas.</li>
+</ul>
+
+<h3 id="t-controles">Controles</h3>
 <table>
-  <tr><th>Área</th><th>Contenido</th><th>Responsable</th></tr>
-  <tr><td>1. Motor base</td><td>Ventana, bucle de juego, entrada</td><td>—</td></tr>
-  <tr><td>2. Escena y visualización</td><td>Arena, luces, texturas, sombras</td><td>—</td></tr>
-  <tr><td>3. Simulación</td><td>Reglas del combate, acciones, estado</td><td>—</td></tr>
-  <tr><td>4. Comportamiento y ML</td><td>Bot de reglas ahora, ML después</td><td>—</td></tr>
-  <tr><td>5. Cámara y grabación</td><td>Cámara automática, exportar fotogramas</td><td>—</td></tr>
-  <tr><td>6. Documentación y análisis</td><td>Guías, actas, estadísticas del combate</td><td>—</td></tr>
+  <tr><th>Entrada</th><th>Qué hace</th></tr>
+  <tr><td>Clic en una vista</td><td>La selecciona.</td></tr>
+  <tr><td>Doble clic en la vista libre</td><td>Pasa a controlar la cámara.</td></tr>
+  <tr><td>W / S, A / D, E / Q</td><td>Con la cámara controlada: adelante y atrás, izquierda y derecha, subir y bajar.</td></tr>
+  <tr><td>Espacio</td><td>En el panel Cámara, en modo Edición: guarda un plano en el frame actual.</td></tr>
+  <tr><td>ESC</td><td>Deja de controlar la cámara y vuelve a la edición.</td></tr>
+  <tr><td>Panel Combate</td><td>Pausa, barra y campo de frame para moverse por el combate, FPS y <b>Exportar MP4…</b>.</td></tr>
+  <tr><td>Panel Cámara</td><td>Planos, modo Edición o Resultado, número de vistas, y guardar o cargar un montaje.</td></tr>
+  <tr><td>Panel Vista</td><td>Tipo de cámara de cada vista.</td></tr>
 </table>
-
-<h3 id="t-bucle">Bucle de juego</h3>
-<p>Estructura de cualquier juego, independiente de la librería. Es lo que hace el <code>main.cpp</code> actual:</p>
-<pre><code>inicializar GLFW y crear ventana (contexto OpenGL 3.3 core)
-inicializar GLEW (después de tener el contexto)
-mientras la ventana esté abierta:
-    procesar entrada (glfwPollEvents)
-    actualizar lógica (dt = tiempo desde el último frame)
-    dibujar (limpiar pantalla, renderizar, glfwSwapBuffers)
-liberar recursos (glfwTerminate)</code></pre>
-<div class="why"><b>¿Por qué GLEW va antes que GLFW en los <code>#include</code>?</b> GLEW redefine partes de <code>gl.h</code>. Si se invierte el orden, da error de compilación.</div>
-<div class="why"><b>¿Por qué <code>glewExperimental = GL_TRUE</code>?</b> Con perfil core, GLEW falla al cargar algunas funciones si no se activa.</div>
-<div class="why"><b>¿Por qué usar <code>dt</code>?</b> Para que la velocidad del juego no dependa de los FPS del ordenador de cada uno.</div>
 
 <h3 id="t-notas">Notas técnicas</h3>
 <h3 style="margin-top:12px">Aviso LNK4098 (LIBCMT)</h3>
-<p>Aparece al enlazar: <i>"la biblioteca predeterminada 'LIBCMT' entra en conflicto con otras bibliotecas"</i>. Es un <b>aviso, no un error</b>.</p>
-<ul>
-  <li>El programa necesita una biblioteca con las funciones básicas de C (<code>printf</code>, <code>malloc</code>...). Es el <b>CRT</b>, y existen dos modos: estático (<code>/MT</code>, <code>LIBCMT</code>) y dinámico (<code>/MD</code>, <code>MSVCRT</code>).</li>
-  <li>El proyecto usa el dinámico, pero alguna <code>.lib</code> estática enlazada (<code>glfw3.lib</code>, <code>glew32s.lib</code> o <code>soil2.lib</code>) se compiló con el estático. No hemos comprobado cuál lo provoca.</li>
-  <li>Riesgo: fallos raros si un objeto se reserva en un CRT y se libera en otro. Por ahora es inocuo.</li>
-  <li>Posible solución: añadir <code>LIBCMT</code> en <i>Vinculador → Entrada → Omitir bibliotecas predeterminadas específicas</i> (lo hace el proyecto base del profe). Pendiente de decidir.</li>
-</ul>
-<h3 style="margin-top:12px">Debug y Release</h3>
-<p>En Release no hay consola (subsistema Windows), así que <code>std::cout</code> no se ve. Las dos configuraciones se configuran por separado en Visual Studio; hay que repetir los cambios en ambas, salvo las definiciones del preprocesador, que son distintas a propósito (<code>_DEBUG</code> / <code>NDEBUG</code>).</p>
+<p>Aparece al enlazar: <i>"la biblioteca predeterminada 'LIBCMT' entra en conflicto con otras bibliotecas"</i>. Es un <b>aviso, no un error</b>. El proyecto usa el CRT dinámico (<code>/MD</code>), pero alguna <code>.lib</code> estática enlazada se compiló con el estático (<code>/MT</code>). Por ahora es inocuo.</p>
+<h3 style="margin-top:12px">Configuraciones</h3>
+<p>Debug y Entrenamiento tienen consola; Release y Final no. Entrenamiento y Final definen <code>BATTLEMAGE_TRAINING</code>, que incluye el código que usa LibTorch y OpenMP. Los detalles están en la <a href="instalacion.html#i-config">guía de instalación</a>.</p>
+<h3 style="margin-top:12px">Portátiles con dos gráficas</h3>
+<p><code>main.cpp</code> exporta <code>NvOptimusEnablement</code> y <code>AmdPowerXpressRequestHighPerformance</code> para que el driver use la gráfica dedicada.</p>
 
 <h3 id="t-git">Git</h3>
 <ul>
-  <li>El <code>.gitignore</code> parte de la plantilla de Visual Studio, que ignora <code>bin/</code>, <code>Release/</code> y <code>x64/</code>.</li>
-  <li>Esas reglas excluían por error <code>glew32.lib</code> y <code>glew32.dll</code> de <code>libs</code>, que están en carpetas con esos nombres. Se corrigió al final del fichero con <code>!**/libs/</code> y <code>!**/libs/**</code>, que hacen una excepción para <code>libs</code>.</li>
-  <li><code>libs</code> pesa unos 43 MB (GLM 21, GLEW 11, GLFW 11, más SOIL2). Mucho es documentación y carpetas de librería para otras versiones de Visual Studio que no usamos; se podría adelgazar más adelante.</li>
+  <li>El <code>.gitignore</code> parte de la plantilla de Visual Studio. Las reglas <code>!**/libs/</code> y <code>!**/libs/**</code> hacen una excepción para <code>libs</code>, que contiene carpetas llamadas <code>Release</code> y <code>bin</code>.</li>
+  <li>Se ignoran a propósito <code>libs/libtorch/</code>, <code>imgui.ini</code> y los assets pesados, que están en la carpeta Assets del Drive.</li>
   <li>Comprobar qué ignora Git: <code>git check-ignore -v &lt;ruta&gt;</code>.</li>
 </ul>
 
@@ -140,28 +132,26 @@ liberar recursos (glfwTerminate)</code></pre>
   <tr><th>Término</th><th>Significado</th></tr>
   <tr><td>Contexto OpenGL</td><td>Estado interno de OpenGL asociado a una ventana. Sin contexto no se puede dibujar.</td></tr>
   <tr><td>Perfil core</td><td>Modo de OpenGL que elimina las funciones antiguas (<code>glBegin/glEnd</code>) y obliga a usar shaders.</td></tr>
-  <tr><td>Doble buffer</td><td>Se dibuja en un buffer oculto y se intercambia con el visible para evitar parpadeos.</td></tr>
   <tr><td>Shader</td><td>Programa que se ejecuta en la GPU (vértices y fragmentos).</td></tr>
   <tr><td>VAO / VBO</td><td>Objetos que guardan la configuración y los datos de los vértices en la GPU.</td></tr>
-  <tr><td>Cargador (GLEW/GLAD)</td><td>Obtiene en ejecución las funciones de OpenGL que el driver soporta, porque Windows solo expone la 1.1 directamente.</td></tr>
-  <tr><td>Enlace estático / dinámico</td><td>Estático: el código de la librería va dentro del <code>.exe</code>. Dinámico: va en una <code>.dll</code> aparte que debe estar junto al <code>.exe</code>.</td></tr>
-  <tr><td>CRT</td><td>Biblioteca de tiempo de ejecución de C: las funciones básicas que usa cualquier programa.</td></tr>
-  <tr><td>Textura</td><td>Imagen que se aplica a la superficie de un objeto 3D. SOIL2 la carga desde un archivo.</td></tr>
+  <tr><td>Replay</td><td>Registro de cada tick del combate simulado; el render lo reproduce.</td></tr>
+  <tr><td>Tick</td><td>Un paso fijo de la simulación.</td></tr>
+  <tr><td>Varita / carta</td><td>La varita lleva una lista de cartas que se lanzan en orden: hechizos, modificadores y multicast.</td></tr>
+  <tr><td>Táctica</td><td>Lo que elige la red: una forma de actuar (atacar, acercarse, alejarse...) que el controlador convierte en acciones.</td></tr>
+  <tr><td>MLP</td><td>Red neuronal de capas densas.</td></tr>
+  <tr><td>REINFORCE</td><td>Algoritmo de aprendizaje por refuerzo que sube la probabilidad de las decisiones que llevaron a buenas recompensas.</td></tr>
+  <tr><td>Enlace estático / dinámico</td><td>Estático: el código de la librería va dentro del <code>.exe</code>. Dinámico: va en una <code>.dll</code> aparte.</td></tr>
 </table>
 
 <h3 id="t-preguntas">Preguntas que puede hacer el profe</h3>
-<p>Añadid aquí más preguntas con su respuesta corta, para repasar en grupo.</p>
 <ul>
-  <li><b>¿Qué es OpenGL?</b> Una API gráfica multiplataforma para comunicarse con la GPU. No crea ventanas ni lee teclado: para eso se usa una librería auxiliar.</li>
-  <li><b>¿Por qué necesitamos GLFW además de OpenGL?</b> OpenGL solo dibuja. Crear la ventana, el contexto y leer la entrada depende del sistema operativo, y GLFW lo resuelve.</li>
-  <li><b>¿Por qué necesitamos GLEW?</b> Windows solo expone directamente OpenGL 1.1. Para las funciones modernas (shaders, VAO) hay que pedirlas al driver en ejecución, y GLEW lo hace por nosotros.</li>
-  <li><b>¿Qué diferencia hay entre una librería estática y una dinámica?</b> Ver el glosario.</li>
-  <li><b>¿Por qué ese aviso de LIBCMT?</b> Ver las notas técnicas.</li>
-  <li><b>¿Por qué no usáis el entorno del profe entero?</b> Preferimos montar el nuestro para entender cada pieza, y reutilizamos solo SOIL2, que sí nos hacía falta para texturas.</li>
-  <li><b>¿Por qué un proyecto vacío?</b> Ver la <a href="instalacion.html#i-clonar">guía de instalación</a>.</li>
-  <li><b>¿Por qué separar la simulación del render?</b> Para poder ejecutar la simulación sin dibujar y a toda velocidad, que es lo que hará falta para entrenar ML, y para que el mismo combate se pueda reproducir y grabar igual con la misma semilla.</li>
-  <li><b>¿Cómo se ahorra coste de animación?</b> El combate lo genera el sistema solo, sin animar cada fotograma a mano, y se graba automáticamente.</li>
-  <li><b>¿Dónde entra el ML?</b> En el comportamiento de los combatientes. Reciben un estado y eligen una acción; hoy lo hace un bot de reglas y más adelante será un modelo entrenado, sin tocar el resto.</li>
+  <li><b>¿Por qué separar la simulación del render?</b> Para simular sin dibujar y a toda velocidad, que es lo que necesita el entrenamiento, y para reproducir, pausar o exportar el combate sin volver a simularlo.</li>
+  <li><b>¿Por qué sale siempre el mismo combate?</b> Por la semilla fija <code>COMBAT_SEED</code>. Cambiarla da otro combate con la misma configuración.</li>
+  <li><b>¿Cómo decide la red?</b> Recibe una observación del combate, calcula una probabilidad para cada táctica con un MLP (<code>tanh</code> y softmax al final) y elige una. El controlador de tácticas la ejecuta.</li>
+  <li><b>¿Cómo se entrena?</b> Con REINFORCE con línea base: juega muchos combates en paralelo contra una mezcla de rivales y refuerza las tácticas de los combates con mejor recompensa.</li>
+  <li><b>¿Por qué LibTorch solo en Entrenamiento?</b> Pesa mucho y no tiene versión Debug compatible. La red entrenada se ejecuta con código propio, sin LibTorch.</li>
+  <li><b>¿Cómo se ahorra coste de animación?</b> El combate lo genera el sistema solo y se exporta a MP4 con los planos de cámara elegidos.</li>
+  <li><b>¿Qué es OpenGL y por qué GLFW y GLEW?</b> OpenGL solo dibuja. GLFW crea la ventana, el contexto y lee la entrada; GLEW carga las funciones modernas, porque Windows solo expone OpenGL 1.1.</li>
 </ul>
 
 <h2 id="registro">Registro de cambios</h2>
@@ -169,7 +159,8 @@ liberar recursos (glfwTerminate)</code></pre>
   <tr><th>Fecha</th><th>Quién</th><th>Cambio</th></tr>
   <tr><td>2026-09-29</td><td>—</td><td>Creación del documento.</td></tr>
   <tr><td>2026-09-30</td><td>—</td><td>Decididas y documentadas GLFW, GLEW estático, GLM y SOIL2. 3D. Explicado LNK4098 y la corrección del <code>.gitignore</code>.</td></tr>
-  <tr><td>2026-09-30</td><td>—</td><td>Añadidos enunciado propio (batallas mágicas autónomas), objetivos, acciones, separación simulación/render y propuesta de reparto en seis áreas.</td></tr>
+  <tr><td>2026-09-30</td><td>—</td><td>Añadidos enunciado propio, objetivos, separación simulación/render y propuesta de reparto en seis áreas.</td></tr>
+  <tr><td>2026-12-17</td><td>—</td><td>Actualizada para la entrega final: funcionalidades, decisiones, arquitectura, flujo, IA, controles y vídeo de la demo.</td></tr>
 </table>
 </main>
 

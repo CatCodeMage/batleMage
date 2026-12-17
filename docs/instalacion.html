@@ -17,6 +17,8 @@
   <h3>En esta página</h3>
   <a href="#i-req">Requisitos</a>
   <a href="#i-clonar">Clonar y ejecutar</a>
+  <a href="#i-web">Configurar el combate (web)</a>
+  <a href="#i-torch">Entrenar (LibTorch)</a>
   <a href="#i-libs">Librerías incluidas</a>
   <a href="#i-config">Configuración del proyecto</a>
   <a href="#i-problemas">Problemas frecuentes</a>
@@ -25,15 +27,16 @@
 
 <main>
 <h1>Guía de instalación</h1>
-<p class="meta">Fase presentable 0 · Juego 3D en OpenGL · Equipo de 6 personas · Última actualización: 2026-09-30</p>
-<div class="todo"><b>Pendiente:</b> enunciado del proyecto, reparto de tareas y arquitectura del código. No afectan a la instalación.</div>
+<p class="meta">Battle Mage · Simulador 3D de combates de magos en OpenGL · Equipo de 6 personas · Última actualización: 2026-12-17</p>
 
 <h3 id="i-req">Requisitos</h3>
 <ul>
   <li>Windows 10/11 de 64 bits.</li>
-  <li>Visual Studio con la carga de trabajo <b>Desarrollo para el escritorio con C++</b>.</li>
-  <li>Driver de la tarjeta gráfica actualizado (aporta la implementación real de OpenGL).</li>
+  <li>Visual Studio 2026 con la carga de trabajo <b>Desarrollo para el escritorio con C++</b> (C++20, conjunto de herramientas v145).</li>
+  <li>Driver de la tarjeta gráfica actualizado (aporta la implementación real de OpenGL 3.3).</li>
   <li>Git.</li>
+  <li>Python 3, solo para la web de configuración.</li>
+  <li>LibTorch 2.15.0, solo para entrenar redes (ver <a href="#i-torch">Entrenar</a>).</li>
 </ul>
 
 <h3 id="i-clonar">Clonar y ejecutar</h3>
@@ -41,62 +44,89 @@
   <li>Clonar el repositorio: <code>https://github.com/CatCodeMage/batleMage.git</code></li>
   <li>Abrir <code>posibleProyecto.slnx</code> con Visual Studio.</li>
   <li>Elegir <b>x64</b> y <b>Debug</b> en la barra superior.</li>
-  <li>Ejecutar. Debe salir una ventana azul oscuro y una consola con la línea <code>OpenGL: ...</code>.</li>
+  <li>Ejecutar. El programa lee <code>db/combat_1.json</code>, simula el combate, lo guarda en <code>db/combate_generado.json</code> y abre la arena 3D con el combate y los paneles de la interfaz.</li>
 </ol>
-<div class="why"><b>¿Hay que descargar algo más?</b> No. Las librerías están dentro del repositorio, en <code>posibleProyecto\libs</code>, y el proyecto las busca con rutas relativas (<code>$(ProjectDir)libs\...</code>), así que funciona igual en cualquier ordenador y carpeta.</div>
-<div class="why"><b>¿Por qué el proyecto es "vacío"?</b> La plantilla de Proyecto vacío (C++) no trae código que haya que borrar ni depende de MFC o ATL, que son para interfaces clásicas de Windows y COM. Un juego OpenGL crea su propia ventana con una librería. Las plantillas DLL y biblioteca estática generan bibliotecas, no un ejecutable, y la de Makefile usa un sistema de compilación propio que no necesitamos.</div>
+<div class="why"><b>¿Hay que descargar algo más?</b> Para ver combates, no. Las librerías están dentro del repositorio, en <code>posibleProyecto\libs</code>, y el proyecto las busca con rutas relativas (<code>$(ProjectDir)libs\...</code>). Solo LibTorch, que hace falta para entrenar, se descarga aparte porque pesa demasiado. Algunos assets (efectos y modelos) tampoco están en Git: se descargan de la carpeta Assets del Drive del equipo.</div>
+<div class="why"><b>¿Por qué Debug?</b> Debug abre una consola con los mensajes y los errores. Release y Final no tienen consola, así que un error en un JSON se ve peor.</div>
+
+<h3 id="i-web">Configurar el combate con la web</h3>
+<ol>
+  <li>Desde la carpeta del repositorio: <code>python web/server.py</code></li>
+  <li>Abrir <code>http://127.0.0.1:8000/</code> en el navegador.</li>
+  <li>Seguir los pasos: tipo de combate (por ahora solo 1 contra 1), personajes, varitas y hechizos, mapa y música, IA, y revisión. Al guardar se escribe <code>db/combat_1.json</code>.</li>
+  <li>Ejecutar el programa: usará esa configuración.</li>
+</ol>
+<p>En el paso de IA, cada mago tiene su controlador: <code>fsm</code> (máquina de estados), <code>rl</code> (red ya entrenada, se elige el <code>.bin</code> con el botón <b>Buscar…</b>) o <code>train</code> (entrenar una red nueva). La opción de varitas generadas por IA activa la evolución de varitas.</p>
+
+<h3 id="i-torch">Entrenar redes (LibTorch)</h3>
+<ol>
+  <li>Descargar <b>LibTorch 2.15.0, CPU, Windows, Release</b> desde <a href="https://pytorch.org/get-started/locally/">pytorch.org</a>.</li>
+  <li>Descomprimirlo en <code>posibleProyecto\libs\libtorch\</code>, de forma que existan <code>include\</code> y <code>lib\</code> dentro. Git ignora esa carpeta.</li>
+  <li>Configurar un mago con controlador <code>train</code> en la web.</li>
+  <li>Compilar y ejecutar en <b>Entrenamiento | x64</b>. Al compilar, las DLL de LibTorch se copian junto al <code>.exe</code>.</li>
+</ol>
+<p>La red se guarda en <code>models/&lt;outputName&gt;/</code>: <code>current.bin</code> (los últimos pesos), copias cada 50 actualizaciones y <code>training_log.csv</code> con el progreso. Si el nombre ya existe, se crea otra carpeta numerada (<code>rl_final_1</code>, <code>rl_final_2</code>...).</p>
+<div class="why"><b>¿Por qué solo en Entrenamiento?</b> LibTorch no tiene versión Debug para Windows que encaje con el resto del proyecto, así que el código que la usa solo se compila con la macro <code>BATTLEMAGE_TRAINING</code>, que definen Entrenamiento y Final.</div>
 
 <h3 id="i-libs">Librerías incluidas en <code>libs</code></h3>
 <table>
-  <tr><th>Librería</th><th>Versión</th><th>Para qué sirve</th><th>Por qué esta</th></tr>
-  <tr><td>GLFW</td><td>3.5.1</td><td>Crea la ventana y el contexto OpenGL; lee teclado y ratón.</td><td>Es la que usa el proyecto base del profe. Simple y multiplataforma.</td></tr>
-  <tr><td>GLEW</td><td>2.3.1</td><td>Carga en ejecución las funciones modernas de OpenGL.</td><td>Windows solo expone directamente OpenGL 1.1.</td></tr>
-  <tr><td>GLM</td><td>master</td><td>Vectores y matrices (solo cabeceras).</td><td>Necesaria para 3D y no hay que compilarla.</td></tr>
-  <tr><td>SOIL2</td><td>1.3.0</td><td>Carga imágenes (PNG, JPG, BMP...) como texturas.</td><td>Tomada del proyecto base del profe. Es un fork de Martin Lucas Golini del SOIL original de Jonathan Dummer.</td></tr>
-  <tr><td><code>opengl32.lib</code></td><td>—</td><td>Enlaza con OpenGL.</td><td>Viene con Windows.</td></tr>
+  <tr><th>Librería</th><th>Versión</th><th>Para qué sirve</th></tr>
+  <tr><td>GLFW</td><td>3.5.1</td><td>Ventana, contexto OpenGL, teclado y ratón.</td></tr>
+  <tr><td>GLEW</td><td>2.3.1 (estática)</td><td>Carga en ejecución las funciones modernas de OpenGL.</td></tr>
+  <tr><td>GLM</td><td>master</td><td>Vectores y matrices (solo cabeceras).</td></tr>
+  <tr><td>SOIL2</td><td>1.3.0</td><td>Carga imágenes como texturas.</td></tr>
+  <tr><td>tinyobjloader</td><td>—</td><td>Carga modelos <code>.obj</code>.</td></tr>
+  <tr><td>Assimp</td><td>vc145</td><td>Carga modelos con esqueleto y animaciones.</td></tr>
+  <tr><td>nlohmann/json</td><td>—</td><td>Lee y escribe los JSON de <code>db/</code>.</td></tr>
+  <tr><td>Dear ImGui</td><td>1.93 (docking)</td><td>Paneles de la interfaz: combate, cámara, vista y progreso del entrenamiento.</td></tr>
+  <tr><td>tinyfiledialogs</td><td>—</td><td>Diálogos de Windows para abrir y guardar ficheros.</td></tr>
+  <tr><td>miniaudio</td><td>0.11</td><td>Música y sonido 3D.</td></tr>
+  <tr><td>LibTorch</td><td>2.15.0 CPU</td><td>Entrenamiento de las redes. No está en Git: ver <a href="#i-torch">Entrenar</a>.</td></tr>
+  <tr><td><code>opengl32.lib</code></td><td>—</td><td>Enlaza con OpenGL. Viene con Windows.</td></tr>
 </table>
 <p>Estructura de carpetas:</p>
 <pre><code>posibleProyecto\
-  docs\                        (estas guías)
-  posibleProyecto\
-    main.cpp
-    libs\
-      glfw-3.5.1\   include\  lib-vc2026\
-      glew-2.3.1\   include\  lib\Release\x64\
-      glm-master\   glm\
-      soil2\        include\soil2\SOIL2.h   lib\x64\soil2.lib</code></pre>
-<div class="why"><b>ImGui y nfd no se incluyen.</b> El proyecto base del profe los usa, pero decidimos no usarlos por ahora; si hace falta interfaz, se buscará otra librería.</div>
+  README.md
+  posibleProyecto.slnx
+  db\              (configuración: combat_1.json, players.json, spells.json, cards.json, mapas, assets...)
+  models\          (redes entrenadas: .bin y registros del entrenamiento)
+  docs\            (estas guías y el vídeo de la demo)
+  web\             (configurador web: index.html, js\, server.py)
+  src\             (simulación del combate y src\IA\ con la IA)
+  third_party\     (assets de efectos visuales)
+  posibleProyecto\ (render, interfaz, main.cpp y libs\)</code></pre>
 
-<h3 id="i-config">Configuración del proyecto (Debug|x64 y Release|x64)</h3>
-<p>Ya está guardada en el <code>.vcxproj</code>. Se documenta para saber qué hace cada ajuste y poder revisarla.</p>
+<h3 id="i-config">Configuración del proyecto</h3>
+<p>Ya está guardada en el <code>.vcxproj</code>. Se documenta para saber qué hace cada ajuste.</p>
 <table>
-  <tr><th>Apartado en Visual Studio</th><th>Valor</th></tr>
-  <tr><td>C/C++ → General → Directorios de inclusión adicionales</td><td><code>$(ProjectDir)libs\glfw-3.5.1\include</code><br><code>$(ProjectDir)libs\glew-2.3.1\include</code><br><code>$(ProjectDir)libs\glm-master</code><br><code>$(ProjectDir)libs\soil2\include</code></td></tr>
-  <tr><td>C/C++ → Preprocesador</td><td>Debug: <code>GLEW_STATIC;_DEBUG;_CONSOLE</code><br>Release: <code>GLEW_STATIC;NDEBUG;_CONSOLE</code></td></tr>
-  <tr><td>Vinculador → General → Directorios de bibliotecas adicionales</td><td><code>$(ProjectDir)libs\glfw-3.5.1\lib-vc2026</code><br><code>$(ProjectDir)libs\glew-2.3.1\lib\Release\x64</code><br><code>$(ProjectDir)libs\soil2\lib\x64</code></td></tr>
-  <tr><td>Vinculador → Entrada → Dependencias adicionales</td><td><code>opengl32.lib;glfw3.lib;glew32s.lib;soil2.lib</code></td></tr>
-  <tr><td>Solo Release: Vinculador → Sistema → Subsistema</td><td><code>Windows (/SUBSYSTEM:WINDOWS)</code></td></tr>
-  <tr><td>Solo Release: Vinculador → Opciones avanzadas → Punto de entrada</td><td><code>mainCRTStartup</code></td></tr>
+  <tr><th>Configuración (x64)</th><th>Consola</th><th>Macros</th><th>Para qué</th></tr>
+  <tr><td>Debug</td><td>Sí</td><td><code>GLEW_STATIC;_DEBUG;_CONSOLE</code></td><td>Desarrollo y pruebas.</td></tr>
+  <tr><td>Release</td><td>No</td><td><code>GLEW_STATIC;NDEBUG;_CONSOLE</code></td><td>Combate sin consola.</td></tr>
+  <tr><td>Entrenamiento</td><td>Sí</td><td>las de Release + <code>BATTLEMAGE_TRAINING;NOMINMAX</code></td><td>Entrenar redes y evolucionar varitas (LibTorch y OpenMP).</td></tr>
+  <tr><td>Final</td><td>No</td><td>las de Release + <code>BATTLEMAGE_TRAINING;NOMINMAX</code></td><td>Versión final, con entrenamiento incluido.</td></tr>
 </table>
-<div class="why"><b>¿Por qué GLEW estático (<code>glew32s.lib</code> + <code>GLEW_STATIC</code>)?</b> La versión dinámica (<code>glew32.lib</code>) exige copiar <code>glew32.dll</code> junto al <code>.exe</code>, que se genera en <code>x64\Debug</code>, una carpeta ignorada por Git. Cada compañero vería el error <i>"no se encontró glew32.dll"</i>. Enlazando GLEW de forma estática el código va dentro del <code>.exe</code> y no hay DLL que copiar. GLFW y SOIL2 ya son estáticas.</div>
-<div class="why"><b>¿Por qué la terminal solo en Debug?</b> En Release el subsistema es <i>Windows</i>, y <code>mainCRTStartup</code> hace que siga arrancando en <code>main()</code> sin cambiar el código. Consecuencia: en Release no se ve <code>std::cout</code> ni <code>std::cerr</code>, así que los errores se depuran siempre en Debug.</div>
+<p>Comunes a todas: C++20, rutas de inclusión de cada librería de <code>libs</code> más <code>..\src</code>, y dependencias <code>opengl32.lib;glfw3.lib;glew32s.lib;soil2.lib</code> y la de Assimp. Entrenamiento y Final añaden <code>torch.lib;torch_cpu.lib;c10.lib</code>.</p>
+<div class="why"><b>¿Por qué GLEW estático (<code>glew32s.lib</code> + <code>GLEW_STATIC</code>)?</b> La versión dinámica exige copiar <code>glew32.dll</code> junto al <code>.exe</code>, en una carpeta que Git ignora. Enlazando GLEW de forma estática no hay DLL que copiar.</div>
+<div class="why"><b>¿Por qué sin consola en Release y Final?</b> El subsistema es <i>Windows</i> y <code>mainCRTStartup</code> hace que siga arrancando en <code>main()</code>. Consecuencia: no se ve <code>std::cout</code> ni <code>std::cerr</code>, así que los errores se depuran en Debug.</div>
 
 <h3 id="i-problemas">Problemas frecuentes</h3>
 <table>
   <tr><th>Síntoma</th><th>Causa probable</th></tr>
-  <tr><td><code>C1083: no se puede abrir el archivo incluir 'X'</code></td><td>Falta la ruta de inclusión o está en la configuración equivocada (Debug y Release se configuran por separado).</td></tr>
-  <tr><td><code>LNK2019: símbolo externo sin resolver</code></td><td>Falta una <code>.lib</code> en las dependencias, falta su ruta de biblioteca, o se compila en x86 en lugar de x64.</td></tr>
-  <tr><td><i>"No se encontró glew32.dll"</i></td><td>Falta <code>GLEW_STATIC</code> en el preprocesador o se enlaza <code>glew32.lib</code> en lugar de <code>glew32s.lib</code>.</td></tr>
+  <tr><td><code>C1083: no se puede abrir el archivo incluir 'torch/...'</code></td><td>Se compila Entrenamiento o Final sin LibTorch en <code>libs\libtorch</code>.</td></tr>
+  <tr><td>Falta <code>torch_cpu.dll</code> o <code>c10.dll</code> al arrancar</td><td>Las DLL no se copiaron junto al <code>.exe</code>: volver a compilar en Entrenamiento.</td></tr>
+  <tr><td>El programa se cierra al empezar con un error de JSON (<code>out_of_range</code>, <code>key ...</code>)</td><td>Un fichero de <code>db/</code> menciona algo que no existe en otro (por ejemplo, una entidad que falta en <code>entities.json</code>). La consola de Debug dice qué clave.</td></tr>
+  <tr><td>Falta un modelo o un efecto</td><td>Es un asset ignorado por Git: descargarlo de la carpeta Assets del Drive.</td></tr>
+  <tr><td>La web no guarda</td><td>Hay que abrirla a través de <code>python web/server.py</code>, no con doble clic en <code>index.html</code>.</td></tr>
+  <tr><td><code>LNK2019: símbolo externo sin resolver</code></td><td>Falta una <code>.lib</code> o su ruta, o se compila en x86 en lugar de x64.</td></tr>
   <tr><td><code>LNK4098</code> (LIBCMT en conflicto)</td><td>Aviso, no error. Ver la <a href="tecnica.html#t-notas">guía técnica</a>.</td></tr>
-  <tr><td>Los cambios en Propiedades no se guardan</td><td>Hay que pulsar <b>Aplicar</b> y <b>Aceptar</b>, y guardar con Ctrl+Shift+S.</td></tr>
 </table>
-<p class="meta">Añadid aquí cada problema real que os encontréis, con su solución.</p>
 
 <h2 id="registro">Registro de cambios</h2>
 <table>
   <tr><th>Fecha</th><th>Quién</th><th>Cambio</th></tr>
   <tr><td>2026-09-29</td><td>—</td><td>Creación del documento. Tipo de proyecto: vacío, C++, x64.</td></tr>
   <tr><td>2026-09-30</td><td>—</td><td>Incluidas GLFW 3.5.1, GLEW 2.3.1 (estático), GLM y SOIL2 1.3.0 en <code>libs</code>. Configuración de Debug y Release. Terminal solo en Debug.</td></tr>
+  <tr><td>2026-12-17</td><td>—</td><td>Actualizada para la entrega final: nuevas librerías, configuraciones Entrenamiento y Final, LibTorch, web de configuración, estructura de carpetas y problemas frecuentes.</td></tr>
 </table>
 </main>
 

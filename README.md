@@ -1,27 +1,66 @@
 # Battle Mage
 
-> 🚧 **Work in progress.** This README is a quick summary; it will grow as the project moves forward.
-
-A 3D magic combat simulator written in C++ with OpenGL 3.3. Two AI-controlled mages fight on their own: the combat is first simulated without graphics and then replayed in a 3D arena.
+A 3D magic combat simulator written in C++ with OpenGL 3.3. Two mages fight on their own, driven by a state machine or by a neural network trained in the project itself. The combat is first simulated without graphics and then replayed in a 3D arena, where it can be filmed with several cameras and exported to MP4.
 
 ![Demo of a fight in the arena](demo.gif)
 
-Team project (6 people) for the **Visualització Gràfica Interactiva (VGI)** course at UAB.
+▶ **[Watch the full-quality demo with sound (MP4)](docs/demo.mp4)**
 
-## Current status
+Team project (6 people) for the **Visualització Gràfica Interactiva (VGI)** course at UAB, 2026.
 
-- Fixed-timestep, reproducible combat simulation, decoupled from rendering.
-- Mage AI built as a state machine: wait, chase, attack and flee.
-- Spells with mana, range and cooldown, plus hit detection.
-- 3D arena with lighting, shadows, textures and `.obj` models.
-- Phase 0 demo finished (31 Oct 2026).
+## Features
+
+- **Simulation decoupled from rendering:** fixed timestep and a fixed seed (`COMBAT_SEED` in `main.cpp`), so the same configuration always gives the same combat.
+- **Wands and spells:** each mage carries wands built from cards (spells, modifiers and multicasts such as `double_spell`). The spells include fire ball, ice lance, lightning bolt, arcane ray, earth spike, water jet, dagger barrage, meteor, wind blade and zone spells.
+- **Two kinds of AI per mage:**
+  - `fsm`: a state machine (wait, chase, attack, flee).
+  - `rl`: a neural network (MLP with two hidden layers of 128 and `tanh`) that picks a tactic every few tenths of a second. It is trained with REINFORCE plus a baseline against a mix of the state machine and past copies of itself.
+- **Wand evolution:** a genetic algorithm can search for the cards and their order in a mage's wand.
+- **3D replay:** `.obj` models and animated characters (Assimp), lighting with specular highlights, shadows, particles and spell VFX, 3D sound (miniaudio).
+- **Cameras and export:** free camera, several views at once, camera shots saved on a timeline and replayed as a montage, and MP4 export.
+- **Web configurator:** a small local web page to set up the combat (mode, mages, wands, AI and training) and save it to `db/combat_1.json`.
 
 ## Running it
 
-64-bit Windows 10/11 with Visual Studio (C++ desktop workload):
+64-bit Windows 10/11 with Visual Studio 2026 (C++ desktop workload):
 
 1. `git clone https://github.com/CatCodeMage/batleMage.git`
 2. Open `posibleProyecto.slnx`.
-3. Select **x64** and **Debug**, then run.
+3. Select **x64** and **Debug**, then run. Debug opens a console with the messages, so it is the one to use while developing.
 
-The libraries (GLFW, GLEW, GLM, SOIL2, tinyobjloader, nlohmann/json) are included in the repo. More details in [`docs/`](docs/) (in Spanish).
+The program reads `db/combat_1.json`, simulates the combat, writes the replay to `db/combate_generado.json` and opens the 3D view.
+
+### Setting up a combat with the web page
+
+Requires Python 3:
+
+```
+python web/server.py
+```
+
+Then open `http://127.0.0.1:8000/`, follow the steps and save. The page writes `db/combat_1.json`, which is what the program reads next time it runs.
+
+### Training a network
+
+Training uses LibTorch, which is too big for the repository:
+
+1. Download **LibTorch 2.15.0 (CPU, Windows, Release)** from [pytorch.org](https://pytorch.org/get-started/locally/).
+2. Unzip it so that `posibleProyecto/libs/libtorch/include` and `posibleProyecto/libs/libtorch/lib` exist.
+3. In the web page, set a mage's controller to `train`, then build and run the **Entrenamiento | x64** configuration. The DLLs are copied next to the `.exe` automatically.
+
+The trained network is saved in `models/<outputName>/` (`current.bin`, snapshots and `training_log.csv`). To use it, set the mage's controller to `rl` and pick that `.bin`.
+
+### Build configurations (x64)
+
+| Configuration | Console | AI training | Use |
+| --- | --- | --- | --- |
+| Debug | Yes | No | Development and testing |
+| Release | No | No | Plain combat without a console |
+| Entrenamiento | Yes | Yes (LibTorch, OpenMP) | Training networks and evolving wands |
+| Final | No | Yes | Final build |
+
+## Libraries
+
+Included in `posibleProyecto/libs/`, except LibTorch: GLFW 3.5.1, GLEW 2.3.1 (static), GLM, SOIL2 1.3.0, tinyobjloader, Assimp, nlohmann/json, Dear ImGui 1.93 (docking), tinyfiledialogs, miniaudio and LibTorch 2.15.0.
+
+More details in [`docs/`](docs/) (in Spanish): [installation guide](docs/instalacion.html) and [technical guide](docs/tecnica.html).
