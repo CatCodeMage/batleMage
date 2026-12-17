@@ -90,7 +90,8 @@ bool Mp4Exporter::init(const std::wstring& path, int width, int height, int fps,
 
     outVideo->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
     outVideo->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
-    outVideo->SetUINT32(MF_MT_AVG_BITRATE, 8'000'000);
+    constexpr UINT32 VIDEO_BITRATE = 25'000'000;   // con 8 Mbps el color de las zonas con mucho detalle (arboles) se emborrona
+    outVideo->SetUINT32(MF_MT_AVG_BITRATE, VIDEO_BITRATE);
     outVideo->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
     MFSetAttributeSize(outVideo.Get(), MF_MT_FRAME_SIZE, width, height);
     MFSetAttributeRatio(outVideo.Get(), MF_MT_FRAME_RATE, fps, 1);
