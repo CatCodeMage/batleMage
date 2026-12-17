@@ -164,9 +164,9 @@ function buildWand(wand, wandIdx, char) {
     if (spellId) {
     const spellDef = Data.spells[spellId]
                   || (Data.spellsZone && Data.spellsZone[spellId]);
-    const cardDef  = Data.cards ? Data.cards[spellId] : null;
-    const def      = spellDef || cardDef;
-    const isCard   = !spellDef && !!cardDef;
+    const cardDef = Data.cards ? Data.cards[spellId] : null;
+    const def = spellDef || cardDef;
+    const isCard = !spellDef && !!cardDef;
 
     if (!def) {
       slot.classList.add('filled', 'unknown');
@@ -174,9 +174,9 @@ function buildWand(wand, wandIdx, char) {
         <span class="spell-name">${spellId} (?)</span>
         <button class="btn-remove-spell" title="Quitar">✕</button>`;
     } else {
-      const hasVfx       = !isCard && hasVisualEffect(spellId);
+      const hasVfx = !isCard && hasVisualEffect(spellId);
       const elementClass = def.element ? `element-${def.element}` : 'element-neutral';
-      const kindClass    = isCard ? 'card-slot' : 'spell-slot';
+      const kindClass = isCard ? 'card-slot' : 'spell-slot';
 
       slot.classList.add('filled', elementClass, kindClass);
       slot.draggable = true;
