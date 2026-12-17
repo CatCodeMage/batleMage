@@ -25,8 +25,12 @@ Team project (6 people) for the **Visualització Gràfica Interactiva (VGI)** co
 64-bit Windows 10/11 with Visual Studio 2026 (C++ desktop workload):
 
 1. `git clone https://github.com/CatCodeMage/batleMage.git`
-2. Open `posibleProyecto.slnx`.
-3. Select **x64** and **Debug**, then run. Debug opens a console with the messages, so it is the one to use while developing.
+2. Download the assets (models, textures and sounds are too big for the repository) from the [**Assets folder on Google Drive**](https://drive.google.com/drive/folders/1TyKfJVbbgVoxQ1-Iz-_RyKDjgv6rXk08?usp=sharing) and put its contents in `posibleProyecto/Assets/`.
+3. Download **LibTorch 2.15.0 (CPU, Windows, Release)** from [pytorch.org](https://pytorch.org/get-started/locally/) and unzip it so that `posibleProyecto/libs/libtorch/include` and `posibleProyecto/libs/libtorch/lib` exist. The Final build needs it to train the AI, and it is too big for the repository.
+4. Open `posibleProyecto.slnx`.
+5. Select **x64** and **Final**, then run. The LibTorch DLLs are copied next to the `.exe` automatically.
+
+Use **Debug** only if you are not going to train the AI: it does not include LibTorch, so it can play combats with already trained networks but cannot train new ones. In exchange, it opens a console with the program's messages.
 
 The program reads `db/combat_1.json`, simulates the combat, writes the replay to `db/combate_generado.json` and opens the 3D view.
 
@@ -42,11 +46,7 @@ Then open `http://127.0.0.1:8000/`, follow the steps and save. The page writes `
 
 ### Training a network
 
-Training uses LibTorch, which is too big for the repository:
-
-1. Download **LibTorch 2.15.0 (CPU, Windows, Release)** from [pytorch.org](https://pytorch.org/get-started/locally/).
-2. Unzip it so that `posibleProyecto/libs/libtorch/include` and `posibleProyecto/libs/libtorch/lib` exist.
-3. In the web page, set a mage's controller to `train`, then build and run the **Entrenamiento | x64** configuration. The DLLs are copied next to the `.exe` automatically.
+With LibTorch installed (step 3 above), set a mage's controller to `train` in the web page and run **Final** (or **Entrenamiento**, which has a console) on x64.
 
 The trained network is saved in `models/<outputName>/` (`current.bin`, snapshots and `training_log.csv`). To use it, set the mage's controller to `rl` and pick that `.bin`.
 

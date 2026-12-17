@@ -36,18 +36,21 @@
   <li>Driver de la tarjeta gráfica actualizado (aporta la implementación real de OpenGL 3.3).</li>
   <li>Git.</li>
   <li>Python 3, solo para la web de configuración.</li>
-  <li>LibTorch 2.15.0, solo para entrenar redes (ver <a href="#i-torch">Entrenar</a>).</li>
+  <li>LibTorch 2.15.0, para compilar en Final y entrenar redes (ver <a href="#i-torch">Entrenar</a>).</li>
+  <li>Los assets de la <a href="https://drive.google.com/drive/folders/1TyKfJVbbgVoxQ1-Iz-_RyKDjgv6rXk08?usp=sharing">carpeta Assets del Drive</a>.</li>
 </ul>
 
 <h3 id="i-clonar">Clonar y ejecutar</h3>
 <ol>
   <li>Clonar el repositorio: <code>https://github.com/CatCodeMage/batleMage.git</code></li>
+  <li>Descargar los assets de la <a href="https://drive.google.com/drive/folders/1TyKfJVbbgVoxQ1-Iz-_RyKDjgv6rXk08?usp=sharing">carpeta Assets del Drive</a> y poner su contenido en <code>posibleProyecto\Assets\</code>.</li>
+  <li>Instalar LibTorch como se explica en <a href="#i-torch">Entrenar</a> (pasos 1 y 2).</li>
   <li>Abrir <code>posibleProyecto.slnx</code> con Visual Studio.</li>
-  <li>Elegir <b>x64</b> y <b>Debug</b> en la barra superior.</li>
+  <li>Elegir <b>x64</b> y <b>Final</b> en la barra superior.</li>
   <li>Ejecutar. El programa lee <code>db/combat_1.json</code>, simula el combate, lo guarda en <code>db/combate_generado.json</code> y abre la arena 3D con el combate y los paneles de la interfaz.</li>
 </ol>
-<div class="why"><b>¿Hay que descargar algo más?</b> Para ver combates, no. Las librerías están dentro del repositorio, en <code>posibleProyecto\libs</code>, y el proyecto las busca con rutas relativas (<code>$(ProjectDir)libs\...</code>). Solo LibTorch, que hace falta para entrenar, se descarga aparte porque pesa demasiado. Algunos assets (efectos y modelos) tampoco están en Git: se descargan de la carpeta Assets del Drive del equipo.</div>
-<div class="why"><b>¿Por qué Debug?</b> Debug abre una consola con los mensajes y los errores. Release y Final no tienen consola, así que un error en un JSON se ve peor.</div>
+<div class="why"><b>¿Hay que descargar algo más?</b> Los assets (modelos, texturas y sonidos) y LibTorch no están en Git porque pesan demasiado: <code>posibleProyecto/Assets</code> y <code>libs/libtorch</code> están en el <code>.gitignore</code>. El resto de librerías sí están dentro del repositorio, en <code>posibleProyecto\libs</code>, y el proyecto las busca con rutas relativas (<code>$(ProjectDir)libs\...</code>).</div>
+<div class="why"><b>¿Y Debug?</b> Solo si no se va a entrenar la IA: Debug no incluye LibTorch, así que juega combates con redes ya entrenadas pero no puede entrenar redes nuevas. A cambio, abre una consola con los mensajes y los errores, que Final no tiene.</div>
 
 <h3 id="i-web">Configurar el combate con la web</h3>
 <ol>
@@ -63,10 +66,10 @@
   <li>Descargar <b>LibTorch 2.15.0, CPU, Windows, Release</b> desde <a href="https://pytorch.org/get-started/locally/">pytorch.org</a>.</li>
   <li>Descomprimirlo en <code>posibleProyecto\libs\libtorch\</code>, de forma que existan <code>include\</code> y <code>lib\</code> dentro. Git ignora esa carpeta.</li>
   <li>Configurar un mago con controlador <code>train</code> en la web.</li>
-  <li>Compilar y ejecutar en <b>Entrenamiento | x64</b>. Al compilar, las DLL de LibTorch se copian junto al <code>.exe</code>.</li>
+  <li>Compilar y ejecutar en <b>Final | x64</b> (o <b>Entrenamiento | x64</b>, que es igual pero con consola). Al compilar, las DLL de LibTorch se copian junto al <code>.exe</code>.</li>
 </ol>
 <p>La red se guarda en <code>models/&lt;outputName&gt;/</code>: <code>current.bin</code> (los últimos pesos), copias cada 50 actualizaciones y <code>training_log.csv</code> con el progreso. Si el nombre ya existe, se crea otra carpeta numerada (<code>rl_final_1</code>, <code>rl_final_2</code>...).</p>
-<div class="why"><b>¿Por qué solo en Entrenamiento?</b> LibTorch no tiene versión Debug para Windows que encaje con el resto del proyecto, así que el código que la usa solo se compila con la macro <code>BATTLEMAGE_TRAINING</code>, que definen Entrenamiento y Final.</div>
+<div class="why"><b>¿Por qué no en Debug?</b> LibTorch no tiene versión Debug para Windows que encaje con el resto del proyecto, así que el código que la usa solo se compila con la macro <code>BATTLEMAGE_TRAINING</code>, que definen Entrenamiento y Final.</div>
 
 <h3 id="i-libs">Librerías incluidas en <code>libs</code></h3>
 <table>
@@ -113,9 +116,9 @@
 <table>
   <tr><th>Síntoma</th><th>Causa probable</th></tr>
   <tr><td><code>C1083: no se puede abrir el archivo incluir 'torch/...'</code></td><td>Se compila Entrenamiento o Final sin LibTorch en <code>libs\libtorch</code>.</td></tr>
-  <tr><td>Falta <code>torch_cpu.dll</code> o <code>c10.dll</code> al arrancar</td><td>Las DLL no se copiaron junto al <code>.exe</code>: volver a compilar en Entrenamiento.</td></tr>
+  <tr><td>Falta <code>torch_cpu.dll</code> o <code>c10.dll</code> al arrancar</td><td>Las DLL no se copiaron junto al <code>.exe</code>: volver a compilar en Final.</td></tr>
   <tr><td>El programa se cierra al empezar con un error de JSON (<code>out_of_range</code>, <code>key ...</code>)</td><td>Un fichero de <code>db/</code> menciona algo que no existe en otro (por ejemplo, una entidad que falta en <code>entities.json</code>). La consola de Debug dice qué clave.</td></tr>
-  <tr><td>Falta un modelo o un efecto</td><td>Es un asset ignorado por Git: descargarlo de la carpeta Assets del Drive.</td></tr>
+  <tr><td>Falta un modelo o un efecto</td><td>Es un asset ignorado por Git: descargarlo de la <a href="https://drive.google.com/drive/folders/1TyKfJVbbgVoxQ1-Iz-_RyKDjgv6rXk08?usp=sharing">carpeta Assets del Drive</a> a <code>posibleProyecto\Assets\</code>.</td></tr>
   <tr><td>La web no guarda</td><td>Hay que abrirla a través de <code>python web/server.py</code>, no con doble clic en <code>index.html</code>.</td></tr>
   <tr><td><code>LNK2019: símbolo externo sin resolver</code></td><td>Falta una <code>.lib</code> o su ruta, o se compila en x86 en lugar de x64.</td></tr>
   <tr><td><code>LNK4098</code> (LIBCMT en conflicto)</td><td>Aviso, no error. Ver la <a href="tecnica.html#t-notas">guía técnica</a>.</td></tr>
