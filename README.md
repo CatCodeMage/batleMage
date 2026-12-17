@@ -4,7 +4,7 @@ A 3D magic combat simulator written in C++ with OpenGL 3.3. Two mages fight on t
 
 ![Demo of a fight in the arena](demo.gif)
 
-▶ **[Watch the full-quality demo with sound (MP4)](docs/demo.mp4)**
+▶ **[Watch the full-quality demo with sound on YouTube](https://youtu.be/aSNpOmwG46k)**
 
 Team project (6 people) for the **Visualització Gràfica Interactiva (VGI)** course at UAB, 2026.
 
@@ -24,7 +24,7 @@ Team project (6 people) for the **Visualització Gràfica Interactiva (VGI)** co
 
 64-bit Windows 10/11 with Visual Studio 2026 (C++ desktop workload):
 
-1. `git clone https://github.com/CatCodeMage/batleMage.git`
+1. `git clone https://github.com/CatCodeMage/battleMage.git`
 2. Download the assets (models, textures and sounds are too big for the repository) from the [**Assets folder on Google Drive**](https://drive.google.com/drive/folders/1TyKfJVbbgVoxQ1-Iz-_RyKDjgv6rXk08?usp=sharing) and put its contents in `posibleProyecto/Assets/`.
 3. Download **LibTorch 2.15.0 (CPU, Windows, Release)** from [pytorch.org](https://pytorch.org/get-started/locally/) and unzip it so that `posibleProyecto/libs/libtorch/include` and `posibleProyecto/libs/libtorch/lib` exist. The Final build needs it to train the AI, and it is too big for the repository.
 4. Open `posibleProyecto.slnx`.
