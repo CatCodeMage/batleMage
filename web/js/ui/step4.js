@@ -208,8 +208,8 @@ function renderEnvironmentControls() {
 
   const pollenEl = cont.querySelector('#env-pollen');
   const leavesEl = cont.querySelector('#env-leaves');
-  const fogEl    = cont.querySelector('#env-fog');
-  const fogOut   = cont.querySelector('#env-fog-output');
+  const fogEl = cont.querySelector('#env-fog');
+  const fogOut = cont.querySelector('#env-fog-output');
   const resetBtn = cont.querySelector('#env-reset');
 
   pollenEl.addEventListener('change', () => {
